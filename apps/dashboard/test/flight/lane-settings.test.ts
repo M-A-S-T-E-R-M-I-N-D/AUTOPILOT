@@ -44,7 +44,10 @@ describe('settingsPathspec — the watched paths, as git reads them', () => {
       '--',
       ':(icase).claude',
       ':(icase).mcp.json',
+      ':(icase).husky',
+      ':(icase).githooks',
       ':(exclude).claude/worktrees',
+      ':(exclude).husky/_',
     ]);
   });
 });
@@ -251,7 +254,7 @@ describe('describeUnaccountedSettings', () => {
     expect(
       describeUnaccountedSettings(['.claude/settings.local.json', '.mcp.json'], '/w/lane-1'),
     ).toBe(
-      'CLAUDE CODE SETTINGS NOT ACCOUNTED FOR — in the lane checkout /w/lane-1, git does not show these as committed and unchanged: .claude/settings.local.json, .mcp.json. A reused lane can carry them over from an earlier flight, so this flight does not start (THREAT-MODEL T16). Look at each one, then delete it, restore it or commit it on purpose, and fly again.',
+      'CLAUDE CODE SETTINGS OR GIT HOOKS NOT ACCOUNTED FOR — in the lane checkout /w/lane-1, git does not show these as committed and unchanged: .claude/settings.local.json, .mcp.json. A reused lane can carry them over from an earlier flight, so this flight does not start (THREAT-MODEL T16, T17). Look at each one, then delete it, restore it or commit it on purpose, and fly again.',
     );
   });
 });
@@ -265,7 +268,7 @@ describe('describeLaneSettingsCommits', () => {
         'autopilot/flight',
       ),
     ).toBe(
-      "CLAUDE CODE SETTINGS IN THE LANE'S OWN COMMITS — autopilot/lane-1 changes .claude/settings.json, .mcp.json in commits autopilot/flight does not have. A flight stopped before it could park its head may have left them, and the catch-up would carry them into the operator's checkout, so this flight does not start (THREAT-MODEL T16). Look at them (git log autopilot/flight..autopilot/lane-1 -- .claude .mcp.json), then reset the lane onto autopilot/flight, keeping a ref to its head, or merge the change on purpose, and fly again.",
+      "CLAUDE CODE SETTINGS OR GIT HOOKS IN THE LANE'S OWN COMMITS — autopilot/lane-1 changes .claude/settings.json, .mcp.json in commits autopilot/flight does not have. A flight stopped before it could park its head may have left them, and the catch-up would carry them into the operator's checkout, so this flight does not start (THREAT-MODEL T16, T17). Look at them (git log autopilot/flight..autopilot/lane-1 -- .claude .mcp.json .husky .githooks), then reset the lane onto autopilot/flight, keeping a ref to its head, or merge the change on purpose, and fly again.",
     );
   });
 });

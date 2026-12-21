@@ -33,7 +33,7 @@
  * check pass that never ran.
  */
 
-import { CLAUDE_SETTINGS_PATHS, CLAUDE_SETTINGS_UNWATCHED } from '@autopilot/engine';
+import { UNWATCHED_PATHS, WATCHED_PATHS } from '@autopilot/engine';
 
 /** Runs git with these arguments in the flight root and returns its stdout; throws if git fails. */
 export type GitRunner = (args: readonly string[]) => string;
@@ -46,8 +46,8 @@ export type GitRunner = (args: readonly string[]) => string;
 export function settingsPathspec(): readonly string[] {
   return [
     '--',
-    ...CLAUDE_SETTINGS_PATHS.map((path) => `:(icase)${path}`),
-    ...CLAUDE_SETTINGS_UNWATCHED.map((path) => `:(exclude)${path}`),
+    ...WATCHED_PATHS.map((path) => `:(icase)${path}`),
+    ...UNWATCHED_PATHS.map((path) => `:(exclude)${path}`),
   ];
 }
 
@@ -182,7 +182,7 @@ export function committedSettingsChanges(run: GitRunner, since: string): readonl
 
 /** Why a reused lane is refused at takeoff, and what the operator can do. */
 export function describeUnaccountedSettings(paths: readonly string[], root: string): string {
-  return `CLAUDE CODE SETTINGS NOT ACCOUNTED FOR — in the lane checkout ${root}, git does not show these as committed and unchanged: ${paths.join(', ')}. A reused lane can carry them over from an earlier flight, so this flight does not start (THREAT-MODEL T16). Look at each one, then delete it, restore it or commit it on purpose, and fly again.`;
+  return `CLAUDE CODE SETTINGS OR GIT HOOKS NOT ACCOUNTED FOR — in the lane checkout ${root}, git does not show these as committed and unchanged: ${paths.join(', ')}. A reused lane can carry them over from an earlier flight, so this flight does not start (THREAT-MODEL T16, T17). Look at each one, then delete it, restore it or commit it on purpose, and fly again.`;
 }
 
 /** Why a lane whose own commits change watched files is refused at launch. */
@@ -191,5 +191,5 @@ export function describeLaneSettingsCommits(
   lane: string,
   branch: string,
 ): string {
-  return `CLAUDE CODE SETTINGS IN THE LANE'S OWN COMMITS — ${lane} changes ${paths.join(', ')} in commits ${branch} does not have. A flight stopped before it could park its head may have left them, and the catch-up would carry them into the operator's checkout, so this flight does not start (THREAT-MODEL T16). Look at them (git log ${branch}..${lane} -- .claude .mcp.json), then reset the lane onto ${branch}, keeping a ref to its head, or merge the change on purpose, and fly again.`;
+  return `CLAUDE CODE SETTINGS OR GIT HOOKS IN THE LANE'S OWN COMMITS — ${lane} changes ${paths.join(', ')} in commits ${branch} does not have. A flight stopped before it could park its head may have left them, and the catch-up would carry them into the operator's checkout, so this flight does not start (THREAT-MODEL T16, T17). Look at them (git log ${branch}..${lane} -- ${WATCHED_PATHS.join(' ')}), then reset the lane onto ${branch}, keeping a ref to its head, or merge the change on purpose, and fly again.`;
 }

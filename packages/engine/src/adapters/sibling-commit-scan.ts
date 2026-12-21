@@ -23,6 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseWorktreeList } from './worktree.js';
+import { ENGINE_GIT_PINS } from '../git-pins.js';
 import type { SiblingNewFile, SiblingPrimaryClaim } from '../guard.js';
 
 const INTENT_FILE_NAME = '.autopilot-intent';
@@ -94,10 +95,14 @@ export function gatherSiblingPrimaryClaims(ownWorktreePath: string): SiblingPrim
 function siblingWorktrees(ownWorktreePath: string): { branch: string; path: string }[] {
   let porcelain: string;
   try {
-    porcelain = execFileSync('git', ['-C', ownWorktreePath, 'worktree', 'list', '--porcelain'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    porcelain = execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', ownWorktreePath, 'worktree', 'list', '--porcelain'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
   } catch {
     return [];
   }
@@ -114,7 +119,7 @@ function siblingWorktrees(ownWorktreePath: string): { branch: string; path: stri
 
 function gitLines(worktreePath: string, args: readonly string[]): string[] {
   try {
-    return execFileSync('git', ['-C', worktreePath, ...args], {
+    return execFileSync('git', [...ENGINE_GIT_PINS, '-C', worktreePath, ...args], {
       encoding: 'utf8',
       windowsHide: true,
     })
@@ -179,10 +184,14 @@ export function gatherStagedAddedFiles(worktreePath: string): string[] {
  */
 export function isMergeCommit(worktreePath: string): boolean {
   try {
-    execFileSync('git', ['-C', worktreePath, 'rev-parse', '-q', '--verify', 'MERGE_HEAD'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', worktreePath, 'rev-parse', '-q', '--verify', 'MERGE_HEAD'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
     return true;
   } catch {
     return false;
@@ -198,10 +207,14 @@ export function isMergeCommit(worktreePath: string): boolean {
  */
 export function gatherStagedFiles(worktreePath: string): string[] {
   try {
-    const out = execFileSync('git', ['-C', worktreePath, 'diff', '--cached', '--name-only'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    const out = execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', worktreePath, 'diff', '--cached', '--name-only'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
     return out
       .split('\n')
       .map((l) => l.trim())

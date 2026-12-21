@@ -46,6 +46,7 @@ import {
   getFleetWisdom,
 } from '@autopilot/store';
 import {
+  ENGINE_GIT_PINS,
   runLoop,
   sleepUnlessStopped,
   DEFAULT_ENGINE_CONFIG,
@@ -78,6 +79,11 @@ import {
   describeSettingsChange,
   describeUnvouchedSettings,
   withSettingsWatch,
+  snapshotGitConfig,
+  hookFolders,
+  describeGitStateChange,
+  describeUnreadableGitState,
+  type FileFingerprint,
   buildFlightSettings,
   buildGeminiFlightSettings,
   guardHookScriptPath,
@@ -575,7 +581,7 @@ async function main(): Promise<void> {
     // THREAT-MODEL T16's git checks (flight/lane-settings.ts) run in the flight
     // root as it stands at each call: the lane, once the worktree is set up.
     const settingsGit: GitRunner = (args) =>
-      execFileSync('git', [...args], {
+      execFileSync('git', [...ENGINE_GIT_PINS, ...args], {
         cwd: flightRoot,
         encoding: 'utf8',
         windowsHide: true,
@@ -808,11 +814,15 @@ async function main(): Promise<void> {
     if (targetBranch !== '') {
       const landedOnFlightBranch = (head: string): boolean => {
         try {
-          execFileSync('git', ['merge-base', '--is-ancestor', head, targetBranch], {
-            cwd: target,
-            stdio: 'ignore',
-            windowsHide: true,
-          });
+          execFileSync(
+            'git',
+            [...ENGINE_GIT_PINS, 'merge-base', '--is-ancestor', head, targetBranch],
+            {
+              cwd: target,
+              stdio: 'ignore',
+              windowsHide: true,
+            },
+          );
           return true;
         } catch {
           return false;
@@ -1232,16 +1242,55 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    // PLANTED GIT STATE (THREAT-MODEL T17): git runs what the config it reads
+    // and its hooks folders name (git-state-watch.ts), in the operator's own
+    // commands too, and a lane shares both with the operator's checkout.
+    // Fingerprinted here with the settings, and read again at every check of
+    // the latch below, which closes on either.
+    let gitCommonDir = '';
+    try {
+      gitCommonDir = settingsGit([
+        'rev-parse',
+        '--path-format=absolute',
+        '--git-common-dir',
+      ]).trim();
+    } catch {
+      // Left empty: the flight then refuses to start, below.
+    }
+    const hookReader = new FsSettingsReader('');
+    const snapshotGitState = (): readonly FileFingerprint[] => {
+      let listing: string;
+      try {
+        listing = settingsGit(['config', '--list', '--show-scope', '-z']);
+      } catch {
+        return [{ path: 'git config', fingerprint: 'unreadable:git-config' }];
+      }
+      return [
+        ...snapshotGitConfig(listing),
+        ...hookReader.snapshot(hookFolders(listing, flightRoot, gitCommonDir), []),
+      ];
+    };
+    const gitStateBaseline = snapshotGitState();
+    const unreadableGitState =
+      gitCommonDir === '' ? ['the git folder'] : unvouchedPaths(gitStateBaseline);
+    if (unreadableGitState.length > 0) {
+      out(`⛔ ${describeUnreadableGitState(unreadableGitState, flightRoot)}`);
+      process.exitCode = 1;
+      return;
+    }
     let settingsChanged: readonly string[] = [];
+    let gitStateChanged: readonly string[] = [];
     const claudeSettingsChanged = (): readonly string[] => {
-      if (settingsChanged.length === 0) {
+      if (settingsChanged.length === 0 && gitStateChanged.length === 0) {
         settingsChanged = allPaths(
           changedPaths(settingsBaseline, snapshotSettings(settingsReader)),
           committedSettingsChanges(settingsGit, settingsBaseHead),
         );
+        gitStateChanged = changedPaths(gitStateBaseline, snapshotGitState());
         if (settingsChanged.length > 0) out(`  ⛔ ${describeSettingsChange(settingsChanged)}`);
+        if (gitStateChanged.length > 0) out(`  ⛔ ${describeGitStateChange(gitStateChanged)}`);
       }
-      return settingsChanged;
+      return allPaths(settingsChanged, gitStateChanged);
     };
 
     // TOTAL-SPEND mode: tallied from each firing's gate-verified cost as the
@@ -2754,16 +2803,28 @@ async function main(): Promise<void> {
       out('   Review + revert the out-of-bounds commit(s). See docs/FLIGHT-CONTAINMENT.md.');
       process.exitCode = 1;
     }
-    // THREAT-MODEL T16: the same for a settings file the flight changed.
+    // THREAT-MODEL T16 and T17: the same for a watched file or git state the
+    // flight changed.
     if (claudeSettingsChanged().length > 0) {
       out('');
-      out(
-        '⛔ CLAUDE CODE SETTINGS CHANGED — a watched file (under .claude/ or .mcp.json) in the flight root differs from takeoff, on disk or in a commit.',
-      );
-      out(`   ${describeSettingsChange(settingsChanged)}`);
-      out(
-        '   Review the change before any Claude Code session runs there: a session runs what these files name outside the guard. See docs/THREAT-MODEL.md T16.',
-      );
+      if (settingsChanged.length > 0) {
+        out(
+          '⛔ CLAUDE CODE SETTINGS OR GIT HOOKS CHANGED — a watched file (under .claude/, .mcp.json, .husky/ or .githooks/) in the flight root differs from takeoff, on disk or in a commit.',
+        );
+        out(`   ${describeSettingsChange(settingsChanged)}`);
+        out(
+          '   Review the change before any Claude Code session or git command runs there: each runs what these files name outside the guard. See docs/THREAT-MODEL.md T16 and T17.',
+        );
+      }
+      if (gitStateChanged.length > 0) {
+        out(
+          '⛔ GIT STATE CHANGED — the git config or a hooks folder this flight reads differs from takeoff.',
+        );
+        out(`   ${describeGitStateChange(gitStateChanged)}`);
+        out(
+          '   Review it before your next git command in this repository: git runs what it names, as you. See docs/THREAT-MODEL.md T17.',
+        );
+      }
       process.exitCode = 1;
     }
     out('Open the dashboard to see the flight log + telemetry:  pnpm dashboard:start');

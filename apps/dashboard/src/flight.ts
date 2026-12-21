@@ -22,6 +22,7 @@ import { existsSync, mkdirSync, writeFileSync, appendFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { openStore, migrate } from '@autopilot/store';
 import {
+  ENGINE_GIT_PINS,
   runLoop,
   DEFAULT_ENGINE_CONFIG,
   INITIAL_RESILIENCE_STATE,
@@ -57,11 +58,14 @@ function out(line: string): void {
 }
 
 function git(repo: string, args: readonly string[]): void {
-  execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore', windowsHide: true });
+  execFileSync('git', [...ENGINE_GIT_PINS, '-C', repo, ...args], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
 }
 
 function gitOut(repo: string, args: readonly string[]): string {
-  return execFileSync('git', ['-C', repo, ...args], {
+  return execFileSync('git', [...ENGINE_GIT_PINS, '-C', repo, ...args], {
     encoding: 'utf8',
     windowsHide: true,
   }).trim();

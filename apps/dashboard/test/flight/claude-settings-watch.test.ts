@@ -26,7 +26,7 @@ const triageSource = source('../../src/flight/board-triage.ts');
 describe('planted Claude Code settings (fly.ts census, THREAT-MODEL T16)', () => {
   it('runs git in the flight root as it stands at each call, without a shell, a window or stdin', () => {
     expect(flySource).toMatch(
-      /let flightRoot = target;\n(?:\s*\/\/[^\n]*\n)*\s*const settingsGit: GitRunner = \(args\) =>\n\s*execFileSync\('git', \[\.\.\.args\], \{\n\s*cwd: flightRoot,\n\s*encoding: 'utf8',\n\s*windowsHide: true,\n\s*stdio: \['ignore', 'pipe', 'pipe'\],\n\s*\}\);/,
+      /let flightRoot = target;\n(?:\s*\/\/[^\n]*\n)*\s*const settingsGit: GitRunner = \(args\) =>\n\s*execFileSync\('git', \[\.\.\.ENGINE_GIT_PINS, \.\.\.args\], \{\n\s*cwd: flightRoot,\n\s*encoding: 'utf8',\n\s*windowsHide: true,\n\s*stdio: \['ignore', 'pipe', 'pipe'\],\n\s*\}\);/,
     );
   });
 
@@ -58,9 +58,18 @@ describe('planted Claude Code settings (fly.ts census, THREAT-MODEL T16)', () =>
     expect(baselineAt).toBeGreaterThan(flySource.lastIndexOf('flightRoot = '));
   });
 
-  it('a change on disk or in a commit is reported once and latched: a file put back later does not reopen the root', () => {
+  it('a change on disk, in a commit or in the git state is reported once and latched: a file put back later does not reopen the root', () => {
     expect(flySource).toMatch(
-      /const claudeSettingsChanged = \(\): readonly string\[\] => \{\n\s*if \(settingsChanged\.length === 0\) \{\n\s*settingsChanged = allPaths\(\n\s*changedPaths\(settingsBaseline, snapshotSettings\(settingsReader\)\),\n\s*committedSettingsChanges\(settingsGit, settingsBaseHead\),\n\s*\);\n\s*if \(settingsChanged\.length > 0\) out\(` {2}⛔ \$\{describeSettingsChange\(settingsChanged\)\}`\);\n\s*\}\n\s*return settingsChanged;\n\s*\};/,
+      /const claudeSettingsChanged = \(\): readonly string\[\] => \{\n\s*if \(settingsChanged\.length === 0 && gitStateChanged\.length === 0\) \{\n\s*settingsChanged = allPaths\(\n\s*changedPaths\(settingsBaseline, snapshotSettings\(settingsReader\)\),\n\s*committedSettingsChanges\(settingsGit, settingsBaseHead\),\n\s*\);\n\s*gitStateChanged = changedPaths\(gitStateBaseline, snapshotGitState\(\)\);\n\s*if \(settingsChanged\.length > 0\) out\(` {2}⛔ \$\{describeSettingsChange\(settingsChanged\)\}`\);\n\s*if \(gitStateChanged\.length > 0\) out\(` {2}⛔ \$\{describeGitStateChange\(gitStateChanged\)\}`\);\n\s*\}\n\s*return allPaths\(settingsChanged, gitStateChanged\);\n\s*\};/,
+    );
+  });
+
+  it('fingerprints the git config and the hooks folders at takeoff, after the settings, and refuses what it could not read (THREAT-MODEL T17)', () => {
+    expect(flySource).toMatch(
+      /const snapshotGitState = \(\): readonly FileFingerprint\[\] => \{\n\s*let listing: string;\n\s*try \{\n\s*listing = settingsGit\(\['config', '--list', '--show-scope', '-z'\]\);\n\s*\} catch \{\n\s*return \[\{ path: 'git config', fingerprint: 'unreadable:git-config' \}\];\n\s*\}\n\s*return \[\n\s*\.\.\.snapshotGitConfig\(listing\),\n\s*\.\.\.hookReader\.snapshot\(hookFolders\(listing, flightRoot, gitCommonDir\), \[\]\),\n\s*\];\n\s*\};\n\s*const gitStateBaseline = snapshotGitState\(\);\n\s*const unreadableGitState =\n\s*gitCommonDir === '' \? \['the git folder'\] : unvouchedPaths\(gitStateBaseline\);\n\s*if \(unreadableGitState\.length > 0\) \{\n\s*out\(`⛔ \$\{describeUnreadableGitState\(unreadableGitState, flightRoot\)\}`\);\n\s*process\.exitCode = 1;\n\s*return;\n\s*\}/,
+    );
+    expect(flySource.indexOf('const gitStateBaseline = ')).toBeGreaterThan(
+      flySource.indexOf('const settingsBaseline = '),
     );
   });
 
@@ -105,7 +114,7 @@ describe('planted Claude Code settings (fly.ts census, THREAT-MODEL T16)', () =>
 
   it('a flight whose settings changed ends loudly and non-zero, naming the watched paths', () => {
     expect(flySource).toMatch(
-      /if \(claudeSettingsChanged\(\)\.length > 0\) \{\n\s*out\(''\);\n\s*out\(\s*'⛔ CLAUDE CODE SETTINGS CHANGED — a watched file \(under \.claude\/ or \.mcp\.json\)[\s\S]*?process\.exitCode = 1;\n\s*\}/,
+      /if \(claudeSettingsChanged\(\)\.length > 0\) \{\n\s*out\(''\);\n\s*if \(settingsChanged\.length > 0\) \{\n\s*out\(\s*'⛔ CLAUDE CODE SETTINGS OR GIT HOOKS CHANGED — a watched file \(under \.claude\/, \.mcp\.json, \.husky\/ or \.githooks\/\)[\s\S]*?if \(gitStateChanged\.length > 0\) \{\n\s*out\(\s*'⛔ GIT STATE CHANGED[\s\S]*?process\.exitCode = 1;\n\s*\}/,
     );
   });
 });

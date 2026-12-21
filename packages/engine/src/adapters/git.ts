@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { VcsPort, CommitRef, DiffFileStat } from '../ports.js';
 import type { HeadReader } from '../containment.js';
+import { ENGINE_GIT_PINS } from '../git-pins.js';
 
 // Field separator git emits via `%x1f` in the OUTPUT. We must not put a NUL byte
 // in an argv entry (Node's execFile rejects it), so we ask git to emit 0x1F.
@@ -221,7 +222,7 @@ function git(
   repo: string,
   args: readonly string[],
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
-  return run('git', ['-C', repo, ...args]);
+  return run('git', [...ENGINE_GIT_PINS, '-C', repo, ...args]);
 }
 
 /** Every failure-path git command in this file writes its real reason to
@@ -894,9 +895,40 @@ export class GitVcs implements VcsPort {
    * generic failure cannot offer.
    */
   async pushBranch(branch: string): Promise<GitPushResult> {
+    // Git LFS uploads a branch's large files from its pre-push hook, and the
+    // engine's git runs no hook (git-pins.ts, THREAT-MODEL T17): the files go
+    // up here first, or the remote would hold pointers with nothing behind
+    // them.
+    if (await this.routesFilesThroughLfs(branch)) {
+      const upload = await git(this.repo, ['lfs', 'push', 'origin', branch]);
+      if (upload.exitCode !== 0) {
+        return {
+          ok: false,
+          nonFastForward: false,
+          detail: `git lfs push failed: ${gitFailureReason(upload)}`,
+        };
+      }
+    }
     const { stdout, stderr, exitCode } = await git(this.repo, ['push', 'origin', branch]);
     if (exitCode === 0) return { ok: true, nonFastForward: false, detail: 'pushed' };
     return describePushFailure(`${stdout}\n${stderr}`);
+  }
+
+  /** True when a .gitattributes file at `branch` sends files through Git
+   *  LFS (`filter=lfs`, the line `git lfs track` writes). Plain git answers,
+   *  so git-lfs, slow to start, only runs where LFS is in use. A missing
+   *  branch reads as false; its push then fails on its own. */
+  private async routesFilesThroughLfs(branch: string): Promise<boolean> {
+    const { exitCode } = await git(this.repo, [
+      'grep',
+      '-q',
+      '--fixed-strings',
+      'filter=lfs',
+      branch,
+      '--',
+      ':(glob)**/.gitattributes',
+    ]);
+    return exitCode === 0;
   }
 
   async stashLeftovers(message: string): Promise<boolean> {
@@ -983,10 +1015,10 @@ export class GitVcs implements VcsPort {
 
   async commitAll(message: string): Promise<void> {
     await git(this.repo, ['add', '-A']);
-    // --signoff: this repo's commit-msg hook enforces a `Signed-off-by:`
-    // trailer (commitlint.config.js) on every commit, engine-authored ones
-    // included — without it the commit is rejected by the hook and the
-    // caller's try/catch (see firing.ts) silently swallows the WIP.
+    // --signoff: the DCO trailer this repo's commit-msg hook asks of every
+    // commit (commitlint.config.js). The engine's own git runs no hook
+    // (git-pins.ts), so the flag, not the hook, is what keeps an engine
+    // commit acceptable when it reaches a pull request's commitlint.
     const { exitCode, stdout, stderr } = await git(this.repo, [
       'commit',
       '--signoff',
@@ -1485,7 +1517,7 @@ export function parseCommitLogWithRenames(stdout: string): readonly CommitWithFi
 export class GitHeadReader implements HeadReader {
   headOf(repoPath: string): string {
     try {
-      return execFileSync('git', ['-C', repoPath, 'rev-parse', 'HEAD'], {
+      return execFileSync('git', [...ENGINE_GIT_PINS, '-C', repoPath, 'rev-parse', 'HEAD'], {
         encoding: 'utf8',
         // Stryker disable next-line BooleanLiteral: same reasoning as git()'s
         // own windowsHide — invisible to the returned sha or the catch below.

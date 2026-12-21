@@ -15,7 +15,8 @@ import { defineConfig } from 'vitest/config';
  * of the tree. guard.ts imports only `node:url` (fileURLToPath) — no
  * adapters/git.ts, no subprocess, no workspace package. Scoping to just
  * guard.test.ts sidesteps the slow/crash-prone tests entirely and keeps
- * every mutant's rerun fast.
+ * every mutant's rerun fast. guard-shared-git.test.ts (THREAT-MODEL T17's
+ * git config and .git folder refusals) is pure in the same way.
  */
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -24,6 +25,9 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['packages/engine/test/guard.test.ts'],
+    include: [
+      'packages/engine/test/guard.test.ts',
+      'packages/engine/test/guard-shared-git.test.ts',
+    ],
   },
 });

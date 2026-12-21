@@ -8,6 +8,7 @@
  */
 
 import { execFile } from 'node:child_process';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 import { withGhReadCache } from './gh-read-cache.js';
 
 export interface CliRun {
@@ -53,16 +54,23 @@ export async function probeClaudeCli(exec: CliExec, binary = 'claude'): Promise<
   }
 }
 
+/** git by its bare name, `git.exe` included, in any letter case. */
+const GIT_BINARY = /^git(?:\.exe)?$/i;
+
 /**
  * Build a real exec via `execFile` (no shell). Never rejects — a spawn failure ⇒
  * code 1. `env` lets the auth-probe run under a specific credential environment.
+ * A `git` run carries the engine's pins (THREAT-MODEL T17): the flight passes
+ * that ask git through this exec (pr-review's status and apply checks, the
+ * mirror pass's object reads) start on their own, in a repository a firing
+ * may have written hooks or an fsmonitor into.
  */
 export function makeCliExec(env?: NodeJS.ProcessEnv, timeoutMs = 15_000): CliExec {
   return (bin, args) =>
     new Promise((resolve) => {
       execFile(
         bin,
-        [...args],
+        GIT_BINARY.test(bin) ? [...ENGINE_GIT_PINS, ...args] : [...args],
         { windowsHide: true, timeout: timeoutMs, env, maxBuffer: 8 * 1024 * 1024 },
         (err, stdout, stderr) => {
           const code =

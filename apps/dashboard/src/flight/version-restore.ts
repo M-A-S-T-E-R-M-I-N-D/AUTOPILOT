@@ -23,6 +23,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { isCommitSha } from '../read/versions.js';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 /** Runs one git command against the bound repository; `ok:false` on any git
  *  failure (missing ref, dirty state git itself refuses, not a repo at all)
@@ -50,7 +51,7 @@ const GIT_TIMEOUT_MS = 5000;
 export function gitRunnerFor(rootPath: string): GitRunner {
   return (args) => {
     try {
-      const output = execFileSync('git', ['-C', rootPath, ...args], {
+      const output = execFileSync('git', [...ENGINE_GIT_PINS, '-C', rootPath, ...args], {
         encoding: 'utf8',
         windowsHide: true,
         timeout: GIT_TIMEOUT_MS,

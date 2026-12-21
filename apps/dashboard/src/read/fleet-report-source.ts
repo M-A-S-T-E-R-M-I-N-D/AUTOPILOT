@@ -25,6 +25,7 @@ import {
   type ReportEscalation,
   type ReportFiring,
 } from './fleet-report.js';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 interface FiringRow {
   readonly firing_id: string;
@@ -241,7 +242,10 @@ export function readParkedLanes(
   flightBranch = 'autopilot/flight',
 ): ParkedLane[] {
   const git = (args: readonly string[]): string =>
-    execFileSync('git', ['-C', repoPath, ...args], { encoding: 'utf8', windowsHide: true });
+    execFileSync('git', [...ENGINE_GIT_PINS, '-C', repoPath, ...args], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
   try {
     const branches = git([
       'for-each-ref',

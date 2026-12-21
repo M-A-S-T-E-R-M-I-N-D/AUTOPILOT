@@ -38,6 +38,7 @@ import {
   readReportFirings,
 } from '../read/fleet-report-source.js';
 import { readRoutedFirings, renderScoreboard } from './model-scoreboard.js';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 export const ROUND_EVALUATION_EVENT = 'round-evaluation';
 const DOCS_SETTING_EVENT = 'evaluation-docs-setting';
@@ -265,7 +266,11 @@ export type RoundGit = (args: readonly string[]) => string;
 
 export function gitIn(root: string): RoundGit {
   return (args) =>
-    execFileSync('git', [...args], { cwd: root, encoding: 'utf8', windowsHide: true });
+    execFileSync('git', [...ENGINE_GIT_PINS, ...args], {
+      cwd: root,
+      encoding: 'utf8',
+      windowsHide: true,
+    });
 }
 
 /**

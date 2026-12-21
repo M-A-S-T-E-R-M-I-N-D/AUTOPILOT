@@ -1822,6 +1822,18 @@ describe('touchesSecuritySensitivePath', () => {
     ).toEqual([]);
   });
 
+  it('flags the engine git pins and the git-state watch (THREAT-MODEL T17), whose paths carry no security keyword', () => {
+    expect(touchesSecuritySensitivePath(['packages/engine/src/git-pins.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/onboarding/src/adapters/git-pins.ts'])).toBe(
+      true,
+    );
+    expect(touchesSecuritySensitivePath(['packages/engine/test/git-pins.test.ts'])).toBe(false);
+    expect(touchesSecuritySensitivePath(['packages/engine/src/git-state-watch.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/engine/test/git-state-watch.test.ts'])).toBe(
+      false,
+    );
+  });
+
   it('flags the planted-settings watch (THREAT-MODEL T16), whose paths carry no security keyword', () => {
     expect(touchesSecuritySensitivePath(['packages/engine/src/settings-watch.ts'])).toBe(true);
     expect(touchesSecuritySensitivePath(['packages/engine/src/adapters/settings-reader.ts'])).toBe(

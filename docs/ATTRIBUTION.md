@@ -177,6 +177,12 @@ same probe then wrote no trailer in either run. That layer outranks the
 target repo's own settings, so it holds on every project a flight works
 on. The object form is deliberate: older Claude Code versions reject
 `false` there.
+The guard also refuses a firing's `git commit` whose message carries a
+`Co-authored-by` trailer naming a model or an AI tool
+(`commitCoAuthorDenial`, same file), so a trailer the model writes out
+of habit, with the setting empty, is stopped at the commit. Like every
+guard check it reads the command line: a message the agent wrote to a
+file first (`git commit -F`) is not read.
 
 The trailers already in history stay: rewriting published commits is not
 additive git, and it would change every SHA after them. Commits not yet

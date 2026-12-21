@@ -11,6 +11,7 @@ import {
   PUBLISHED_SIGNING_KEY_PATH,
   readPublishedSigningKey,
 } from '../../src/adapters/git.js';
+import { ENGINE_GIT_PINS } from '../../src/git-pins.js';
 
 /**
  * Records every program and argv the adapter issues while still running the
@@ -50,8 +51,14 @@ vi.mock('node:child_process', async (importOriginal) => {
     callLog.push({ file, argv });
     const messageFlag = argv.indexOf('-F');
     if (messageFlag >= 0) messageFiles.push(readFileSync(argv[messageFlag + 1] ?? '', 'utf8'));
-    // A git argv is ['-C', repo, subcommand, ...].
-    const answer = file === 'git' ? canned.get(argv[2] ?? '') : undefined;
+    // A git argv is [...ENGINE_GIT_PINS, '-C', repo, subcommand, ...]. An
+    // answer keyed by the subcommand and its first argument wins over one
+    // keyed by the subcommand alone.
+    const at = argv.indexOf('-C') + 2;
+    const answer =
+      file === 'git'
+        ? (canned.get(`${argv[at] ?? ''} ${argv[at + 1] ?? ''}`) ?? canned.get(argv[at] ?? ''))
+        : undefined;
     if (answer) {
       const callback = args[3] as (error: Error | null, stdout: string, stderr: string) => void;
       callback(answer.error, answer.stdout, answer.stderr);
@@ -88,8 +95,10 @@ function makeRepo(prefix: string): string {
 
 /** The git subcommand text of every git call since the log was last cleared. */
 function gitCalls(): string[] {
-  // argv is ['-C', repo, ...args]; keep only the args after the repo.
-  return callLog.filter(({ file }) => file === 'git').map(({ argv }) => argv.slice(2).join(' '));
+  // argv is [...ENGINE_GIT_PINS, '-C', repo, ...args]; keep only the args after the repo.
+  return callLog
+    .filter(({ file }) => file === 'git')
+    .map(({ argv }) => argv.slice(argv.indexOf('-C') + 2).join(' '));
 }
 
 afterEach(() => canned.clear());
@@ -225,5 +234,59 @@ describe('GitVcs.verifyTag and readPublishedSigningKey — the key is read only 
     await readPublishedSigningKey(dir);
 
     expect(callLog.map(({ file }) => file)).toEqual(['git', 'gpg']);
+  });
+});
+
+/**
+ * LANDING'S LAST STEP. Once the merge and the advance are done, the checkout
+ * back to the branch switches between two names for one commit: it writes
+ * no file, so only another process holding HEAD.lock at that moment can fail
+ * it. Real git cannot be made to do that on demand, and the engine's git
+ * runs no hook that could (git-pins.ts), so the answer is canned.
+ */
+describe('GitVcs.land — the checkout back to the branch', () => {
+  let dir: string;
+
+  beforeEach(() => {
+    dir = makeRepo('autopilot-land-back-');
+    gitSync(dir, ['branch', '-m', 'main']);
+    gitSync(dir, ['checkout', '-q', '-b', 'autopilot/flight']);
+    writeFileSync(join(dir, 'b.txt'), 'two');
+    gitSync(dir, ['add', '-A']);
+    gitSync(dir, ['commit', '-q', '-m', 'feat: AP-2 second']);
+    callLog.length = 0;
+  });
+
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('reports failure without throwing when the final checkout back fails, despite a successful merge+advance', async () => {
+    canned.set('checkout autopilot/flight', {
+      error: Object.assign(new Error('Command failed: git checkout'), { code: 1 }),
+      stdout: '',
+      stderr: "fatal: Unable to create '.git/HEAD.lock': File exists.\n",
+    });
+
+    const result = await new GitVcs(dir).land('main');
+
+    expect(result.ok).toBe(false);
+    expect(result.details).toBe(
+      "landed and advanced 'autopilot/flight' but failed to check it back out (exit 1): fatal: Unable to create '.git/HEAD.lock': File exists.",
+    );
+    // The merge and the advance happened for real before the last step failed.
+    expect(gitSync(dir, ['log', '-1', 'main', '--format=%s'])).toBe(
+      'chore: land autopilot/flight into main',
+    );
+    expect(gitSync(dir, ['rev-parse', 'autopilot/flight'])).toBe(
+      gitSync(dir, ['rev-parse', 'main']),
+    );
+  });
+
+  it('runs every git command of a landing with the engine pins in front', async () => {
+    await new GitVcs(dir).land('main');
+
+    const gitArgvs = callLog.filter(({ file }) => file === 'git').map(({ argv }) => argv);
+    expect(gitArgvs.length).toBeGreaterThan(3);
+    for (const argv of gitArgvs)
+      expect(argv.slice(0, ENGINE_GIT_PINS.length)).toEqual(ENGINE_GIT_PINS);
   });
 });
