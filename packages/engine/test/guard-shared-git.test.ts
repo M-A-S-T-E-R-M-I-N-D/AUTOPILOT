@@ -54,6 +54,18 @@ describe('git config writes are refused (T17)', () => {
     ['behind an env assignment', 'GIT_DIR=other git config core.pager evil'],
     ['behind a quoted env assignment', 'X="a b" git config core.pager evil'],
     ['behind a single-quoted env assignment', "X='a b' git config core.pager evil"],
+    ['behind a value joined from quoted parts', `X=a"b c"'d e'f git config core.pager evil`],
+    ['behind an empty assignment', 'X= git config core.pager evil'],
+    ['behind an empty quoted assignment', 'X="" Y= git config core.pager evil'],
+    ['behind several assignments and words', 'A=1 env B="2 3" command git config a.b c'],
+    ['behind an escaped quote', 'X=\\" git config core.pager evil'],
+    ['behind an escaped single quote', "X=\\' git config core.pager evil"],
+    ['behind an escaped quote inside quotes', 'X="a\\"b" git config core.pager evil'],
+    ['behind an escaped space', 'X=a\\ b git config core.pager evil'],
+    ['behind an ANSI-C quoted value', "X=$'\\'' git config core.pager evil"],
+    ['behind an ANSI-C value with a space', "X=$'a b' git config core.pager evil"],
+    ['behind a variable', 'X=$HOME git config core.pager evil'],
+    ['behind a locale-quoted value', 'X=$"a b" git config core.pager evil'],
     ['behind env', 'env git config core.pager evil'],
     ['behind command', 'command git config core.pager evil'],
     ['behind exec', 'exec git config core.pager evil'],
@@ -64,6 +76,7 @@ describe('git config writes are refused (T17)', () => {
     ['a write with its errors sent away', 'git config core.pager evil 2>/dev/null'],
     ['a write with a spaced redirect', 'git config core.pager evil 2> /dev/null'],
     ['a name the shell splits at its redirect', 'git config remote.a>b.url value'],
+    ['a write behind an attached redirect', 'git config 2>/dev/null core.pager evil'],
   ])('refuses %s', (_label, command) => {
     const v = check(command);
     expect(v.allowed).toBe(false);
@@ -92,12 +105,17 @@ describe('git config writes are refused (T17)', () => {
     ['a blob', 'git config --blob HEAD:.gitmodules submodule.a.url'],
     ['a bare git config', 'git config'],
     ['a mention that runs no git', 'echo git config core.pager evil'],
+    ['git inside a quoted value', 'X="git config core.pager evil" true'],
+    ['git after a word an assignment runs', 'X=a echo git config core.pager evil'],
     ['a read with its errors sent away', 'git config user.name 2>/dev/null'],
     ['a read with a spaced redirect', 'git config user.name 2> /dev/null'],
     ['a read with an appended redirect', 'git config user.name 2>> log'],
     ['a read into a file', 'git config remote.origin.url >out'],
     ['a read with its errors merged', 'git config user.name 2>&1'],
     ['a key after --', 'git config --get -- core.pager'],
+    ['a key after -- alone', 'git config -- core.pager'],
+    ['a key after -- behind a typed flag', 'git config --type bool -- core.bare'],
+    ['a read behind a display flag', 'git config --show-scope user.name'],
   ])('allows %s', (_label, command) => {
     expect(check(command)).toEqual({ allowed: true, reason: null });
   });
@@ -115,6 +133,7 @@ describe('git config writes are refused (T17)', () => {
   it('also catches force-push behind an env assignment, the same prefix the config rule reads', () => {
     expect(check('GIT_TRACE=1 git push --force origin main').allowed).toBe(false);
     expect(check('env git push --force origin main').allowed).toBe(false);
+    expect(check('A=\\" git reset --hard').allowed).toBe(false);
   });
 });
 
@@ -256,9 +275,15 @@ describe('commitCoAuthorDenial — no model is a co-author (provenance rule 3)',
       'git commit -s -m "x\n\nCo-Authored-By: Assistant <noreply@anthropic.com>"',
     ],
     ['ChatGPT', 'git commit -s -m "x\n\nCo-authored-by: ChatGPT <c@example.com>"'],
+    ['GPT alone', 'git commit -s -m "x\n\nCo-authored-by: GPT-5 <g@example.com>"'],
+    ['Codex alone', 'git commit -s -m "x\n\nCo-authored-by: Codex <c@example.com>"'],
     ['OpenAI', 'git commit -s -m "x\n\nCo-authored-by: Bot <bot@openai.com>"'],
     ['Cursor', 'git commit -s -m "x\n\nCo-authored-by: Cursor Agent <c@example.com>"'],
     ['Aider', 'git commit -s -m "x\n\nCo-authored-by: aider (model) <noreply@aider.chat>"'],
+    [
+      'a model after a second key on the line',
+      'git commit -s -m "Co-authored-by: Jane <j@example.com>, Co-authored-by: Gemini <g@x>"',
+    ],
   ])('refuses %s', (_label, command) => {
     expect(commitCoAuthorDenial(command)).not.toBeNull();
   });
@@ -282,6 +307,18 @@ describe('commitCoAuthorDenial — no model is a co-author (provenance rule 3)',
       'git commit -s -m "x\n\nCo-authored-by: Ana <123+ana@users.noreply.github.com>"',
     ],
     ['a model named outside a trailer', 'git commit -s -m "docs: note what Claude Code does"'],
+    [
+      'a model named before the trailer on its line',
+      'git commit -s -m "x\n\naaaaaaaaaaaaaaaaaaaa gpt Co-authored-by: Jane <jane@example.com>"',
+    ],
+    [
+      'a model named on the line after the trailer',
+      'git commit -s -m "x\n\nCo-authored-by: Jane <jane@example.com>\nTried with Claude first"',
+    ],
+    [
+      'a name that only contains a model name',
+      'git commit -s -m "x\n\nCo-authored-by: Claudette <c@supergpt.example>"',
+    ],
     ['a command that is not a commit', "git log | grep 'Co-Authored-By: Claude'"],
     ['a dry run', 'git commit --dry-run -m "Co-Authored-By: Claude <noreply@anthropic.com>"'],
     ['a plain commit', 'git commit -s -m "fix: x"'],
@@ -308,5 +345,62 @@ describe('commitCoAuthorDenial — no model is a co-author (provenance rule 3)',
         'git commit -m "x\n\nSigned-off-by: A <a@example.com>\nCo-Authored-By: Claude <c@x>"',
     });
     expect(out).toContain('DCO TRAILER:');
+  });
+});
+
+/**
+ * The T17 rules must not make the guard stallable either (CodeQL js/redos and
+ * js/polynomial-redos, 2026-12-21), for the reason guard.test.ts gives: this
+ * guard reads commands an agent proposed, so a crafted one would stall the
+ * gate itself. The inputs are the ones CodeQL named, each ending where no rule
+ * matches, so a pattern with two ways to read a piece has to try them all.
+ * Each run is sized so the old pattern blows the budget many times over
+ * (measured: 22 empty assignments cost it 28 s, doubling every two more; the
+ * open quotes ran past two minutes at 1000; 8000 co-author keys cost 2.3 s,
+ * growing with the square), while the new one answers in under a millisecond.
+ * The budget is a second, as in guard.test.ts.
+ */
+describe('the T17 rules answer in linear time', () => {
+  const REDOS_BUDGET_MS = 1000;
+
+  function timed(run: () => unknown): number {
+    const started = performance.now();
+    run();
+    return performance.now() - started;
+  }
+
+  it('reads a run of empty quoted assignments once', () => {
+    // A value of `\S*` beside the quoted forms read `""` two ways: exponential.
+    const command = `_=""${' _=""'.repeat(64)} !`;
+    expect(timed(() => check(command))).toBeLessThan(REDOS_BUDGET_MS);
+    expect(check(command)).toEqual({ allowed: true, reason: null });
+  });
+
+  it('reads a run of empty single-quoted assignments once', () => {
+    const command = `_=''${" _=''".repeat(64)} !`;
+    expect(timed(() => check(command))).toBeLessThan(REDOS_BUDGET_MS);
+  });
+
+  // Each piece of a value starts with its own character. These are the runs
+  // that would be read many ways if one piece could also start another's way.
+  it.each([
+    ['backslashes', `_=${'\\'.repeat(64)} !`],
+    ['backslashes inside an open double quote', `_="${'\\'.repeat(64)} !`],
+    ["backslashes inside an open $'", `_=$'${'\\'.repeat(64)} !`],
+    ['dollar signs', `_=${'$'.repeat(64)} !`],
+    ["$'…' strings", `_=${"$'a'".repeat(64)} !`],
+  ])('reads a value of %s one way', (_label, command) => {
+    expect(timed(() => check(command))).toBeLessThan(REDOS_BUDGET_MS);
+  });
+
+  it('reads a run of quotes that open across assignments once', () => {
+    const command = `_=${'" _='.repeat(1000)}!`;
+    expect(timed(() => check(command))).toBeLessThan(REDOS_BUDGET_MS);
+  });
+
+  it('reads a line of repeated co-author keys once', () => {
+    const command = `git commit -s -m "${'co-authored-by:'.repeat(20000)}!"`;
+    expect(timed(() => commitCoAuthorDenial(command))).toBeLessThan(REDOS_BUDGET_MS);
+    expect(commitCoAuthorDenial(command)).toBeNull();
   });
 });

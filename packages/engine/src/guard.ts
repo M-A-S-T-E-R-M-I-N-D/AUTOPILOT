@@ -467,9 +467,19 @@ const SEGMENT_SPLIT_RE = /[&|;]|\r?\n/;
  * Environment assignments (`GIT_DIR=x git …`, quoted or not) and the `env`,
  * `command` and `exec` words in front still start git (THREAT-MODEL T17): a
  * prefix must not be a way past the git rules below.
+ *
+ * An assignment's value is read the way bash reads it, one piece at a time:
+ * a "…" string (where a backslash takes the next character), a $'…' string
+ * (likewise), a '…' string, a backslash with the character after it, or one
+ * other character that is not white space. Each piece starts with a
+ * different character (a `$` counts as plain only when no `'` follows it), so
+ * there is one way to read any value. A value of `\S*` beside the quoted forms
+ * read `""` two ways, and a crafted run of empty assignments then cost the
+ * guard exponential time (CodeQL js/redos, 2026-12-21); a value that skipped
+ * the escapes missed `A=\" git …`, which bash runs as git.
  */
 const GIT_COMMAND_RE =
-  /^\s*(?:(?:[A-Za-z_]\w*=(?:"[^"]*"|'[^']*'|\S*)|env|command|exec)\s+)*git(?:\.exe)?\s([\s\S]*)/i;
+  /^\s*(?:(?:[A-Za-z_]\w*=(?:"(?:\\[\s\S]|[^"\\])*"|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|\\[\s\S]|\$(?!')|[^\s"'\\$])*|env|command|exec)\s+)*git(?:\.exe)?\s([\s\S]*)/i;
 
 /**
  * Decide whether a git invocation is one of the destructive operations the
@@ -630,12 +640,26 @@ export function commitSignoffDenial(command: string): string | null {
   );
 }
 
+/** The key of a `Co-authored-by:` trailer. */
+const CO_AUTHOR_KEY = /co-authored-by\s*:/i;
+
+/** A model, an AI tool or its vendor, named as a word of its own. */
+const MODEL_NAME = /\b(?:claude|anthropic|openai|codex|chatgpt|gpt|gemini|copilot|cursor|aider)\b/i;
+
 /**
- * A `Co-authored-by:` trailer whose value names a model, an AI tool or its
- * vendor. A human co-author, a GitHub no-reply address included, names none.
+ * Whether a line carries a `Co-authored-by:` trailer whose value names a
+ * model, an AI tool or its vendor. A human co-author, a GitHub no-reply
+ * address included, names none. Only the first key on a line is read, and
+ * the rest of that line once: a single pattern that searched from every key
+ * cost the guard quadratic time on a line of repeated keys (CodeQL
+ * js/polynomial-redos, 2026-12-21).
  */
-const MODEL_CO_AUTHOR =
-  /co-authored-by\s*:[^\n]*?\b(?:claude|anthropic|openai|codex|chatgpt|gpt|gemini|copilot|cursor|aider)\b/i;
+function namesModelCoAuthor(command: string): boolean {
+  return command.split('\n').some((line) => {
+    const key = CO_AUTHOR_KEY.exec(line);
+    return key !== null && MODEL_NAME.test(line.slice(key.index + key[0].length));
+  });
+}
 
 /**
  * The reason a `git commit` must be refused for crediting a model as a
@@ -649,7 +673,7 @@ const MODEL_CO_AUTHOR =
  */
 export function commitCoAuthorDenial(command: string): string | null {
   if (!isGitCommitCommand(command)) return null;
-  if (!MODEL_CO_AUTHOR.test(command)) return null;
+  if (!namesModelCoAuthor(command)) return null;
   return (
     'the commit message carries a `Co-authored-by` trailer naming a model or an AI tool. ' +
     'AUTOPILOT never credits a model as a co-author (docs/ATTRIBUTION.md; provenance.ts rule 3): ' +
@@ -891,6 +915,9 @@ const GIT_CONFIG_WRITE_REASON =
  * only reads.
  */
 function gitConfigOnlyReads(rest: string): boolean {
+  // Stryker disable next-line Regex: splitting on one white-space character
+  // leaves an empty word inside each longer run, and the filter drops it, so
+  // the words come out the same.
   const words = rest.split(/\s+/).filter((word) => word.length > 0);
   if (words.some(isGitConfigWriteFlag)) return false;
   const positional: string[] = [];
@@ -911,6 +938,8 @@ function gitConfigOnlyReads(rest: string): boolean {
     if (!word.startsWith('-')) positional.push(word);
   }
   const first = positional[0];
+  // Stryker disable next-line ConditionalExpression: narrows `first` for
+  // TypeScript; at runtime `Set.has(undefined)` is already false.
   if (first !== undefined && GIT_CONFIG_SUBCOMMANDS.has(first)) {
     return GIT_CONFIG_READ_SUBCOMMANDS.has(first);
   }

@@ -6,6 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
 import {
   describeGitStateChange,
   describeUnreadableGitState,
@@ -34,6 +35,20 @@ describe('snapshotGitConfig', () => {
       'git config user.name (global)',
     ]);
     for (const entry of snapshot) expect(entry.fingerprint).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+
+  it('fingerprints the values of one key and scope, and only those', () => {
+    const [entry] = snapshotGitConfig(listing(['local', 'core.fsmonitor', '/opt/x/watch.sh']));
+    const hash = createHash('sha256')
+      .update(JSON.stringify(['/opt/x/watch.sh']))
+      .digest('hex');
+    expect(entry?.fingerprint).toBe(`sha256:${hash}`);
+  });
+
+  it('splits an entry at its first newline, even one at the start', () => {
+    expect(snapshotGitConfig(listing(['local', '', 'x'])).map((entry) => entry.path)).toEqual([
+      'git config  (local)',
+    ]);
   });
 
   it('never shows a value: a config value can carry a token', () => {
@@ -242,9 +257,43 @@ describe('hookFolders', () => {
   it('adds none for an empty core.hooksPath, which git reads as unset', () => {
     expect(hookFolders(listing(['local', 'core.hookspath', '']), root, common)).toEqual([own]);
   });
+
+  it('adds none for a core.hooksPath with no value', () => {
+    expect(hookFolders(listing(['local', 'core.hookspath', null]), root, common)).toEqual([own]);
+  });
+
+  it("adds the root's parent when core.hooksPath names it", () => {
+    expect(hookFolders(listing(['local', 'core.hookspath', '..']), root, common)).toEqual([
+      own,
+      base,
+    ]);
+  });
+
+  it('reads core.hooksPath and no other key, wherever it sits in the list', () => {
+    expect(
+      hookFolders(
+        listing(['local', 'core.hookspath', '../shared-hooks'], ['local', 'user.name', 'x']),
+        root,
+        common,
+      ),
+    ).toEqual([own, `${base}/shared-hooks`]);
+  });
+
+  it('gives forward slashes for a folder named with backslashes', () => {
+    expect(hookFolders(listing(), root, 'repo\\.git')).toEqual(['repo/.git/hooks']);
+  });
 });
 
 describe('the flight log lines', () => {
+  it('names every path it could not read, comma-separated', () => {
+    expect(
+      describeUnreadableGitState(
+        ['/work/repo/.git/hooks/x', '/work/repo/.git/hooks/y'],
+        '/work/repo',
+      ),
+    ).toContain('could not read /work/repo/.git/hooks/x, /work/repo/.git/hooks/y, so');
+  });
+
   it('names what changed, and what follows from it', () => {
     expect(
       describeGitStateChange([

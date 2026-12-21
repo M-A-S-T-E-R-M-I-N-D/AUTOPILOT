@@ -90,6 +90,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ### Fixed
 
+- fix(guard): read git prefixes and co-author trailers in linear time
 - fix(engine): run AUTOPILOT's own git with hooks off, and watch shared git state
 - fix(guard): refuse git config writes and writes into .git or .husky/_
 - fix(guard): stop a flight whose Claude Code settings change mid-run

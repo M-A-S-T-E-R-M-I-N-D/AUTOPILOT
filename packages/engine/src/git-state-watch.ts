@@ -53,8 +53,8 @@ function configEntries(listing: string): readonly ConfigEntry[] {
   const fields = listing.split('\0');
   const entries: ConfigEntry[] = [];
   for (let at = 0; at + 1 < fields.length; at += 2) {
-    const scope = fields[at] ?? '';
-    const item = fields[at + 1] ?? '';
+    const scope = fields[at] as string;
+    const item = fields[at + 1] as string;
     const newline = item.indexOf('\n');
     entries.push(
       newline < 0
@@ -83,7 +83,11 @@ export function snapshotGitConfig(listing: string): readonly FileFingerprint[] {
       path,
       fingerprint: `sha256:${createHash('sha256').update(JSON.stringify(list)).digest('hex')}`,
     }))
-    .sort((a, b) => (a.path < b.path ? -1 : 1));
+    .sort(
+      // Stryker disable next-line EqualityOperator: the paths are Map keys, so
+      // no two are equal, and `<` and `<=` put them in the same order.
+      (a, b) => (a.path < b.path ? -1 : 1),
+    );
 }
 
 function isInside(path: string, root: string): boolean {
@@ -103,13 +107,18 @@ function isInside(path: string, root: string): boolean {
  * Forward slashes.
  */
 export function hookFolders(listing: string, root: string, commonDir: string): readonly string[] {
-  let named = '';
+  let named: string | null = null;
   for (const { scope, key, value } of configEntries(listing)) {
-    if (scope !== COMMAND_SCOPE && key === 'core.hookspath') named = value ?? '';
+    if (scope !== COMMAND_SCOPE && key === 'core.hookspath') named = value;
   }
   const folders = [join(commonDir, 'hooks')];
-  const expanded = named.startsWith('~/') ? join(homedir(), named.slice(2)) : resolve(root, named);
-  if (!isInside(expanded, root)) folders.push(expanded);
+  // An empty value, or a key with none, names no folder: git reads it as unset.
+  if (named) {
+    const expanded = named.startsWith('~/')
+      ? join(homedir(), named.slice(2))
+      : resolve(root, named);
+    if (!isInside(expanded, root)) folders.push(expanded);
+  }
   return folders.map((folder) => folder.split('\\').join('/'));
 }
 
