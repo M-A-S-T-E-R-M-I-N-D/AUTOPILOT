@@ -40,10 +40,15 @@ answer to "are we on Fable 5.1?" is yes.
 family offering both:
 
 - an **alias** (`fable`) — keeps tracking new releases on its own
-- a **pinned id** (`claude-fable-5-1`) — reproducible, deliberately frozen
+- a **pinned id** (`claude-fable-5-2`) — reproducible, deliberately frozen
 
 The alias is listed first in every family, so a picker lands on the
 auto-tracking choice by default.
+
+**2026-12-21:** the pins moved to Fable 5.2, Sonnet 5.5 and Haiku 5.5 (Opus
+5.5 was still current). Each was read off a live one-word reply per alias
+through Claude Code 2.1.345, the same reading `--probe` makes. The aliases
+had been flying them already; only the frozen choices were behind.
 
 ### The rule that matters
 

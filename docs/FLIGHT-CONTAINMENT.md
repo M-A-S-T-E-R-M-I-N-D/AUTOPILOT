@@ -92,6 +92,23 @@ for flying untrusted targets, or on a shared machine, or unattended.
    CLI-arg scoped — the user's own settings files are never
    touched. Verified against the compiled hook over a real subprocess, including the
    exact observed escape shape.
+   Two fields in the generated settings keep the guard standing when something around
+   it gives way (2026-12-20, THREAT-MODEL.md T15). `disableAllHooks: false`: a target
+   repo's own `.claude/settings.local.json` saying `"disableAllHooks": true` used to
+   switch the guard off for the whole flight, and the command-line settings layer
+   outranks the repo's files, so pinning it false keeps the guard running.
+   `onFailure: "block"` on every guard hook: by default Claude Code treats a hook that
+   crashes or runs past its 20 s timeout as "no decision" and lets the call go ahead, so
+   a missing `dist/guard-hook.js`, a node that would not start or a stalled DNS lookup
+   left the flight unguarded for that call. Now the call is denied. Measured on Claude
+   Code 2.1.345 in print mode with the compiled hook: a `git reset --hard` the guard
+   denies ran under the old settings in all three cases (repo turns hooks off, guard
+   script missing, guard slower than its timeout) and was refused under the new ones;
+   a harmless command still ran. A CLI that predates `onFailure` ignores it, so
+   preflight refuses one older than the version these settings were verified against
+   (`MIN_CLAUDE_CODE_VERSION`, `apps/dashboard/src/flight/preflight.ts`). The guard's
+   own deliberate allow on a payload it cannot parse (T10) is unchanged: that is the
+   hook deciding, not the hook failing.
    The Gemini CLI adapter (epic 0036) runs the same `guard-hook.js` as its `BeforeTool`
    hook: `buildGeminiFlightSettings` (`gemini-guard.ts`) writes the hook into a settings
    file that `GeminiCliModel`'s `guardSettingsPath` hands the child as
@@ -129,8 +146,45 @@ for flying untrusted targets, or on a shared machine, or unattended.
    a larger repo now scopes `flightRoot` to the nested project's own path
    (`repoPrefixOf`), closing the gate-ran-the-wrong-project harness gap the calculator
    case study exposed.
+5. **Planted-settings watch — PARTIAL (2026-12-21, `settings-watch.ts`,
+   `flight/lane-settings.ts`, THREAT-MODEL.md T16).** A Claude Code session runs what the
+   target repo's `.claude/` folder and `.mcp.json` name (an `env` block, an
+   `apiKeyHelper`, hooks, a skill's shell lines, MCP servers) as plain processes the
+   guard (2) never sees, and a firing's own Bash can write there: Claude Code refuses its
+   Write and Edit tools on the settings files, not a shell command. Flights load
+   `--setting-sources project` only, so a planted `settings.local.json` never reaches
+   one. A lane whose own commits change those files does not fly (a flight stopped before
+   it parked its head leaves it unmarked, and the launch catch-up would publish it), and a
+   reused lane that holds anything there git cannot account for (untracked, ignored,
+   changed, or hidden from git status) does not take off. Git matches the paths in any
+   letter case. `fly.ts` then records every file under those paths by its bytes, and the
+   lane head, and refuses a baseline it could not read in full. Once a file differs on
+   disk, or a commit since takeoff changed one, the flight starts no further Claude Code
+   session there (`withSettingsWatch` wraps the firing's model, the commit reviewer's and
+   the board triage's, so a quota fallback, a finish-line extension or a review in the
+   same firing is refused too), parks the head so the change is never synced back to the
+   live checkout (checked once more just before the final sync-back), stops, and exits
+   non-zero. _Honest scope:_ detection between sessions, not prevention inside one. The
+   session that wrote the file has already run, and a process it deliberately left
+   running outside its own process tree can rewrite a file between the last check and a
+   session's start. THREAT-MODEL.md T16 lists what is not watched.
+6. **Planted git state — PARTIAL (2026-12-21, `git-pins.ts`, `git-state-watch.ts`,
+   THREAT-MODEL.md T17).** A lane worktree shares its repository's `.git` folder with the
+   live checkout, and git runs what its config and hooks name: a hook, an fsmonitor, an
+   alias, a filter. A firing that writes there reaches every later git command, the
+   operator's own included, outside the guard (2). The guard refuses a `git config` write
+   and a reach into a `.git` folder or husky's `.husky/_`. Every git AUTOPILOT starts on its own runs with
+   hooks and fsmonitor off (`ENGINE_GIT_PINS`; a census test fails on a git start without
+   them), and the landing push uploads Git LFS files itself, since LFS's own pre-push
+   hook no longer runs there. `fly.ts` fingerprints the git config and the hooks folders
+   at takeoff, and `.husky/` and `.githooks/` join the settings watch (5); a change takes
+   the same path as in (5). _Honest scope:_ the refusal is textual (git behind `bash -c`
+   or `sudo`, or a script, still gets through); the pins cover hooks and fsmonitor, not a
+   planted filter, driver or credential helper; and a git command started from a
+   dashboard button, or typed by the operator, runs the repository's hooks, as git does.
+   THREAT-MODEL.md T17 lists the rest.
 
-With (1) detection + (2) prevention + (4) worktree isolation all live, unattended
+With (1) detection + (2) prevention + (4) worktree isolation + (5) the settings watch + (6) the git-state watch all live, unattended
 flights on trusted targets are reasonable; untrusted targets still deserve the OS
 sandbox (3) on a platform that has it. Keep flagging the posture in release notes.
 

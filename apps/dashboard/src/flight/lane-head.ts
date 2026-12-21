@@ -88,6 +88,27 @@ export function laneHeadAfterFiring(
   }
 }
 
+/**
+ * PLANTED SETTINGS ARE NEVER PUBLISHED (THREAT-MODEL T16). Once a watched
+ * Claude Code file in the flight root differs from takeoff, on disk or in a
+ * commit, the head is parked whatever its gate said: a sync-back would carry
+ * the change into the operator's checkout, where every later session runs
+ * what it names. `when` says where the flight found it ("after firing 7",
+ * "at flight end"). Returns `head` ITSELF when nothing changed, like
+ * {@link laneHeadAfterFiring}.
+ */
+export function laneHeadAfterSettingsCheck(
+  head: LaneHeadVerification,
+  changed: readonly string[],
+  when: string,
+): LaneHeadVerification {
+  if (changed.length === 0) return head;
+  return {
+    verified: false,
+    reason: `Claude Code settings changed since takeoff (${changed.join(', ')}), found ${when}: a head that may carry the change is never published`,
+  };
+}
+
 /** One persisted `lane-head-verified` / `lane-head-unverified` events row. */
 export interface LaneHeadMarker {
   readonly verified: boolean;

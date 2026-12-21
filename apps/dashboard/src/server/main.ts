@@ -179,6 +179,7 @@ import { composeReport } from '../flight/report-compose.js';
 import { composeReportTasks } from '../flight/report-compose-tasks.js';
 import { claudeBackendOf, readConnectionConfig } from '../connection/config.js';
 import {
+  ENGINE_GIT_PINS,
   resolveClaudeEnv,
   ClaudeCliModel,
   StreamingClaudeCliModel,
@@ -1173,9 +1174,15 @@ const server = createServer({
       try {
         mkdirSync(dirname(plan.target), { recursive: true });
         cpSync(plan.source, plan.target, { recursive: true });
-        execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: plan.target, windowsHide: true });
-        execFileSync('git', ['add', '-A'], { cwd: plan.target, windowsHide: true });
-        execFileSync('git', ['commit', '-q', '-m', plan.commitSubject], {
+        execFileSync('git', [...ENGINE_GIT_PINS, 'init', '-q', '-b', 'main'], {
+          cwd: plan.target,
+          windowsHide: true,
+        });
+        execFileSync('git', [...ENGINE_GIT_PINS, 'add', '-A'], {
+          cwd: plan.target,
+          windowsHide: true,
+        });
+        execFileSync('git', [...ENGINE_GIT_PINS, 'commit', '-q', '-m', plan.commitSubject], {
           cwd: plan.target,
           windowsHide: true,
           env: {

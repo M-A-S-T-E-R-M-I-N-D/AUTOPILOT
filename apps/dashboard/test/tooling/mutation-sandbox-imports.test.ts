@@ -276,8 +276,9 @@ describe('runtimeImports', () => {
 describe('sandboxGaps', () => {
   const runner = join(ROOT, 'apps/dashboard/src/flight/runner.ts');
 
-  // runner.ts reaches @autopilot/engine only through ./firing-engine.ts, so
-  // these pin the walk following relative imports, not just the entry file.
+  // runner.ts reaches @autopilot/engine only through ./firing-engine.ts and
+  // ./preflight.ts, so these pin the walk following relative imports, not
+  // just the entry file.
   it('names the module whose import the config leaves unaliased', () => {
     expect(sandboxGaps({ name: 'runner', entries: [runner], alias: {} })).toContain(
       'apps/dashboard/src/flight/firing-engine.ts imports @autopilot/engine, which the config does not alias',
@@ -290,6 +291,7 @@ describe('sandboxGaps', () => {
     expect(sandboxGaps({ name: 'runner', entries: [runner], alias })).toEqual([
       'apps/dashboard/src/flight/firing-engine.ts imports isLocallyServed from @autopilot/engine, which packages/engine/src/auth.ts does not export',
       'apps/dashboard/src/flight/firing-engine.ts imports resolveModelVendor from @autopilot/engine, which packages/engine/src/auth.ts does not export',
+      'apps/dashboard/src/flight/preflight.ts imports compareSemver from @autopilot/engine, which packages/engine/src/auth.ts does not export',
     ]);
   });
 });

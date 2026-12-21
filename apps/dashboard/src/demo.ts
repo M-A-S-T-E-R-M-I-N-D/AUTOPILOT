@@ -28,6 +28,7 @@ import {
   type OnboardDeps,
 } from '@autopilot/onboarding';
 import { resolveDbPath } from './read/config.js';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 interface Sample {
   readonly name: string;
@@ -76,7 +77,10 @@ function out(line: string): void {
 }
 
 function git(repo: string, args: readonly string[]): void {
-  execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore', windowsHide: true });
+  execFileSync('git', [...ENGINE_GIT_PINS, '-C', repo, ...args], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
 }
 
 /** Create a real git repo for a sample the first time; no-op if it exists. */

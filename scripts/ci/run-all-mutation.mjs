@@ -32,8 +32,9 @@
  *   --diff [<ref>] scope to configs touched since <ref> (default HEAD~1)
  *                  instead of running every config.
  */
-import { execFileSync, execSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -184,7 +185,7 @@ export function wasScored(report, root = ROOT) {
 
 /** Why a `stryker run` failed, in a phrase an operator can act on.
  *
- *  `execSync` throws an Error carrying `status` (the exit code) and
+ *  `execFileSync` throws an Error carrying `status` (the exit code) and
  *  `signal`. A signal means something OUTSIDE the run killed the process —
  *  the Linux OOM killer prints a bare `Killed` and nothing else — so no
  *  mutation score was ever produced. That is the opposite diagnosis from a
@@ -244,7 +245,28 @@ export function formatFailureSummary(total, failures) {
   return lines;
 }
 
-// Stryker disable all: `main` is the process shell — it spawns `npx stryker`
+/** How the sweep starts Stryker for one config: Stryker's own entry script,
+ *  run by this Node, with the config's path as a single argument. No shell
+ *  sits between a discovered file name and the process (code-scanning alert
+ *  19, js/shell-command-injection-from-environment): the sweep used to build
+ *  one command line out of each name, so a config named with a shell
+ *  metacharacter would have run as a command of its own. `npx` itself is a
+ *  .cmd shim on Windows, which Node only starts through a shell, so the entry
+ *  script is resolved from the Stryker that `root` installs instead. */
+export function strykerInvocation(cfg, root = ROOT) {
+  const requireFromRoot = createRequire(join(root, 'package.json'));
+  const manifest = requireFromRoot.resolve('@stryker-mutator/core/package.json');
+  return {
+    file: process.execPath,
+    args: [
+      join(dirname(manifest), requireFromRoot(manifest).bin.stryker),
+      'run',
+      join('config', 'mutation', cfg),
+    ],
+  };
+}
+
+// Stryker disable all: `main` is the process shell — it starts Stryker
 // per config and calls `process.exit`. Every decision it makes is delegated
 // to an exported function above, each of which IS mutation-tested; what is
 // left here can only be exercised by running the whole sweep.
@@ -284,8 +306,9 @@ function main() {
     const report = reportOf.get(cfg) ?? null;
     // An earlier run's report would read as this run having scored.
     if (report !== null) rmSync(join(ROOT, report), { force: true });
+    const { file, args } = strykerInvocation(cfg);
     const run = () =>
-      execSync(`npx stryker run ${join('config', 'mutation', cfg)}`, {
+      execFileSync(file, args, {
         windowsHide: true,
         cwd: ROOT,
         stdio: 'inherit',

@@ -68,6 +68,47 @@ const VERTEX_ENABLE_ENV = 'CLAUDE_CODE_USE_VERTEX';
 const VERTEX_REGION_ENV = 'CLOUD_ML_REGION';
 const VERTEX_PROJECT_ENV = 'ANTHROPIC_VERTEX_PROJECT_ID';
 
+/**
+ * Variables no mode here ever sets, stripped from every spawn all the same,
+ * because each one outranks the mode a flight was asked to run in (Claude
+ * Code 2.1.345's own text, 2026-12-21). A named profile or a workload
+ * identity "sets that sign-in, so a claude.ai login won't take its place";
+ * each provider switch sends the traffic to Microsoft Foundry, Claude
+ * Platform on AWS or Google Cloud, the cloud gateway or Mantle. Left in the
+ * operator's shell, any of them would move a flight onto another account or
+ * provider without a word.
+ */
+const FOREIGN_SIGN_IN_ENV: readonly string[] = [
+  'ANTHROPIC_PROFILE',
+  'ANTHROPIC_IDENTITY_TOKEN',
+  'ANTHROPIC_IDENTITY_TOKEN_FILE',
+  'ANTHROPIC_FEDERATION_RULE_ID',
+  'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+  'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
+  'CLAUDE_CODE_USE_GATEWAY',
+  'CLAUDE_CODE_USE_MANTLE',
+];
+
+/**
+ * Every name `resolveClaudeEnv` clears before it sets the mode's own, in
+ * upper case. Windows matches environment names without regard to case, so
+ * `Anthropic_Api_Key` in a copy of the operator's environment reaches the CLI
+ * as ANTHROPIC_API_KEY: each name is compared upper-cased, never as typed.
+ */
+const STRIPPED_ENV: ReadonlySet<string> = new Set([
+  API_KEY_ENV,
+  OAUTH_TOKEN_ENV,
+  BASE_URL_ENV,
+  AUTH_TOKEN_ENV,
+  BEDROCK_ENABLE_ENV,
+  AWS_REGION_ENV,
+  VERTEX_ENABLE_ENV,
+  VERTEX_REGION_ENV,
+  VERTEX_PROJECT_ENV,
+  ...FOREIGN_SIGN_IN_ENV,
+]);
+
 /** The default: the user's Claude subscription via the local Claude Code login. */
 export const DEFAULT_AUTH: AuthConfig = { mode: 'subscription' };
 
@@ -82,16 +123,9 @@ export const DEFAULT_AUTH: AuthConfig = { mode: 'subscription' };
  * traffic meant for a different mode.
  */
 export function resolveClaudeEnv(auth: AuthConfig, baseEnv: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...baseEnv };
-  delete env[API_KEY_ENV];
-  delete env[OAUTH_TOKEN_ENV];
-  delete env[BASE_URL_ENV];
-  delete env[AUTH_TOKEN_ENV];
-  delete env[BEDROCK_ENABLE_ENV];
-  delete env[AWS_REGION_ENV];
-  delete env[VERTEX_ENABLE_ENV];
-  delete env[VERTEX_REGION_ENV];
-  delete env[VERTEX_PROJECT_ENV];
+  const env: NodeJS.ProcessEnv = Object.fromEntries(
+    Object.entries(baseEnv).filter(([name]) => !STRIPPED_ENV.has(name.toUpperCase())),
+  );
 
   if (auth.mode === 'api-key' && auth.apiKey) env[API_KEY_ENV] = auth.apiKey;
   if (auth.mode === 'oauth-token' && auth.oauthToken) env[OAUTH_TOKEN_ENV] = auth.oauthToken;

@@ -999,17 +999,30 @@ describe('project page (single-project full-width variant, axe-core, WCAG A/AA)'
       json: async () => withEvolution,
     })) as unknown as typeof fetch;
 
-    // Execute the real client bundle; evolutionSection() renders straight
-    // from the project's own `evaluationLabelDayCounts` field on the fleet
-    // snapshot — no separate fetch.
-    new Function(clientJs())();
-    await vi.waitFor(() => {
-      expect(document.querySelector('.evolution-panel')).not.toBeNull();
-    });
-    expect(document.querySelectorAll('#evolution-tiles .stat-tile')).toHaveLength(4);
+    // evolutionSection() buckets verdicts into the trailing EVAL_TREND_WEEKS
+    // window measured from Date.now(), so a fixture with fixed dates goes
+    // stale once the real clock walks past its window (this test went red on
+    // every run from mid-November 2026). Pin the clock a few days after the
+    // fixture's last verdict, the way the sibling evolution tests do. Only
+    // Date is faked: this file wraps setTimeout to track timers, and axe.run()
+    // needs real ones.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 7, 26, 12, 0, 0)); // Wed 2026-08-26 12:00 UTC
+    try {
+      // Execute the real client bundle; evolutionSection() renders straight
+      // from the project's own `evaluationLabelDayCounts` field on the fleet
+      // snapshot — no separate fetch.
+      new Function(clientJs())();
+      await vi.waitFor(() => {
+        expect(document.querySelector('.evolution-panel')).not.toBeNull();
+      });
+      expect(document.querySelectorAll('#evolution-tiles .stat-tile')).toHaveLength(4);
 
-    const found = await violations();
-    expect(found.map((v) => v.id)).toEqual([]);
+      const found = await violations();
+      expect(found.map((v) => v.id)).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('the LANDING card with a real EXECUTE button (unmerged commits) is axe-clean', async () => {

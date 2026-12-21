@@ -1822,6 +1822,35 @@ describe('touchesSecuritySensitivePath', () => {
     ).toEqual([]);
   });
 
+  it('flags the engine git pins and the git-state watch (THREAT-MODEL T17), whose paths carry no security keyword', () => {
+    expect(touchesSecuritySensitivePath(['packages/engine/src/git-pins.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/onboarding/src/adapters/git-pins.ts'])).toBe(
+      true,
+    );
+    expect(touchesSecuritySensitivePath(['packages/engine/test/git-pins.test.ts'])).toBe(false);
+    expect(touchesSecuritySensitivePath(['packages/engine/src/git-state-watch.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/engine/test/git-state-watch.test.ts'])).toBe(
+      false,
+    );
+  });
+
+  it('flags the planted-settings watch (THREAT-MODEL T16), whose paths carry no security keyword', () => {
+    expect(touchesSecuritySensitivePath(['packages/engine/src/settings-watch.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/engine/src/adapters/settings-reader.ts'])).toBe(
+      true,
+    );
+    expect(touchesSecuritySensitivePath(['apps/dashboard/src/flight/lane-settings.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/engine/test/settings-watch.test.ts'])).toBe(
+      false,
+    );
+    expect(
+      touchesSecuritySensitivePath(['packages/engine/test/adapters/settings-reader.test.ts']),
+    ).toBe(false);
+    expect(touchesSecuritySensitivePath(['apps/dashboard/test/flight/lane-settings.test.ts'])).toBe(
+      false,
+    );
+  });
+
   it('flags the GitHub-sync policy that decides the repo-create/push write command a project-page sync action runs, even without a security-keyword path', () => {
     expect(touchesSecuritySensitivePath(['packages/engine/src/github-sync.ts'])).toBe(true);
   });

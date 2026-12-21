@@ -21,6 +21,7 @@ import {
   OllamaModel,
   tierForSubstepKind,
   modelForTier,
+  withSettingsWatch,
   type AuthConfig,
   type CliDescendantRegistry,
   type EngineConfig,
@@ -53,6 +54,12 @@ export interface BoardTriageDeps {
   auth: AuthConfig;
   pidRegistry: CliDescendantRegistry;
   now: () => number;
+  /**
+   * The watched Claude Code files changed since takeoff (THREAT-MODEL T16),
+   * asked when the triage call is about to start: any path named means the
+   * session is never started.
+   */
+  settingsChanged: () => readonly string[];
 }
 
 /**
@@ -64,7 +71,7 @@ export interface BoardTriageDeps {
  * fail the flight itself.
  */
 export async function runBoardTriage(deps: BoardTriageDeps, context: string): Promise<void> {
-  const { store, projectId, target, config, auth, pidRegistry, now } = deps;
+  const { store, projectId, target, config, auth, pidRegistry, now, settingsChanged } = deps;
   const open = recentTasks(store.db, projectId).filter((t) => t.status === 'queued');
   // TRIAGE vs OPERATOR (web-mt1bwkrf-v5pnx2): a task the operator
   // explicitly reordered (priority_pinned, set only by the operator's own
@@ -141,7 +148,11 @@ export async function runBoardTriage(deps: BoardTriageDeps, context: string): Pr
   // table (ENGINE-RESEARCH I2) instead of duplicating its answer.
   const ollamaBaseUrl = resolveOllamaBaseUrl(process.env);
   const localTierModel = modelForTier(tierForSubstepKind('triage'), config.routing);
-  const triageModel: ModelPort =
+  // THREAT-MODEL T16: in the no-worktree fallback `target` is the flight
+  // root, so a triage session there loads whatever a firing planted under
+  // .claude/ or in .mcp.json. Once the flight has seen such a change, the
+  // session is never started and the board keeps its order.
+  const triageModel: ModelPort = withSettingsWatch(
     mechanicalModel === localTierModel
       ? new OllamaModel(ollamaBaseUrl !== undefined ? { baseUrl: ollamaBaseUrl } : {})
       : new ClaudeCliModel({
@@ -157,7 +168,9 @@ export async function runBoardTriage(deps: BoardTriageDeps, context: string): Pr
           },
           auth,
           pidRegistry,
-        });
+        }),
+    settingsChanged,
+  );
   // Local offload's routing DECISION (above) compares mechanicalModel
   // against the tier table's sentinel, but that sentinel is never a real
   // Ollama-pullable model tag — resolveTriageInvokeModel swaps it for the

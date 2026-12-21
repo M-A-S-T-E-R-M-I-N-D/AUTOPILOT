@@ -9,6 +9,7 @@ import {
   LANE_HEAD_UNVERIFIED_EVENT,
   LANE_HEAD_VERIFIED_EVENT,
   laneHeadAfterFiring,
+  laneHeadAfterSettingsCheck,
   laneHeadAtLaunch,
   latestLaneHeadMarker,
   type FiringVerdictLike,
@@ -85,6 +86,35 @@ describe('laneHeadAfterFiring — only a gate-judged head is ever published', ()
       expect(laneHeadAfterFiring(FRESH_LANE, record({ gateResult }))).toBe(FRESH_LANE);
       expect(laneHeadAfterFiring(unverified, record({ gateResult }))).toBe(unverified);
     }
+  });
+});
+
+describe('laneHeadAfterSettingsCheck — a head that may carry changed Claude Code settings is never published (THREAT-MODEL T16)', () => {
+  it('nothing changed: the head as it was — the same object', () => {
+    const green = { verified: true, reason: 'firing 109 gate green' };
+    expect(laneHeadAfterSettingsCheck(green, [], 'after firing 109')).toBe(green);
+  });
+
+  it('a changed settings file parks even a green head, naming when it was found and every file', () => {
+    expect(
+      laneHeadAfterSettingsCheck(
+        { verified: true, reason: 'firing 109 gate green' },
+        ['.claude/settings.json', '.claude/settings.local.json'],
+        'after firing 109',
+      ),
+    ).toEqual({
+      verified: false,
+      reason:
+        'Claude Code settings changed since takeoff (.claude/settings.json, .claude/settings.local.json), found after firing 109: a head that may carry the change is never published',
+    });
+  });
+
+  it('a change found only at flight end parks the head the same way', () => {
+    expect(laneHeadAfterSettingsCheck(FRESH_LANE, ['.mcp.json'], 'at flight end')).toEqual({
+      verified: false,
+      reason:
+        'Claude Code settings changed since takeoff (.mcp.json), found at flight end: a head that may carry the change is never published',
+    });
   });
 });
 
@@ -169,14 +199,17 @@ describe('fly.ts wiring (source census)', () => {
       /if \(sync\.catchUp\) \{\n(?:\s*\/\/[^\n]*\n)*\s*if \(laneHead\.verified\) \{/,
     );
     expect(flySource).toContain('catch-up sync withheld:');
-    // Per firing: the record moves the bit, a real transition is persisted, and the sync-back waits for green.
+    // Per firing: the record moves the bit, a changed Claude Code settings file parks it whatever the
+    // gate said (THREAT-MODEL T16), a real transition is persisted, and the sync-back waits for green.
     expect(flySource).toMatch(
-      /const next = laneHeadAfterFiring\(laneHead, outcome\.record\);\n\s*if \(next !== laneHead\) \{\n\s*laneHead = next;\n\s*recordLaneHead\(laneHead, await vcs\.head\(\)\);\n\s*\}\n\s*if \(!laneHead\.verified\) \{/,
+      /const next = laneHeadAfterSettingsCheck\(\n\s*laneHeadAfterFiring\(laneHead, outcome\.record\),\n\s*claudeSettingsChanged\(\),\n\s*`after firing \$\{outcome\.record\.firing\}`,\n\s*\);\n\s*if \(next !== laneHead\) \{\n\s*laneHead = next;\n\s*recordLaneHead\(laneHead, await vcs\.head\(\)\);\n\s*\}\n\s*if \(!laneHead\.verified\) \{/,
     );
     expect(flySource).toContain('sync-back withheld:');
-    // Flight end: a withheld final sync-back takes the existing stranded-work path (log, event, inbox task).
+    // Flight end: the settings are looked at once more after the last session, a change parks the
+    // head (and is persisted), and only then does the final sync-back read the bit; a withheld one
+    // takes the existing stranded-work path (log, event, inbox task).
     expect(flySource).toMatch(
-      /const finalSync: SyncWorktreeBranchResult = laneHead\.verified\n\s*\? await syncWorktreeBranch\(/,
+      /const finalHead = laneHeadAfterSettingsCheck\(\s*laneHead,\s*claudeSettingsChanged\(\),\s*'at flight end',?\s*\);\n\s*if \(finalHead !== laneHead\) \{\n\s*laneHead = finalHead;\n\s*recordLaneHead\(laneHead, await vcs\.head\(\)\);\n\s*\}\n(?:[^\n]*\n){0,12}?\s*const finalSync: SyncWorktreeBranchResult = laneHead\.verified\n\s*\? await syncWorktreeBranch\(/,
     );
     expect(flySource).toContain('an unverified head is never published');
   });

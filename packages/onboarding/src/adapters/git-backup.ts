@@ -9,6 +9,7 @@ import { HugeFileDetectedError, PossibleSecretsDetectedError } from '../backup/e
 import { scanForSecrets } from '../backup/secret-guard.js';
 import { MAX_STAGED_FILE_BYTES, scanForHugeFiles } from '../backup/size-guard.js';
 import type { BackupVcs, RepoStatus } from '../backup/types.js';
+import { BACKUP_GIT_PINS } from './git-pins.js';
 
 function git(
   repo: string,
@@ -17,7 +18,7 @@ function git(
   return new Promise((resolve) => {
     execFile(
       'git',
-      ['-C', repo, ...args],
+      [...BACKUP_GIT_PINS, '-C', repo, ...args],
       { maxBuffer: 16 * 1024 * 1024, windowsHide: true },
       (err, stdout, stderr) => {
         const code =

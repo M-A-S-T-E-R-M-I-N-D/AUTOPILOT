@@ -92,7 +92,7 @@ describe('firingTimelineJs', () => {
     expect(out).toContain(
       "var b = e.target && e.target.closest && e.target.closest('[data-replay-next]');",
     );
-    expect(out).toContain('if (!document.__replayArrowKeysBound) {');
+    expect(out).toContain("rebindOnDocument('__replayArrowKeys', 'keydown', function (e) {");
     expect(out).toContain("'/api/firing-activity?project=' + encodeURIComponent(pid)");
     expect(out).toContain("'/api/firing-diff?project=' + encodeURIComponent(pid)");
   });

@@ -10,7 +10,7 @@
  */
 
 import { execFileSync } from 'node:child_process';
-import { fenceTitle, GitVcs } from '@autopilot/engine';
+import { ENGINE_GIT_PINS, fenceTitle, GitVcs } from '@autopilot/engine';
 import type { Store } from '@autopilot/store';
 import { declaredIntent, INTENT_FILE_NAME, listWorktreePaths } from './intent-claims.js';
 import { isFlightOwnerAlive } from './lock.js';
@@ -48,10 +48,14 @@ const MAX_UNLANDED_FILES = 5;
 function touchingFiles(worktreePath: string): string[] {
   let out: string;
   try {
-    out = execFileSync('git', ['-C', worktreePath, 'status', '--porcelain=v1'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    out = execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', worktreePath, 'status', '--porcelain=v1'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
   } catch {
     return []; // worktree gone, inaccessible, or mid-teardown — not fatal.
   }
@@ -129,6 +133,7 @@ export async function buildFleetDigest(
     const out = execFileSync(
       'git',
       [
+        ...ENGINE_GIT_PINS,
         '-C',
         target,
         'for-each-ref',

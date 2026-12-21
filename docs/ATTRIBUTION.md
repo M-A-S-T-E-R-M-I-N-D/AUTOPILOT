@@ -156,14 +156,49 @@ travel with the number and the reader can interpret them.
 
 One note on the section below: keeping a contributor's `Co-authored-by`
 trailer in history remains right. But it is not a pattern to propagate —
-several major projects now forbid that form, and nothing here emits one.
+several major projects now forbid that form, and since 2026-12-21 nothing
+here emits one (next section).
+
+## Claude Code's own trailer (2026-12-21)
+
+Claude Code credits itself by default: it tells the model to end every
+commit with a `Co-Authored-By:` trailer that credits the model, and
+every PR with a "Generated with Claude Code" line. Flights never turned
+that off, so the agent did as told. 1,187 commits across this repository's
+refs carry such a trailer, 1,091 of them on `main`, from flights and from
+interactive sessions alike; the latest is dated 2026-10-16. A print-mode
+probe reproduced it: asked only to "commit it", the session added the
+trailer in both runs.
+
+Since 2026-12-21 the flight's `--settings` layer (`buildFlightSettings`,
+`packages/engine/src/guard.ts`) sets
+`"attribution": { "commit": "", "pr": "", "sessionUrl": false }`, and the
+same probe then wrote no trailer in either run. That layer outranks the
+target repo's own settings, so it holds on every project a flight works
+on. The object form is deliberate: older Claude Code versions reject
+`false` there.
+The guard also refuses a firing's `git commit` whose message carries a
+`Co-authored-by` trailer naming a model or an AI tool
+(`commitCoAuthorDenial`, same file), so a trailer the model writes out
+of habit, with the setting empty, is stopped at the commit. Like every
+guard check it reads the command line: a message the agent wrote to a
+file first (`git commit -F`) is not read.
+
+The trailers already in history stay: rewriting published commits is not
+additive git, and it would change every SHA after them. Commits not yet
+pushed were a different case: on 2026-12-21, before their first push,
+three sync merges on `autopilot/flight` lost the trailer and one commit
+lost the address its body quoted. Only those messages changed; no tree
+did. The firing's own
+trailers (`Model:`, `Assisted-by:`) already name the model, in the form
+this document chose.
 
 ## AI co-authors that arrive in someone else's contribution
 
 A contribution can carry a model's own `Co-authored-by` trailer, added by
 the CONTRIBUTOR's local tooling rather than by anything here. AUTOPILOT has
-exactly one so far: `Co-authored-by: Claude Opus 5 <noreply@anthropic.com>`
-on the commit that landed PR #47 (@gabibi555's fix for the update loop —
+exactly one so far: a `Co-authored-by` trailer crediting Claude Opus 5 on
+the commit that landed PR #47 (@gabibi555's fix for the update loop —
 the update sequence never compiled the source it had just pulled). Their
 Claude Code session wrote it; our engine did not, and channel 1's
 `Assisted-by` trailer is a different line for a different purpose.

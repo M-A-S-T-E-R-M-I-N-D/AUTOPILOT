@@ -442,12 +442,23 @@ export function applyInvokeCaps(config: EngineConfig, caps?: InvokeCaps): Engine
  * The spawned CLI's environment with the operator's per-user features off:
  * auto-memory (a firing must not read or write a memory folder outside the
  * repo — it also leaked across firings) and the claude.ai connectors, which
- * `--strict-mcp-config` may not cover. Returns a NEW env; the opt-out
- * (`isolateOperatorConfig: false`) returns a copy unchanged.
+ * `--strict-mcp-config` may not cover. It also has the CLI scrub Anthropic
+ * and cloud-provider credentials from every subprocess it starts (each Bash
+ * command, each hook): the CLI itself still authenticates, but the agent's
+ * commands no longer see the operator's API key, OAuth token or AWS/GCP
+ * secrets (measured on Claude Code 2.1.345, 2026-12-21). Arbitrary secrets
+ * such as `GITHUB_TOKEN` are not scrubbed. Returns a NEW env; the opt-out
+ * (`isolateOperatorConfig: false`) returns a copy unchanged, because its
+ * user-level MCP servers may need those credentials.
  */
 export function isolatedCliEnv(env: NodeJS.ProcessEnv, c: EngineConfig): NodeJS.ProcessEnv {
   if (c.isolateOperatorConfig === false) return { ...env };
-  return { ...env, CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1', ENABLE_CLAUDEAI_MCP_SERVERS: 'false' };
+  return {
+    ...env,
+    CLAUDE_CODE_DISABLE_AUTO_MEMORY: '1',
+    ENABLE_CLAUDEAI_MCP_SERVERS: 'false',
+    CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: '1',
+  };
 }
 
 /** Build the `claude -p` argv (shared by the buffered + streaming adapters). */
@@ -473,16 +484,30 @@ export function buildClaudeArgs(
     c.allowedTools.join(','),
     '--disallowedTools',
     c.disallowedTools.join(','),
+    // The session's built-in tool set IS the grant. --allowedTools only
+    // pre-approves; without --tools a firing still carried every other
+    // built-in (PowerShell, Artifact, PushNotification, RemoteTrigger …, 23
+    // tools on Claude Code 2.1.345), each definition resent every turn. With
+    // it: exactly the granted ones, and a first turn 15,614 tokens smaller.
+    // An empty grant is `--tools ""`, no tool at all. Variadic, like the two
+    // flags above, so a flag must follow it: never move the prompt here.
+    '--tools',
+    c.allowedTools.join(','),
     '--add-dir',
     repo,
-    // Only the target repo's own settings (project, local) — never the
+    // Only the target repo's committed settings (project) — never the
     // operator's user settings, hooks, rules, skills, agents or plugins — and
     // no MCP server at all. The flight's --settings (the containment guard)
     // is its own source and still loads. Never --bare: it skips the hooks
     // --settings defines, the guard among them, and never reads OAuth.
+    // Not `local` (THREAT-MODEL T16): a firing's own Bash can write
+    // .claude/settings.local.json, and the next session would run the env,
+    // apiKeyHelper or hooks it names outside the guard (measured on Claude
+    // Code 2.1.353). `project` stays: it also loads the repo's CLAUDE.md,
+    // which `local` alone does not.
     ...(c.isolateOperatorConfig === false
       ? []
-      : ['--setting-sources', 'project,local', '--strict-mcp-config']),
+      : ['--setting-sources', 'project', '--strict-mcp-config']),
     '--max-turns',
     String(c.maxTurns),
     '--max-budget-usd',

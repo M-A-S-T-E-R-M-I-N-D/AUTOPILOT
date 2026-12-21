@@ -37,6 +37,7 @@ import { execFile } from 'node:child_process';
 import { DEFAULT_ALLOWED_TOOLS, DEFAULT_DISALLOWED_TOOLS, type EngineConfig } from '../config.js';
 import type { GatePort } from '../ports.js';
 import { formatMergeEscalationContext, type MergeConflictSides } from './merge-conflict-context.js';
+import { ENGINE_GIT_PINS } from '../git-pins.js';
 
 /** The web tools rung 4 is denied on top of a firing's own denials (THREAT-
  *  MODEL T6). A merge resolution never needs the open internet, and this
@@ -206,7 +207,7 @@ function git(
   return new Promise((resolve) => {
     execFile(
       'git',
-      ['-C', repo, ...args],
+      [...ENGINE_GIT_PINS, '-C', repo, ...args],
       { maxBuffer: 16 * 1024 * 1024, windowsHide: true },
       (err, stdout, stderr) => {
         const code =

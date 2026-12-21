@@ -8,6 +8,7 @@ export * from './merge-escalation-agent.js';
 export * from './clock.js';
 export * from './store.js';
 export * from './fs-control.js';
+export * from './settings-reader.js';
 export * from './claude-cli.js';
 export * from './ollama.js';
 export * from './codex-cli.js';

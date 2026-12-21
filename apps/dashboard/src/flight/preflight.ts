@@ -19,8 +19,75 @@
  * states the caps in force — and `go` is simply "no block".
  */
 
+import { compareSemver } from '@autopilot/engine';
 import type { DoctorCheck } from '../control/types.js';
 import { firingEngineCli, type NonClaudeEngine } from './firing-engine.js';
+
+/**
+ * The oldest Claude Code CLI this build verified its flight settings against
+ * (`buildFlightSettings` in packages/engine/src/guard.ts, `buildClaudeArgs` in
+ * packages/engine/src/adapters/claude-cli.ts), by live probes on 2026-12-20.
+ *
+ * Below it is a BLOCK, not a warning: the guard holds only if the CLI
+ * understands the settings that make it hold. A CLI that predates the guard
+ * hooks' `onFailure` ignores it, so a crashing guard lets the tool call
+ * through again; one that reads a field differently rejects the settings
+ * file, and in print mode Claude Code drops a settings file that fails
+ * validation without a word, guard hooks included. Either way the flight
+ * would run with less containment than it shows, and nothing would say so.
+ * Raise this only together with whatever newer CLI surface needs it.
+ */
+export const MIN_CLAUDE_CODE_VERSION = '2.1.345';
+
+const VERIFIED_FLOOR = 'the oldest Claude Code this AUTOPILOT verified its flight settings against';
+
+/** The `x.y.z` inside a `--version` line, or null when it carries none. Same
+ *  digit-anchored scan as `parseCliVersion` (connection/cli-probe.ts), minus
+ *  its fall-back to the raw text: only a real number can be compared. */
+function semverIn(text: string): string | null {
+  return text.match(/(?<!\d)\d+\.\d+\.\d+/)?.[0] ?? null;
+}
+
+/** A `claude` that answers but whose version cannot be compared: it flies,
+ *  with the floor it could not be held to said out loud. */
+function unverifiedCliCheck(printed: string, authDescription: string): PreflightCheck {
+  return {
+    level: 'warn',
+    name: 'claude-cli',
+    ok: true,
+    detail: `claude ${printed} — ${authDescription}; could not confirm it is at least ${MIN_CLAUDE_CODE_VERSION}, ${VERIFIED_FLOOR}`,
+  };
+}
+
+/** The `claude-cli` check: missing BLOCKS, older than the verified floor
+ *  BLOCKS, a version that cannot be read WARNS, anything else is info. */
+function claudeCliCheck(cli: PreflightFacts['cli'], authDescription: string): PreflightCheck {
+  if (!cli.found) {
+    return {
+      level: 'block',
+      name: 'claude-cli',
+      ok: false,
+      detail: '`claude` is not on the PATH — install Claude Code and sign in once before flying',
+    };
+  }
+  if (cli.version === null) return unverifiedCliCheck('(version unknown)', authDescription);
+  const version = semverIn(cli.version);
+  if (version === null) return unverifiedCliCheck(cli.version, authDescription);
+  if (compareSemver(version, MIN_CLAUDE_CODE_VERSION) < 0) {
+    return {
+      level: 'block',
+      name: 'claude-cli',
+      ok: false,
+      detail: `claude ${version} is older than ${MIN_CLAUDE_CODE_VERSION}, ${VERIFIED_FLOOR} — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run \`claude update\``,
+    };
+  }
+  return {
+    level: 'info',
+    name: 'claude-cli',
+    ok: true,
+    detail: `claude ${cli.version} — ${authDescription}`,
+  };
+}
 
 export type PreflightLevel = 'block' | 'warn' | 'info';
 
@@ -186,21 +253,7 @@ export function evaluatePreflight(facts: PreflightFacts): PreflightReport {
     });
   }
 
-  if (!facts.cli.found) {
-    checks.push({
-      level: 'block',
-      name: 'claude-cli',
-      ok: false,
-      detail: '`claude` is not on the PATH — install Claude Code and sign in once before flying',
-    });
-  } else {
-    checks.push({
-      level: 'info',
-      name: 'claude-cli',
-      ok: true,
-      detail: `claude ${facts.cli.version ?? '(version unknown)'} — ${facts.authDescription}`,
-    });
-  }
+  checks.push(claudeCliCheck(facts.cli, facts.authDescription));
 
   const engine = engineCheck(facts.engine);
   if (engine !== null) checks.push(engine);

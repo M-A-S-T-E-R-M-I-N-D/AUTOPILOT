@@ -464,8 +464,22 @@ const SEGMENT_SPLIT_RE = /[&|;]|\r?\n/;
  * A segment whose command word is git, capturing everything after it. The
  * Windows spelling `git.exe` runs the same program, and neither Windows nor
  * PowerShell cares about the letter case of a program name (ap-muoadbyk-1).
+ * Environment assignments (`GIT_DIR=x git …`, quoted or not) and the `env`,
+ * `command` and `exec` words in front still start git (THREAT-MODEL T17): a
+ * prefix must not be a way past the git rules below.
+ *
+ * An assignment's value is read the way bash reads it, one piece at a time:
+ * a "…" string (where a backslash takes the next character), a $'…' string
+ * (likewise), a '…' string, a backslash with the character after it, or one
+ * other character that is not white space. Each piece starts with a
+ * different character (a `$` counts as plain only when no `'` follows it), so
+ * there is one way to read any value. A value of `\S*` beside the quoted forms
+ * read `""` two ways, and a crafted run of empty assignments then cost the
+ * guard exponential time (CodeQL js/redos, 2026-12-21); a value that skipped
+ * the escapes missed `A=\" git …`, which bash runs as git.
  */
-const GIT_COMMAND_RE = /^\s*git(?:\.exe)?\s([\s\S]*)/i;
+const GIT_COMMAND_RE =
+  /^\s*(?:(?:[A-Za-z_]\w*=(?:"(?:\\[\s\S]|[^"\\])*"|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|\\[\s\S]|\$(?!')|[^\s"'\\$])*|env|command|exec)\s+)*git(?:\.exe)?\s([\s\S]*)/i;
 
 /**
  * Decide whether a git invocation is one of the destructive operations the
@@ -623,6 +637,49 @@ export function commitSignoffDenial(command: string): string | null {
     'message names, which has published a personal email into DCO trailers before. Remove the ' +
     'line from the message and run `git commit -s` instead. If you were only reading a trailer ' +
     'rather than writing one, run that in a separate call.'
+  );
+}
+
+/** The key of a `Co-authored-by:` trailer. */
+const CO_AUTHOR_KEY = /co-authored-by\s*:/i;
+
+/** A model, an AI tool or its vendor, named as a word of its own. */
+const MODEL_NAME = /\b(?:claude|anthropic|openai|codex|chatgpt|gpt|gemini|copilot|cursor|aider)\b/i;
+
+/**
+ * Whether a line carries a `Co-authored-by:` trailer whose value names a
+ * model, an AI tool or its vendor. A human co-author, a GitHub no-reply
+ * address included, names none. Only the first key on a line is read, and
+ * the rest of that line once: a single pattern that searched from every key
+ * cost the guard quadratic time on a line of repeated keys (CodeQL
+ * js/polynomial-redos, 2026-12-21).
+ */
+function namesModelCoAuthor(command: string): boolean {
+  return command.split('\n').some((line) => {
+    const key = CO_AUTHOR_KEY.exec(line);
+    return key !== null && MODEL_NAME.test(line.slice(key.index + key[0].length));
+  });
+}
+
+/**
+ * The reason a `git commit` must be refused for crediting a model as a
+ * co-author, or null when there is nothing to refuse. provenance.ts rule 3
+ * says AUTOPILOT never writes that line; this is where it is enforced,
+ * because the line a model adds on its own habit, or on an agent CLI's
+ * default (Claude Code's `attribution`, which `buildFlightSettings` empties),
+ * would otherwise reach history unread, as it did in over a thousand
+ * commits before 2026-12-21 (docs/ATTRIBUTION.md). Scans the whole command for the same
+ * reason {@link commitSignoffDenial} does: the heredoc message.
+ */
+export function commitCoAuthorDenial(command: string): string | null {
+  if (!isGitCommitCommand(command)) return null;
+  if (!namesModelCoAuthor(command)) return null;
+  return (
+    'the commit message carries a `Co-authored-by` trailer naming a model or an AI tool. ' +
+    'AUTOPILOT never credits a model as a co-author (docs/ATTRIBUTION.md; provenance.ts rule 3): ' +
+    'GitHub matches the address to an account, and several projects forbid the form. ' +
+    "AUTOPILOT's own trailers already say how the work was made where the project allows them. " +
+    'Remove the line and commit again.'
   );
 }
 
@@ -785,6 +842,156 @@ function checkGitHelpEscape(command: string): ContainmentVerdict {
   return { allowed: true, reason: null };
 }
 
+// ---------------------------------------------------------------------------
+// SHARED GIT STATE (THREAT-MODEL T17). A lane worktree shares its repository's
+// .git folder with the operator's checkout. The config there, and the user's
+// ~/.gitconfig, can name programs git runs later (core.hooksPath,
+// core.fsmonitor, a `!` alias, a pager, an editor, a filter or diff driver),
+// and the hooks folder holds programs git runs on commit, checkout and merge.
+// What a firing writes there runs again in a git command started after the
+// session, outside this guard. So a firing reads git config and never writes
+// it, and never reaches into a .git folder. Textual, like everything here: a
+// script can still write those files, which is why the flight also watches
+// them (git-state-watch.ts) and the engine's own git runs with hooks and
+// fsmonitor off (git-pins.ts).
+// ---------------------------------------------------------------------------
+
+/**
+ * The long flags that make `git config` write. git takes any unambiguous
+ * start of a long option (`--unset-a`, `--ed`), so each counts from its
+ * first two letters on.
+ */
+const GIT_CONFIG_WRITE_LONG_FLAGS = [
+  '--add',
+  '--unset',
+  '--unset-all',
+  '--replace-all',
+  '--rename-section',
+  '--remove-section',
+  '--edit',
+];
+/** True for a flag that makes `git config` write, abbreviated or not. */
+function isGitConfigWriteFlag(word: string): boolean {
+  if (word === '-e') return true;
+  return word.length >= 4 && GIT_CONFIG_WRITE_LONG_FLAGS.some((flag) => flag.startsWith(word));
+}
+/**
+ * A shell redirection, which is not a word git sees: `2>/dev/null`, `>out`,
+ * and `2>` whose target is the next word (or `&1`, which the segment split
+ * already took away).
+ */
+const REDIRECTION = /^\d*[<>]/;
+const REDIRECTION_ALONE = /^\d*[<>]+$/;
+/** Flags that make it only read. */
+const GIT_CONFIG_READ_FLAG =
+  /^(?:--get|--get-all|--get-regexp|--get-urlmatch|--get-color|--get-colorbool|-l|--list)$/;
+/** Options whose value is the next word. */
+const GIT_CONFIG_VALUE_OPTION = /^(?:-f|--file|--blob|--type|--default|--comment|--value)$/;
+/** The subcommands of the newer syntax, and the two of them that only read. */
+const GIT_CONFIG_SUBCOMMANDS = new Set([
+  'get',
+  'list',
+  'set',
+  'unset',
+  'rename-section',
+  'remove-section',
+  'edit',
+]);
+const GIT_CONFIG_READ_SUBCOMMANDS = new Set(['get', 'list']);
+
+const GIT_CONFIG_WRITE_REASON =
+  'git config writes are refused (THREAT-MODEL T17): a lane shares its .git/config with ' +
+  "the operator's checkout and git also reads ~/.gitconfig, so a value written there " +
+  '(core.hooksPath, core.fsmonitor, an alias, a pager, a filter) runs again in a git ' +
+  'command started after this session, outside this guard. Read config with ' +
+  '`git config --get <key>` or `git config --list`';
+
+/**
+ * True when the words after `git config` only read. A write flag decides
+ * first, then a subcommand of the newer syntax, then a read flag; otherwise
+ * the legacy form reads with one name and writes with a name and a value.
+ * Every word after `--` is a name or a value, whatever it starts with. A
+ * redirection is the shell's, not a name: `git config user.name 2>/dev/null`
+ * only reads.
+ */
+function gitConfigOnlyReads(rest: string): boolean {
+  // Stryker disable next-line Regex: splitting on one white-space character
+  // leaves an empty word inside each longer run, and the filter drops it, so
+  // the words come out the same.
+  const words = rest.split(/\s+/).filter((word) => word.length > 0);
+  if (words.some(isGitConfigWriteFlag)) return false;
+  const positional: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const word = words[i] as string;
+    if (word === '--') {
+      positional.push(...words.slice(i + 1));
+      break;
+    }
+    if (REDIRECTION.test(word)) {
+      if (REDIRECTION_ALONE.test(word)) i++;
+      continue;
+    }
+    if (GIT_CONFIG_VALUE_OPTION.test(word)) {
+      i++;
+      continue;
+    }
+    if (!word.startsWith('-')) positional.push(word);
+  }
+  const first = positional[0];
+  // Stryker disable next-line ConditionalExpression: narrows `first` for
+  // TypeScript; at runtime `Set.has(undefined)` is already false.
+  if (first !== undefined && GIT_CONFIG_SUBCOMMANDS.has(first)) {
+    return GIT_CONFIG_READ_SUBCOMMANDS.has(first);
+  }
+  if (words.some((word) => GIT_CONFIG_READ_FLAG.test(word))) return true;
+  return positional.length <= 1;
+}
+
+/** Refuses any `git config` that would write, in either syntax, behind any prefix. */
+function checkGitConfigWrite(command: string): ContainmentVerdict {
+  for (const segment of command.split(SEGMENT_SPLIT_RE)) {
+    const gitMatch = GIT_COMMAND_RE.exec(segment);
+    if (!gitMatch) continue;
+    // Stryker disable next-line Regex,StringLiteral: the same line as in
+    // isGitCommitCommand, with the same reasoning — both anchors are
+    // redundant and `gitMatch[1]` is a mandatory capture.
+    const m = /^\s*(\S+)([\s\S]*)/.exec(stripGitGlobalOptions(gitMatch[1] ?? ''));
+    if (!m) continue;
+    // Stryker disable next-line StringLiteral: `m[2]` is a mandatory capture
+    // (possibly empty, never undefined), so the default is unreachable.
+    const [, sub, rest = ''] = m;
+    if (sub === 'config' && !gitConfigOnlyReads(rest)) {
+      return { allowed: false, reason: GIT_CONFIG_WRITE_REASON };
+    }
+  }
+  return { allowed: true, reason: null };
+}
+
+/**
+ * `.git/` or `.git\` at the start of a path word, in shell text, in any letter
+ * case: Windows and macOS read `.GIT\hooks` as the same folder.
+ */
+const GIT_FOLDER_IN_COMMAND = /(?:^|[\s"'`=:;|&<>(\\/])\.git[\\/]/i;
+/** A `.git` path component, in a file tool's path field, in any letter case. */
+const GIT_FOLDER_IN_PATH = /(?:^|[\\/])\.git(?:[\\/]|$)/i;
+const GIT_FOLDER_REASON =
+  "the command reaches into a .git folder, whose config and hooks are shared with the operator's " +
+  'checkout and run outside this guard (THREAT-MODEL T17); use git commands, not its files. ' +
+  'To leave it out of a search, name it without a slash: `-not -name .git`, `--exclude-dir=.git`';
+
+/**
+ * Husky's generated hooks folder, which core.hooksPath names where husky is
+ * installed: git runs the files in `.husky/_` on commit, checkout and merge.
+ * It is not tracked, so neither watch reads it (a dependency install remakes
+ * it mid-flight); a firing never writes there.
+ */
+const HUSKY_HOOKS_IN_COMMAND = /(?:^|[\s"'`=:;|&<>(\\/])\.husky[\\/]_[\\/]/i;
+const HUSKY_HOOKS_IN_PATH = /(?:^|[\\/])\.husky[\\/]_(?:[\\/]|$)/i;
+const HUSKY_HOOKS_REASON =
+  'the command reaches into .husky/_, the folder git runs hooks from where husky is installed: ' +
+  'a file written there runs in a later git command, outside this guard (THREAT-MODEL T17); ' +
+  'change the tracked hooks in .husky/ instead';
+
 function checkProcessControl(command: string): ContainmentVerdict {
   // Split on a bare LF too (`\r?\n`), matching checkDestructiveGit: on
   // macOS/Linux/WSL2 a multi-line command uses plain `\n`, and PROCESS_KILL_RE
@@ -893,6 +1100,10 @@ function createsSystemTempFile(command: string): boolean {
 export function checkCommandContainment(command: string, targetRoot: string): ContainmentVerdict {
   const gitVerdict = checkDestructiveGit(command);
   if (!gitVerdict.allowed) return gitVerdict;
+  const gitConfigVerdict = checkGitConfigWrite(command);
+  if (!gitConfigVerdict.allowed) return gitConfigVerdict;
+  if (GIT_FOLDER_IN_COMMAND.test(command)) return { allowed: false, reason: GIT_FOLDER_REASON };
+  if (HUSKY_HOOKS_IN_COMMAND.test(command)) return { allowed: false, reason: HUSKY_HOOKS_REASON };
   const gitHelpVerdict = checkGitHelpEscape(command);
   if (!gitHelpVerdict.allowed) return gitHelpVerdict;
   const processVerdict = checkProcessControl(command);
@@ -1222,8 +1433,29 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
     input.tool_name === 'NotebookEdit'
   ) {
     const ti = input.tool_input ?? {};
+    const writes =
+      input.tool_name === 'Write' ||
+      input.tool_name === 'Edit' ||
+      input.tool_name === 'NotebookEdit';
     for (const field of [ti.file_path, ti.path, ti.notebook_path]) {
       if (typeof field !== 'string') continue;
+      // Before the absolute-path test: a relative path reaches a sibling
+      // checkout's .git folder just as well (THREAT-MODEL T17).
+      if (writes && GIT_FOLDER_IN_PATH.test(field)) {
+        return deny(
+          `CONTAINMENT: this flight is confined to ${targetRoot} — ${input.tool_name} into a ` +
+            `.git folder: ${field}. Its config and hooks are shared with the operator's checkout ` +
+            'and run outside this guard (THREAT-MODEL T17); change the repository with git commands.',
+        );
+      }
+      if (writes && HUSKY_HOOKS_IN_PATH.test(field)) {
+        return deny(
+          `CONTAINMENT: this flight is confined to ${targetRoot} — ${input.tool_name} into ` +
+            `.husky/_, the folder git runs hooks from where husky is installed: ${field}. A file ` +
+            'there runs in a later git command, outside this guard (THREAT-MODEL T17); change the ' +
+            'tracked hooks in .husky/ instead.',
+        );
+      }
       // A file-tool path field is a literal filesystem path (no shell-escape
       // ambiguity), so a bare leading \\ IS a UNC path — no host-then-
       // separator shape check needed here, unlike the Bash-text extraction.
@@ -1278,6 +1510,8 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
   // rather than being folded into the CONTAINMENT message below.
   const signoffReason = commitSignoffDenial(command);
   if (signoffReason !== null) return deny(`DCO TRAILER: ${signoffReason}`);
+  const coAuthorReason = commitCoAuthorDenial(command);
+  if (coAuthorReason !== null) return deny(`AI CO-AUTHOR: ${coAuthorReason}`);
 
   const verdict = checkCommandContainment(command, targetRoot);
   if (verdict.allowed) return null;
@@ -1297,6 +1531,14 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
 
 /** The generated `--settings` payload shape (the documented hooks schema). */
 export interface FlightSettings {
+  /** Always false: the `--settings` layer outranks the target repo's own
+   *  settings files, so a repo that turns hooks off cannot take this guard
+   *  down with them (see `buildFlightSettings`). */
+  readonly disableAllHooks: false;
+  /** Always empty: Claude Code's own credit lines (a `Co-Authored-By` trailer
+   *  naming the model, a PR footer, a session link) stay out of a flight's
+   *  commits and PRs. AUTOPILOT's provenance trailers say who made the work. */
+  readonly attribution: { readonly commit: ''; readonly pr: ''; readonly sessionUrl: false };
   readonly hooks: {
     readonly PreToolUse: readonly {
       readonly matcher: string;
@@ -1304,12 +1546,25 @@ export interface FlightSettings {
         readonly type: 'command';
         readonly command: string;
         readonly timeout: number;
+        /** Always 'block': a guard command that errors denies the call. */
+        readonly onFailure: 'block';
       }[];
     }[];
   };
 }
 
 export const GUARD_TIMEOUT_S = 20;
+
+/**
+ * What the guard answers every call when it was started with no target root:
+ * it cannot tell the target from the rest of the disk, so it refuses rather
+ * than lets everything through. A flight never builds that command line
+ * ({@link guardHookCommand} always names its root); a hand-edited or
+ * truncated settings file can.
+ */
+export const NO_ROOT_REASON =
+  'CONTAINMENT: this guard was started with no target root, so it cannot tell the target from ' +
+  'the rest of the disk; every tool call is refused until the flight settings name one.';
 
 /**
  * The guard hook's command line, `node "<script>" "<targetRoot>"` with forward
@@ -1327,14 +1582,41 @@ export function guardHookCommand(targetRoot: string, guardScriptPath: string): s
  * through path containment (Read/Grep/Glob additionally through the B7
  * read-hygiene check), WebFetch through the SSRF target guard. Command-line-
  * scoped, so it layers on top of (never edits) the user's own settings files.
+ *
+ * Two fields make the guard hold when something around it does not, both
+ * measured against Claude Code 2.1.345 in print mode (2026-12-20):
+ * - `disableAllHooks: false`. A target repo's `.claude/settings.local.json`
+ *   with `"disableAllHooks": true` switched this guard off for the whole
+ *   flight. This layer outranks the repo's files, so pinning it false keeps
+ *   the guard running whatever they say.
+ * - `onFailure: 'block'` on every guard command. By default a hook command
+ *   that crashes (exit code other than 0 or 2) is "no decision" and the call
+ *   goes ahead. With it, the call is denied, so a missing guard script or a
+ *   node that will not start stops the flight's tools instead of freeing them.
+ * A CLI that predates `onFailure` ignores it (the guard fails open again), and
+ * one that reads a field differently drops the whole settings file without a
+ * word in print mode, which is why preflight refuses a CLI older than
+ * `MIN_CLAUDE_CODE_VERSION` (apps/dashboard/src/flight/preflight.ts).
+ *
+ * The same layer also empties Claude Code's own `attribution`. By default the
+ * CLI tells the model to end every commit with a `Co-Authored-By:` trailer
+ * that credits the model, and every PR with a "Generated with" line;
+ * a print-mode session asked only to "commit it" did so in both runs
+ * (2026-12-21), and in both runs with the empty object it did not. That
+ * trailer is the one provenance.ts rule 3 forbids, and the firing's own
+ * trailers already name the model. The object form, not `false`, because
+ * older CLIs reject a boolean there.
  */
 export function buildFlightSettings(targetRoot: string, guardScriptPath: string): FlightSettings {
   const guardCommand = {
     type: 'command' as const,
     command: guardHookCommand(targetRoot, guardScriptPath),
     timeout: GUARD_TIMEOUT_S,
+    onFailure: 'block' as const,
   };
   return {
+    disableAllHooks: false,
+    attribution: { commit: '', pr: '', sessionUrl: false },
     hooks: {
       PreToolUse: [
         { matcher: 'Bash|PowerShell', hooks: [guardCommand] },

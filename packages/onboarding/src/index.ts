@@ -28,6 +28,7 @@ export * from './onboard/organize.js';
 export * from './onboard/detect-issues.js';
 export * from './onboard/onboard.js';
 export * from './adapters/ignore.js';
+export * from './adapters/git-pins.js';
 export * from './adapters/fs-snapshot.js';
 export * from './adapters/fs-file-source.js';
 export * from './adapters/sqlite-index-store.js';

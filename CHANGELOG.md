@@ -6,6 +6,209 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.59.0] — 2026-12-21
+
+### Added
+
+- feat(dashboard): the activity phase rail's segments lead with their phase icons (epic 0025)
+- feat(dashboard): the PR fix proposal's Approve and Discard lead with check and x (epic 0025)
+- feat(dashboard): the minimised ladder's Go social leads with its step's key-round (epic 0025)
+- feat(dashboard): the board's Columns/List toggle leads with a vendored icon (epic 0025)
+- feat(dashboard): the Keeper queue's act button leads with its panel button's icon (epic 0025)
+- feat(dashboard): the CONNECT popover's GitHub sign-in leads with vendored icons (epic 0025)
+- feat(dashboard): the CONNECT popover's Check for updates leads with refresh-cw (epic 0025)
+- feat(dashboard): the routing console's panel routes an issue with a priority picker (epic 0019 S4)
+- feat(dashboard): the FLIGHT DEBRIEF panel's SOCIAL line gains a mirror-preview chip (epic 0016 5/6)
+- feat(dashboard): the CONNECT popover's Claude actions lead with vendored icons (epic 0025)
+- feat(dashboard): reland the routing console's route from fleet-4's stranded flight (epic 0019 S4)
+- feat(dashboard): the PR form's Open pull request leads with git-pull-request (epic 0025)
+- feat(engine): firing-v18 — a board unit's intent names its row, so a sibling's claim can skip it
+- feat(flight): a live sibling's intent naming a task or its epic slice holds it from the claim
+- feat(dashboard): the fly bar's Browse… leads with the vendored folder-open (epic 0025)
+- feat(dashboard): the fly bar's Fire, Pause and Stop lead with vendored icons (epic 0025)
+- feat(flight): the Fly GitHub flight's SOCIAL debrief carries the mirror preview (epic 0016)
+- feat(dashboard): a project page's routing console reads its own repository (epic 0019 S4)
+- feat(dashboard): the Getting started checklist's done tick draws the vendored check (epic 0025)
+- feat(flight): the standalone Fly GitHub flight previews the mirror pass too (epic 0016 4/6)
+- feat(dashboard): the ritual scrim's Minimize and Close lead with vendored icons (epic 0025)
+- feat(dashboard): fleet report compares default-tier Opus firings by effort
+- feat(dashboard): the guided tour's Skip and checklist hand-over draw vendored icons (epic 0025)
+- feat(routing): fly half the default tier's Opus 5.5 tasks at medium effort
+- feat(dashboard): the Browse dialog's actions lead with vendored icons (epic 0025)
+- feat(dashboard): the Ask answer's Confirm and try-Deep offer lead with vendored icons (epic 0025)
+- feat(dashboard): a project page's routing console refuses another repository's page (epic 0019 S4)
+- feat(dashboard): the CONNECT report form's Compose and submit lead with vendored icons (epic 0025)
+- feat(flight): the Fly GitHub flight's SOCIAL digest reaches the FLIGHT DEBRIEF panel (epic 0016)
+- feat(dashboard): the Firing Replay's Exit leads with a vendored icon (epic 0025)
+- feat(fly-bar): a Fly target select sends flyTarget on the launch (epic 0016)
+- feat(dashboard): the search bar's Search and Ask lead with vendored icons (epic 0025)
+- feat(dashboard): the Getting started checklist's head buttons lead with vendored icons (epic 0025)
+- feat(flight): a fly launch request carries the Fly GitHub target to the child (epic 0016)
+- feat(dashboard): the Foundation panel's Copy address leads with a vendored icon (epic 0025)
+- feat(dashboard): the routing console links each milestone to its GitHub page (epic 0019 S4)
+- feat(dashboard): the guided tour's Back and Next draw vendored chevrons (epic 0025)
+- feat(flight): fly the GitHub surface alone under AUTOPILOT_FLY_TARGET=github (epic 0016)
+- feat(dashboard): the routing console's panel sits beside the board (epic 0019 S4)
+- feat(dashboard): the report dialog's Compose and Preview lead with vendored icons (epic 0025)
+- feat(dashboard): the What's new message's Close leads with a vendored icon (epic 0025)
+- feat(dashboard): the Settings menu's Reset and What's new lead with vendored icons (epic 0025)
+- feat(server): the routing console's read gets its GET route (epic 0019 S4)
+- feat(dashboard): the Docs editor's Save and Cancel lead with vendored icons (epic 0025)
+- feat(dashboard): the write forms' submit buttons lead with vendored icons (epic 0025)
+- feat(flight): reland the routing console's model with its census entries (epic 0019 S4)
+- feat(dashboard): the version menu's buttons lead with vendored icons (epic 0025)
+- feat(dashboard): the FLIGHT DEBRIEF panel shows the flight's SOCIAL line (epic 0016)
+- feat(dashboard): the update banner's buttons lead with vendored icons (epic 0025)
+- feat(dashboard): the Exit focus pill leads with a vendored minimize (epic 0025)
+- feat(flight): persist the flight's SOCIAL digest as a social-debrief event (epic 0016)
+- feat(mutation): wire the missing 100%-break config for engine lts-check
+- feat(dashboard): the per-firing trace's diff toggle leads with git-compare (epic 0025)
+- feat(dashboard): the Versions panel's row actions lead with vendored icons (epic 0025)
+- feat(fleet-report): a demoted lane is recorded, and the report names its engine (epic 0036)
+- feat(dashboard): the Flight console's per-flight actions lead with vendored icons (epic 0025)
+- feat(flight): the flight log ends with one SOCIAL debrief line (epic 0016)
+- feat(fleet-report): firings record their engine, and the report groups them by it (epic 0036)
+- feat(dashboard): the fleet card's Remove button leads with the vendored trash-2 (epic 0025)
+- feat(dashboard): the Plan editor's actions lead with vendored icons (epic 0025)
+- feat(dashboard): reland — live lane cards name the engine and backend each lane flies (epic 0036)
+- feat(dashboard): the Tasks heading leads with the Board tab's square-kanban (epic 0025)
+- feat(steward): taxonomy-seed --labels-only and --dry-run (epic 0019)
+- feat(dashboard): the report dialog's Execute button leads with the vendored flag (epic 0025)
+- feat(dashboard): the Pool panel's Claim and Fly buttons lead with vendored icons (epic 0025)
+- feat(preflight): reland — a Gemini lane's preflight warns when no auth method is set (epic 0036)
+- feat(dashboard): the fly bar flies each lane of a fleet on its own engine (epic 0036)
+- feat(dashboard): the Keeper execute buttons lead with vendored icons (epic 0025)
+- feat(flight): a fleet launch can fly each lane on its own engine (epic 0036)
+- feat(dashboard): the Keeper queue heading leads with the rail's inbox (epic 0025)
+- feat(flight): a fleet launch names the preflight warnings each lane flies past (epic 0036)
+- feat(flight): a dashboard launch names the preflight warnings it flies past (epic 0036)
+- feat(preflight): a Codex lane's preflight asks whether its CLI is signed in (epic 0036)
+- feat(cockpit): cockpit-metrics folds its run into COCKPIT-BASELINE in place, with --check
+- feat(dashboard): the empty fleet and project-not-found headings lead with vendored icons (epic 0025)
+- feat(dashboard): the guided tour's dialog title leads with its compass (epic 0025)
+- feat(dashboard): the browse-folder dialog title leads with a vendored folder-open (epic 0025)
+
+### Fixed
+
+- fix(guard): read git prefixes and co-author trailers in linear time
+- fix(engine): run AUTOPILOT's own git with hooks off, and watch shared git state
+- fix(guard): refuse git config writes and writes into .git or .husky/_
+- fix(guard): stop a flight whose Claude Code settings change mid-run
+- fix(guard): a flight never loads the target repo's settings.local.json
+- fix(auth): strip a stray credential or sign-in variable in any case
+- fix(ci): declare strykerInvocation for the typecheck
+- fix(deps): lift the MCP SDK's transitive deps past their open alerts
+- fix(ci): start Stryker without a shell in the mutation sweep
+- fix(dashboard): bind the replay and trace-row keys once per run, not per document
+- fix(mutation): give the registry and runner sandboxes compareSemver too
+- fix(models): pin Fable 5.2, Sonnet 5.5 and Haiku 5.5 in the catalogue
+- fix(auth): no stray sign-in or cloud secret reaches a flight
+- fix(engine): a firing's session carries only its granted tools
+- fix(guard): keep Claude Code's own Co-Authored-By out of flight commits
+- fix(guard): fail the containment guard closed and keep it on
+- fix(test): pin the evolution panel a11y test's clock — its fixture expired
+- fix(deps): floor smol-toml at 1.9.0, the patched release Dependabot alert #17 asks for (#123)
+- fix(mirror-pass): a landing note never cites a commit the checkout no longer has (#40 parity)
+- fix(fly): a Codex or Gemini lane's flight log says its dollar caps cannot hold (epic 0036)
+- fix(self-study): the paper's cost series reads an unpriced firing as null, not $0 (epic 0036)
+- fix(dashboard): the fly bar's progress clause names its unpriced firings, not $0 (epic 0036)
+- fix(dashboard): a garbled stop never hits another flight; `fleet --help` never launches (#121)
+- fix: unblock Dependabot #118, floor proxy-addr for GHSA-jqcg-44mw-7w3h, retry an OOM-killed mutation config once (#119)
+- fix(a11y): an auto board's Columns/List toggle relabels when the window crosses the lg breakpoint
+- fix(deps): floor proxy-addr at 2.0.8, the patched release the critical advisory asks for
+- fix(ci): the sweep retries only a SIGKILL, never a cancelled job's SIGTERM
+- fix(ci): the mutation sweep retries a config once when it is killed before scoring
+- fix(a11y): the board view toggle drops aria-pressed — its label already names the view it offers
+- fix(dashboard): one shared 60s cache for gh reads, so the panels stop draining the GraphQL quota
+- fix(mirror-pass): link drift never files a working link as broken (shared docs-links parser)
+- fix(fleet-totals): the fleet header's cost tile names its unpriced firings, not $0 (epic 0036)
+- fix(lucky-fit): the 🍀 shortlist averages priced firings, not unpriced ones as $0 (epic 0036)
+- fix(metrics-panel): the total cost tile names its unpriced firings, not $0 (epic 0036)
+- fix(eval-gate): the pinned eval suite reads an unpriced firing as null, not $0 (epic 0036)
+- fix(plan): a published flight plan keeps the gate's install step
+- fix(task-queue): the runaway chip names its unpriced firings, not $0.00 (epic 0036)
+- fix(family-runaway): the family guard names its unpriced firings, not $0 spend (epic 0036)
+- fix(round-panel): the round's spend chip names its unpriced firings, not $0 (epic 0036)
+- fix(triage): board triage tells the model an unpriced firing is unpriced, not $0 (epic 0036)
+- fix(whats-new): the round's cost per shipped names its unpriced ships, not silence (epic 0036)
+- fix(ask): the live state names an unpriced firing unpriced, not $0.00 (epic 0036)
+- fix(flight-summary): the shipped panel reads an unpriced ship as unpriced, not $0.00 (epic 0036)
+- fix(flight-log): a slice group's total and detail line name an unpriced firing, not $0 (epic 0036)
+- fix(task-detail): the history reads an unpriced firing as unpriced, not $0.00 (epic 0036)
+- fix(engine): a firing's CLI loads only the repo's own settings, never the operator's ~/.claude
+- fix(issue-triage): reland — the template gate passes a body that fills either form
+- fix(store): the Store constructor closes its SQLite handle when a pragma throws
+- fix(task-queue): the task burn chip names an unpriced firing, not $0.00 (epic 0036)
+- fix(owned-work): the takeoff sweep keeps a claim held only by its comment focused
+- fix(fleet): the cost tile's spark reads an unpriced firing as unpriced, not $0.00 (epic 0036)
+- fix(metrics): the Metrics panel reads an unpriced firing as unpriced, not $0.00 (epic 0036)
+- fix(collaboration): the roadmap group shows a claim held only by its comment
+- fix(collaboration): the help-wanted group shows a claim held only by its comment
+- fix(fly-bar): the total-spend ETA paces by priced firings, not an unpriced one as $0 (epic 0036)
+- fix(task-queue): the queue forecast averages priced firings, not an unpriced one as $0 (epic 0036)
+- fix(routing-console): a claim held only by its comment shows under Claims
+- fix(contributor-issue-list): the Good-first list skips an issue held by a claim comment
+- fix(scoreboard): cost per ship divides by priced ships, not an unpriced one as $0 (epic 0036)
+- fix(collaboration): the help-wanted group also reads a hyphenated help-wanted label
+- fix(eval-gate): cost per solved divides by priced ships, not an unpriced one as $0 (epic 0036)
+- fix(fleet): reland — cost per shipped divides by priced ships, not every ship (epic 0036)
+- fix(mirror-pass): the reconcile never reopens an issue closed as not planned
+- fix(mirror-pass): the stale-claim reaper lifts the claim protocol's claimed label
+- fix(warm-sessions): the savings averages leave an unpriced firing out, not $0 (epic 0036)
+- fix(debrief): the flight debrief counts an unpriced firing, not $0 (epic 0036)
+- fix(issue-triage): the triage edit leaves a repo's own area and priority labels in place
+- fix(anomalies): the cost-spike baseline leaves out unpriced firings, not $0 (epic 0036)
+- fix(taxonomy-seed): the dry run reads a house label in any casing as an update
+- fix(benchmark): the benchmark reads an unpriced firing as unpriced, not $0.00 per ship (epic 0036)
+- fix(issue-triage): the template gate reads a feature label in any casing
+- fix(dashboard): the flight log reads an unpriced firing as unpriced, not $0.00 (epic 0036)
+- fix(issue-triage): triage skips an issue whose pool label reads in any casing
+- fix(intent-claims): a dotted directory name no longer reads as a file enumeration
+- fix(fleet-report): a demoted lane is named by its own lane, not always base (epic 0036)
+- fix(pool): the pool and the discussions skip read a pool: label in any casing
+- fix(issue-triage): triage keeps a hand-set area and priority in any casing
+- fix(fleet-report): each summary line names its revert rate, so engines compare on it (epic 0036)
+- fix(mirror-pass): the board follows a maintainer's priority label in any casing
+- fix(ci): census tool missed source reads resolved via process.cwd()
+- fix(collaboration): the roadmap group keeps an issue whose label reads Roadmap in any casing
+- fix(i18n): untagged-string scanner's 4-line lookahead missed a tag past two comments
+- fix(fleet-report): a lane whose engine reports no price reads unpriced, never $0 (epic 0036)
+- fix(engine): a reverted firing's commit and record now say WHY
+- fix(issue-triage): triage reads a maintainer's agent-ok in any casing
+- fix(keeper): the dossier ritual reads its application and dossier-posted labels in any casing
+- fix(issue-triage): the template gate exempts an epic labeled in any casing
+- fix: shield the lint gate from untracked .tmp-autopilot/ scratch output
+- fix(control): a parked MUTATION RED task is not filed again from the run it was parked on
+- fix(issue-triage): the template gate reads its needs-format label in any casing
+- fix(lucky): the lucky roll skips a pool issue held by a claim comment, as the claim does
+- fix(dashboard): the issue triage and release runs keep their icon through a run (epic 0025)
+- fix(issue-triage): triage skips an issue already answered as a duplicate in any casing
+- fix(lucky): the lucky roll skips a maintainer's mark in any spelling, as the claim does
+- fix(lucky): the lucky shortlist skips a maintainer's mark in any hyphenation, as the claim does
+- fix(keeper): discussions triage skips a maintainer's mark in any casing, as issue triage does
+- fix(dashboard): keep the Keeper queue's cleared state through a project-page re-render
+- fix(mutation): alias @autopilot/engine in the watchdog config so its mutants run
+- fix(issue-triage): triage skips a maintainer's mark in any casing, as the claim does
+- fix(owned-work): the claim ingest skips a maintainer's mark in any casing, as the pool claim does
+- fix(mutation): alias @autopilot/engine in the spawn-flight config so its mutants run
+- fix(pool): the claim and the reaper skip a maintainer's mark in any casing, as the lists do
+- fix(mutation): re-export isAuthReady from the service config's engine shim
+- fix(collaboration): the roadmap group skips an issue the maintainer declined or put on hold
+- fix(telemetry): reland — an unverifiable firing's cause is read from its verdict line
+- fix(mutation): alias @autopilot/engine in the runner config so its mutants run
+- fix(mutation): an exit 1 that never scored is not a surviving mutant
+- fix(mutation): alias @autopilot/engine in the registry config so its mutants run
+- fix(dashboard): self-restart waits 120s for its replacement; the listen line prints the boot time
+- fix(landing): the e2e guard reads a one-line `FAILED: a, b/c` list as the files that clear it
+- fix(flight): a Gemini lane's finish-line extension runs under its smaller turn cap (epic 0036)
+- fix(mutation): reland the preflight config's @autopilot/engine alias, with the v0.58.0 status blocks
+- fix(flight): a Codex lane's turn budget names the wall clock, not a cap it lacks (epic 0036)
+- fix(release): the cut refreshes the living status blocks after the bump, in the release commit
+
+### Performance
+
+- perf(tooling): the typecheck keeps an incremental cache, so a re-run re-checks only what changed
+
 ## [0.58.0] — 2026-10-03
 
 ### Added

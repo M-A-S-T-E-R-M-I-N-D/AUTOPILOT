@@ -51,6 +51,7 @@ import {
   extractBashCommand,
   extractWebFetchUrl,
   isGitCommitCommand,
+  NO_ROOT_REASON,
 } from './guard.js';
 import {
   gatherSiblingPrimaryClaims,
@@ -75,21 +76,29 @@ process.stdin.on('end', () => {
 });
 
 async function handleStdinEnd(): Promise<void> {
+  const geminiPayloads = geminiToClaudeHookPayloads(raw);
   if (targetRoot.length === 0) {
-    process.exit(0); // misconfigured — fail open, audit backstops
+    // Misconfigured: with no root there is no inside, so every call is
+    // refused rather than let through.
+    answer(buildDenyDecision(NO_ROOT_REASON), geminiPayloads !== null);
+    process.exit(0);
     return;
   }
-  const geminiPayloads = geminiToClaudeHookPayloads(raw);
   const payloads = geminiPayloads ?? codexPatchToClaudeHookPayloads(raw, targetRoot) ?? [raw];
   for (const payload of payloads) {
     const decision = await decide(payload);
     if (decision !== null) {
-      process.stdout.write(geminiPayloads === null ? decision : toGeminiDenyDecision(decision));
-      logDeny(decision);
+      answer(decision, geminiPayloads !== null);
       break;
     }
   }
   process.exit(0);
+}
+
+/** Prints one deny in the shape the asking CLI reads, and logs it. */
+function answer(decision: string, gemini: boolean): void {
+  process.stdout.write(gemini ? toGeminiDenyDecision(decision) : decision);
+  logDeny(decision);
 }
 
 /**

@@ -26,6 +26,7 @@
  */
 import { execFileSync } from 'node:child_process';
 import { FLIGHT_BRANCH, LEGACY_TAG, MYTH_TAG } from '@autopilot/onboarding';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 export type VersionKind = 'myth' | 'legacy' | 'flight';
 
@@ -177,7 +178,7 @@ export function readVersionDiff(
 export function gitReaderFor(rootPath: string): GitRead {
   return (args) => {
     try {
-      return execFileSync('git', ['-C', rootPath, ...args], {
+      return execFileSync('git', [...ENGINE_GIT_PINS, '-C', rootPath, ...args], {
         encoding: 'utf8',
         windowsHide: true,
         timeout: GIT_TIMEOUT_MS,

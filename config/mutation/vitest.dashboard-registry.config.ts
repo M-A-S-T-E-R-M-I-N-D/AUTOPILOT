@@ -29,10 +29,13 @@ export default defineConfig({
       // imports of its own). Inside the Stryker sandbox (symlinkNodeModules:
       // false) the package name cannot resolve — "Cannot find package
       // '@autopilot/engine'" — so `vitest related` found no tests and the
-      // 2026-10-03 nightly went red with zero mutants run. Aliased straight to
-      // that source file, as vitest.dashboard-preflight.config.ts does.
+      // 2026-10-03 nightly went red with zero mutants run. The Claude Code
+      // version floor (2026-12-21) then had ./preflight.ts take
+      // `compareSemver` (lts-check.ts) as well, which that single file does
+      // not export, so the alias now points at the shim
+      // vitest.dashboard-preflight.config.ts and runner's config share.
       '@autopilot/engine': fileURLToPath(
-        new URL('../../packages/engine/src/model-vendor.ts', import.meta.url),
+        new URL('./shim.dashboard-preflight-engine.ts', import.meta.url),
       ),
     },
   },

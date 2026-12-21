@@ -1195,6 +1195,29 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   'engine/src/adapters/store.ts',
   'engine/src/adapters/fs-control.ts',
   'engine/src/adapters/instance-lock.ts',
+  // THREAT-MODEL T16's planted-settings watch: the paths a flight watches,
+  // the reader that lists and hashes every file under them, the refusal that
+  // keeps a later Claude Code session from loading one a firing wrote, and
+  // the git checks that refuse a reused lane holding unaccounted files and
+  // read the commits since takeoff. A PR that dropped a watched path, let a
+  // changed file read as unchanged, or let a git failure pass as clean would
+  // reopen a way around the guard with no "guard"/"containment"-style
+  // keyword in any of these paths.
+  'engine/src/settings-watch.ts',
+  'engine/src/adapters/settings-reader.ts',
+  'flight/lane-settings.ts',
+  // THREAT-MODEL T17's engine pins: the `-c` pairs in front of every git the
+  // engine, the pre-flight backup and the flight runner start, so a hook or
+  // an fsmonitor a firing planted in the shared .git never runs as the
+  // operator. A PR that dropped a pair, or pointed the hooks folder somewhere
+  // a firing could create, would reopen that with no security keyword in
+  // either path.
+  'engine/src/git-pins.ts',
+  'onboarding/src/adapters/git-pins.ts',
+  // ...and its watch: the config keys and hooks folders a flight fingerprints.
+  // A PR that widened the keys it leaves out, or dropped a hooks folder,
+  // would let a planted value or hook through unseen.
+  'engine/src/git-state-watch.ts',
   // OPERATOR-MACHINE MERCY 2's cross-lane gate semaphore — the same
   // lockfile-mutex class as instance-lock.ts just above (atomic `wx` create,
   // stale-pid reclaim), generalized to N numbered slots. A PR that weakened

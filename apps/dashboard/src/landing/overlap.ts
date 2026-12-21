@@ -19,6 +19,7 @@
 
 import { execFileSync } from 'node:child_process';
 import {
+  ENGINE_GIT_PINS,
   detectLandingOverlap,
   narrowToHunkOverlap,
   type GitVcs,
@@ -46,6 +47,7 @@ function siblingBranchNames(target: string, projectId: string, ownBranch: string
     out = execFileSync(
       'git',
       [
+        ...ENGINE_GIT_PINS,
         '-C',
         target,
         'for-each-ref',

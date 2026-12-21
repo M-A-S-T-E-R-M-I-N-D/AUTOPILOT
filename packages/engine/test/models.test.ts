@@ -55,6 +55,24 @@ describe('MODEL_CATALOGUE', () => {
     expect(ids).toContain(DEFAULT_ENGINE_CONFIG.primaryModel);
     expect(ids).toContain(DEFAULT_ENGINE_CONFIG.fallbackModel);
   });
+
+  // What each alias resolved to on 2026-12-21, read off a live reply's
+  // modelUsage through Claude Code 2.1.345: fable → claude-fable-5-2, opus →
+  // claude-opus-5-5, sonnet → claude-sonnet-5-5, haiku → claude-haiku-5-5.
+  // The pins named Fable 5.1, Sonnet 5 and Haiku 4.5 until then.
+  it("pins each family's current member, as its alias resolved on 2026-12-21", () => {
+    const pinned = MODEL_CATALOGUE.filter((e) => e.selector === 'pinned').map((e) => [
+      e.family,
+      e.id,
+      e.label,
+    ]);
+    expect(pinned).toEqual([
+      ['fable', 'claude-fable-5-2', 'Fable 5.2'],
+      ['opus', 'claude-opus-5-5', 'Opus 5.5'],
+      ['sonnet', 'claude-sonnet-5-5', 'Sonnet 5.5'],
+      ['haiku', 'claude-haiku-5-5', 'Haiku 5.5'],
+    ]);
+  });
 });
 
 describe('modelFamilyOf', () => {
@@ -84,7 +102,14 @@ describe('modelFamilyOf', () => {
 
 describe('describeModel', () => {
   it('gives a catalogued model its operator-facing label', () => {
-    expect(describeModel('claude-fable-5-1')).toMatchObject({ label: 'Fable 5.1', known: true });
+    expect(describeModel('claude-fable-5-2')).toMatchObject({ label: 'Fable 5.2', known: true });
+  });
+
+  it('a pin the catalogue has moved past still flies, described by its family', () => {
+    const described = describeModel('claude-fable-5-1');
+    expect(described.known).toBe(false);
+    expect(described.note).toContain('still flies');
+    expect(described.note).toContain('fable');
   });
 
   it('describes an unknown model honestly, and says it still flies', () => {
