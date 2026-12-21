@@ -1297,6 +1297,14 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
 
 /** The generated `--settings` payload shape (the documented hooks schema). */
 export interface FlightSettings {
+  /** Always false: the `--settings` layer outranks the target repo's own
+   *  settings files, so a repo that turns hooks off cannot take this guard
+   *  down with them (see `buildFlightSettings`). */
+  readonly disableAllHooks: false;
+  /** Always empty: Claude Code's own credit lines (a `Co-Authored-By` trailer
+   *  naming the model, a PR footer, a session link) stay out of a flight's
+   *  commits and PRs. AUTOPILOT's provenance trailers say who made the work. */
+  readonly attribution: { readonly commit: ''; readonly pr: ''; readonly sessionUrl: false };
   readonly hooks: {
     readonly PreToolUse: readonly {
       readonly matcher: string;
@@ -1304,6 +1312,8 @@ export interface FlightSettings {
         readonly type: 'command';
         readonly command: string;
         readonly timeout: number;
+        /** Always 'block': a guard command that errors denies the call. */
+        readonly onFailure: 'block';
       }[];
     }[];
   };
@@ -1327,14 +1337,41 @@ export function guardHookCommand(targetRoot: string, guardScriptPath: string): s
  * through path containment (Read/Grep/Glob additionally through the B7
  * read-hygiene check), WebFetch through the SSRF target guard. Command-line-
  * scoped, so it layers on top of (never edits) the user's own settings files.
+ *
+ * Two fields make the guard hold when something around it does not, both
+ * measured against Claude Code 2.1.345 in print mode (2026-12-20):
+ * - `disableAllHooks: false`. A target repo's `.claude/settings.local.json`
+ *   with `"disableAllHooks": true` switched this guard off for the whole
+ *   flight. This layer outranks the repo's files, so pinning it false keeps
+ *   the guard running whatever they say.
+ * - `onFailure: 'block'` on every guard command. By default a hook command
+ *   that crashes (exit code other than 0 or 2) is "no decision" and the call
+ *   goes ahead. With it, the call is denied, so a missing guard script or a
+ *   node that will not start stops the flight's tools instead of freeing them.
+ * A CLI that predates `onFailure` ignores it (the guard fails open again), and
+ * one that reads a field differently drops the whole settings file without a
+ * word in print mode, which is why preflight refuses a CLI older than
+ * `MIN_CLAUDE_CODE_VERSION` (apps/dashboard/src/flight/preflight.ts).
+ *
+ * The same layer also empties Claude Code's own `attribution`. By default the
+ * CLI tells the model to end every commit with a `Co-Authored-By:` trailer
+ * that credits the model, and every PR with a "Generated with" line;
+ * a print-mode session asked only to "commit it" did so in both runs
+ * (2026-12-21), and in both runs with the empty object it did not. That
+ * trailer is the one provenance.ts rule 3 forbids, and the firing's own
+ * trailers already name the model. The object form, not `false`, because
+ * older CLIs reject a boolean there.
  */
 export function buildFlightSettings(targetRoot: string, guardScriptPath: string): FlightSettings {
   const guardCommand = {
     type: 'command' as const,
     command: guardHookCommand(targetRoot, guardScriptPath),
     timeout: GUARD_TIMEOUT_S,
+    onFailure: 'block' as const,
   };
   return {
+    disableAllHooks: false,
+    attribution: { commit: '', pr: '', sessionUrl: false },
     hooks: {
       PreToolUse: [
         { matcher: 'Bash|PowerShell', hooks: [guardCommand] },

@@ -626,6 +626,18 @@ document.addEventListener('click', function (e) {
   if (typeof replaySteps[cacheKey] === 'number') replaySteps[cacheKey] += 1;
   rerenderSoon();
 });
+// One delegated document handler per slot, however often the bundle runs on
+// the same document (a test harness reboots it with document.open() and a
+// fresh write). Removing the slot's previous handler before adding the new
+// one keeps a re-run from stacking a second copy. A "bound" flag did that
+// until jsdom 31: the HTML spec has document.open() erase a document's
+// listeners but keep its expando properties, so the flag outlived the
+// handler it stood for and every later boot bound nothing at all.
+function rebindOnDocument(slot, type, handler) {
+  if (document[slot]) document.removeEventListener(type, document[slot]);
+  document[slot] = handler;
+  document.addEventListener(type, handler);
+}
 // Firing Replay viewer, playback-scrubbing slice (BOARD web-msnt26yk-5fzo6j):
 // Left/Right arrow keys move Prev/Next while focus sits inside the replay
 // nav bar — the scrubbing idiom every playback control (video, carousel)
@@ -634,68 +646,58 @@ document.addEventListener('click', function (e) {
 // widgets) are untouched. Dispatches a REAL click at the target button
 // rather than duplicating the step math here, so it shares the exact same
 // replaySteps update / clamp / disabled-button guard as a mouse click.
-// Guarded by a flag on 'document' (not just declared once in this script) —
-// the client bundle can re-run on the same live document more than once (a
-// test harness rebooting it against one jsdom document), and an unguarded
-// second registration would fire this handler twice per keystroke,
-// double-clicking the button and skipping a step.
-if (!document.__replayArrowKeysBound) {
-  document.__replayArrowKeysBound = true;
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    var bar = e.target && e.target.closest && e.target.closest('.replay-nav');
-    if (!bar) return;
-    var btn = bar.querySelector(e.key === 'ArrowLeft' ? '[data-replay-prev]' : '[data-replay-next]');
-    if (!btn || btn.disabled) return;
-    e.preventDefault();
-    btn.click();
-  });
-}
+// Bound through rebindOnDocument: a second copy of this handler would click
+// twice per keystroke and skip a step.
+rebindOnDocument('__replayArrowKeys', 'keydown', function (e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  var bar = e.target && e.target.closest && e.target.closest('.replay-nav');
+  if (!bar) return;
+  var btn = bar.querySelector(e.key === 'ArrowLeft' ? '[data-replay-prev]' : '[data-replay-next]');
+  if (!btn || btn.disabled) return;
+  e.preventDefault();
+  btn.click();
+});
 // D1 TAB-STOP ROVING (board web-mtd1wyte-ssntzi): Left/Right/Home/End move
 // the single roving Tab stop across a trace row's fields/chips, clamped at
 // the row rim so arrows never walk into a neighboring row. Delegated on
 // document (rows are rebuilt wholesale on every SSE re-render, so per-field
 // listeners would need re-attaching). Scoped to [tabindex] fields INSIDE
 // '.firing-toggle', so the replay nav bar's own Left/Right scrubbing above
-// stays untouched. Guarded like the replay-arrows handler: the bundle can
-// re-run on the same live document (a test harness rebooting it), and an
-// unguarded second registration would move the stop twice per keystroke.
-if (!document.__firingTraceRovingBound) {
-  document.__firingTraceRovingBound = true;
-  document.addEventListener('keydown', function (e) {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
-    var t = e.target;
-    if (!t || !t.hasAttribute || !t.hasAttribute('tabindex') || !t.closest) return;
-    var group = t.closest('.firing-toggle');
-    if (!group) return;
-    var items = Array.prototype.slice.call(group.querySelectorAll('[tabindex]'));
-    var i = items.indexOf(t);
-    if (i < 0) return;
-    var next = i;
-    if (e.key === 'ArrowLeft') next = i - 1;
-    else if (e.key === 'ArrowRight') next = i + 1;
-    else if (e.key === 'Home') next = 0;
-    else next = items.length - 1;
-    next = Math.max(0, Math.min(items.length - 1, next));
-    if (next === i) return;
-    e.preventDefault();
-    items[i].setAttribute('tabindex', '-1');
-    items[next].setAttribute('tabindex', '0');
-    if (items[next].focus) items[next].focus();
-  });
-  // Mouse/programmatic focus also moves the roving stop (APG roving-tabindex
-  // recommendation) so Tabbing away and back lands where the user last was,
-  // not always back on the row's headline.
-  document.addEventListener('focusin', function (e) {
-    var t = e.target;
-    if (!t || !t.hasAttribute || !t.hasAttribute('tabindex') || !t.closest) return;
-    var group = t.closest('.firing-toggle');
-    if (!group) return;
-    var items = Array.prototype.slice.call(group.querySelectorAll('[tabindex]'));
-    var i = items.indexOf(t);
-    if (i < 0) return;
-    for (var j = 0; j < items.length; j++) items[j].setAttribute('tabindex', j === i ? '0' : '-1');
-  });
-}
+// stays untouched. Bound through rebindOnDocument like the replay-arrows
+// handler, so a re-run never moves the stop twice per keystroke.
+rebindOnDocument('__firingTraceRovingKeys', 'keydown', function (e) {
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' && e.key !== 'Home' && e.key !== 'End') return;
+  var t = e.target;
+  if (!t || !t.hasAttribute || !t.hasAttribute('tabindex') || !t.closest) return;
+  var group = t.closest('.firing-toggle');
+  if (!group) return;
+  var items = Array.prototype.slice.call(group.querySelectorAll('[tabindex]'));
+  var i = items.indexOf(t);
+  if (i < 0) return;
+  var next = i;
+  if (e.key === 'ArrowLeft') next = i - 1;
+  else if (e.key === 'ArrowRight') next = i + 1;
+  else if (e.key === 'Home') next = 0;
+  else next = items.length - 1;
+  next = Math.max(0, Math.min(items.length - 1, next));
+  if (next === i) return;
+  e.preventDefault();
+  items[i].setAttribute('tabindex', '-1');
+  items[next].setAttribute('tabindex', '0');
+  if (items[next].focus) items[next].focus();
+});
+// Mouse/programmatic focus also moves the roving stop (APG roving-tabindex
+// recommendation) so Tabbing away and back lands where the user last was,
+// not always back on the row's headline.
+rebindOnDocument('__firingTraceRovingFocus', 'focusin', function (e) {
+  var t = e.target;
+  if (!t || !t.hasAttribute || !t.hasAttribute('tabindex') || !t.closest) return;
+  var group = t.closest('.firing-toggle');
+  if (!group) return;
+  var items = Array.prototype.slice.call(group.querySelectorAll('[tabindex]'));
+  var i = items.indexOf(t);
+  if (i < 0) return;
+  for (var j = 0; j < items.length; j++) items[j].setAttribute('tabindex', j === i ? '0' : '-1');
+});
 `.trim();
 }

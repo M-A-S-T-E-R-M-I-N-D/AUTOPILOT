@@ -71,6 +71,13 @@ import {
   detectContainmentBreaches,
   classifyBreaches,
   describeBreach,
+  FsSettingsReader,
+  snapshotSettings,
+  changedPaths,
+  unvouchedPaths,
+  describeSettingsChange,
+  describeUnvouchedSettings,
+  withSettingsWatch,
   buildFlightSettings,
   buildGeminiFlightSettings,
   guardHookScriptPath,
@@ -141,10 +148,20 @@ import {
   LANE_HEAD_UNVERIFIED_EVENT,
   LANE_HEAD_VERIFIED_EVENT,
   laneHeadAfterFiring,
+  laneHeadAfterSettingsCheck,
   laneHeadAtLaunch,
   latestLaneHeadMarker,
   type LaneHeadVerification,
 } from './flight/lane-head.js';
+import {
+  allPaths,
+  committedSettingsChanges,
+  describeLaneSettingsCommits,
+  describeUnaccountedSettings,
+  laneCommitsSettingsChanges,
+  laneTakeoffRefusals,
+  type GitRunner,
+} from './flight/lane-settings.js';
 
 /**
  * One gate STEP's ceiling inside a flight (the firing gate and both
@@ -555,6 +572,15 @@ async function main(): Promise<void> {
     // run before the worktree exists.
     const worktreePlan = deriveWorktreePlan(target, projectId, instanceId);
     let flightRoot = target;
+    // THREAT-MODEL T16's git checks (flight/lane-settings.ts) run in the flight
+    // root as it stands at each call: the lane, once the worktree is set up.
+    const settingsGit: GitRunner = (args) =>
+      execFileSync('git', [...args], {
+        cwd: flightRoot,
+        encoding: 'utf8',
+        windowsHide: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
     // ONLY A VERIFIED HEAD IS PUBLISHED (flight/lane-head.ts): the one bit
     // every sync-back below consults — has a gate judged the tree at this
     // lane's HEAD green? Moved by each firing's record, persisted on every
@@ -677,6 +703,19 @@ async function main(): Promise<void> {
           } else {
             out(`  ⚠ parked head stays parked: ${aside.details}`);
           }
+        }
+        // THREAT-MODEL T16: the lane's own commits, those the shared branch
+        // does not have, must not change watched Claude Code files. A flight
+        // stopped between such a commit and its after-firing check left the
+        // head unmarked, and the catch-up below would publish it; a head a
+        // previous flight parked was moved aside above and is not looked at.
+        const laneSettingsCommits = laneCommitsSettingsChanges(settingsGit, targetBranch);
+        if (laneSettingsCommits.length > 0) {
+          out(
+            `⛔ ${describeLaneSettingsCommits(laneSettingsCommits, worktreePlan.branch, targetBranch)}`,
+          );
+          process.exitCode = 1;
+          return;
         }
         if (sync.catchUp) {
           // Catch up target on any work a PRIOR flight left unsynced in this
@@ -1163,6 +1202,48 @@ async function main(): Promise<void> {
       return hard.length > 0;
     };
 
+    // PLANTED SETTINGS (THREAT-MODEL T16): a Claude Code session started in
+    // flightRoot runs what its .claude/ folder and .mcp.json name (env,
+    // apiKeyHelper, hooks, a skill's shell lines, MCP servers) outside the
+    // guard, and a firing's own Bash can write there. A reused lane must hold
+    // nothing there that git cannot account for (a plant from an earlier
+    // flight would become this one's baseline); then every watched file and
+    // the head are recorded here, at takeoff. Once a file differs on disk or
+    // in a commit, no further session starts in flightRoot (withSettingsWatch
+    // on the firing's model, the commit reviewer's and the board triage's),
+    // the head is never published (onFiringComplete, and again before the
+    // final sync-back) and the flight stops (shouldStop). The verdict is
+    // latched: a file put back later cannot undo what a session may already
+    // have run.
+    const settingsBaseHead = await new GitVcs(flightRoot).head();
+    if (flightRoot !== target) {
+      const unaccounted = laneTakeoffRefusals(settingsGit, settingsBaseHead);
+      if (unaccounted.length > 0) {
+        out(`⛔ ${describeUnaccountedSettings(unaccounted, flightRoot)}`);
+        process.exitCode = 1;
+        return;
+      }
+    }
+    const settingsReader = new FsSettingsReader(flightRoot);
+    const settingsBaseline = snapshotSettings(settingsReader);
+    const unvouched = unvouchedPaths(settingsBaseline);
+    if (unvouched.length > 0) {
+      out(`⛔ ${describeUnvouchedSettings(unvouched, flightRoot)}`);
+      process.exitCode = 1;
+      return;
+    }
+    let settingsChanged: readonly string[] = [];
+    const claudeSettingsChanged = (): readonly string[] => {
+      if (settingsChanged.length === 0) {
+        settingsChanged = allPaths(
+          changedPaths(settingsBaseline, snapshotSettings(settingsReader)),
+          committedSettingsChanges(settingsGit, settingsBaseHead),
+        );
+        if (settingsChanged.length > 0) out(`  ⛔ ${describeSettingsChange(settingsChanged)}`);
+      }
+      return settingsChanged;
+    };
+
     // TOTAL-SPEND mode: tallied from each firing's gate-verified cost as the
     // flight goes (onFiringComplete, below) — the same number the dashboard's
     // firingStats() sums, just scoped to this flight instead of project lifetime.
@@ -1183,6 +1264,7 @@ async function main(): Promise<void> {
     };
     const shouldStop = (): boolean => {
       if (checkContainment()) return true;
+      if (claudeSettingsChanged().length > 0) return true;
       if (totalBudgetExhausted(spentSoFar, totalBudgetUsd, firingBudgetUsd)) {
         out(
           `  ⏹ total budget reached: $${spentSoFar.toFixed(2)} spent of $${totalBudgetUsd} — remaining can't fund another $${firingBudgetUsd} firing.`,
@@ -1441,19 +1523,24 @@ async function main(): Promise<void> {
       reviewModel === null
         ? undefined
         : new ModelCommitReviewer({
-            model: new ClaudeCliModel({
-              repo: flightRoot,
-              config: {
-                ...DEFAULT_ENGINE_CONFIG,
-                primaryModel: reviewModel,
-                maxTurns: 2,
-                maxBudgetUsd: 0.5,
-                allowedTools: TOOL_LESS_ALLOWED_TOOLS,
-                disallowedTools: TOOL_LESS_DISALLOWED_TOOLS,
-              },
-              auth,
-              pidRegistry,
-            }),
+            // Tool-less, but a session all the same: it would load a
+            // settings file the firing just wrote (THREAT-MODEL T16).
+            model: withSettingsWatch(
+              new ClaudeCliModel({
+                repo: flightRoot,
+                config: {
+                  ...DEFAULT_ENGINE_CONFIG,
+                  primaryModel: reviewModel,
+                  maxTurns: 2,
+                  maxBudgetUsd: 0.5,
+                  allowedTools: TOOL_LESS_ALLOWED_TOOLS,
+                  disallowedTools: TOOL_LESS_DISALLOWED_TOOLS,
+                },
+                auth,
+                pidRegistry,
+              }),
+              claudeSettingsChanged,
+            ),
             modelName: reviewModel,
             diffText: (from, to) => vcs.diffText(from, to),
           });
@@ -1500,24 +1587,29 @@ async function main(): Promise<void> {
           : null;
     const loop: LoopDeps = {
       firing: {
-        model:
+        // Every attempt of a firing (the quota fallback and the finish-line
+        // extension too) starts a new session, so each one asks first
+        // (THREAT-MODEL T16).
+        model: withSettingsWatch(
           nonClaudeModel ??
-          new StreamingClaudeCliModel({
-            repo: flightRoot,
-            config,
-            auth,
-            onActivity: recordActivity,
-            onWebSearch: recordWebSearch,
-            settingsPath: guardSettingsPath,
-            // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
-            // invocation's child pid so a future startup's sweepStale can
-            // still reap it if THIS flight process dies first.
-            pidRegistry,
-            // THIRD CAP (wall clock), launcher-tunable — see budget.ts's
-            // cliTimeoutMsFromEnv; omitted key keeps the driver's own default.
-            ...(cliTimeoutMs !== undefined ? { timeoutMs: cliTimeoutMs } : {}),
-            ...(cliIdleTimeoutMs !== undefined ? { idleTimeoutMs: cliIdleTimeoutMs } : {}),
-          }),
+            new StreamingClaudeCliModel({
+              repo: flightRoot,
+              config,
+              auth,
+              onActivity: recordActivity,
+              onWebSearch: recordWebSearch,
+              settingsPath: guardSettingsPath,
+              // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
+              // invocation's child pid so a future startup's sweepStale can
+              // still reap it if THIS flight process dies first.
+              pidRegistry,
+              // THIRD CAP (wall clock), launcher-tunable — see budget.ts's
+              // cliTimeoutMsFromEnv; omitted key keeps the driver's own default.
+              ...(cliTimeoutMs !== undefined ? { timeoutMs: cliTimeoutMs } : {}),
+              ...(cliIdleTimeoutMs !== undefined ? { idleTimeoutMs: cliIdleTimeoutMs } : {}),
+            }),
+          claudeSettingsChanged,
+        ),
         vcs,
         gate: feedbackGate,
         store: sink,
@@ -1823,7 +1915,11 @@ async function main(): Promise<void> {
         // Best-effort: a sync hiccup leaves the work safely parked on the
         // worktree branch for the next attempt, never lost, never fatal.
         if (flightRoot !== target) {
-          const next = laneHeadAfterFiring(laneHead, outcome.record);
+          const next = laneHeadAfterSettingsCheck(
+            laneHeadAfterFiring(laneHead, outcome.record),
+            claudeSettingsChanged(),
+            `after firing ${outcome.record.firing}`,
+          );
           if (next !== laneHead) {
             laneHead = next;
             recordLaneHead(laneHead, await vcs.head());
@@ -2139,7 +2235,16 @@ async function main(): Promise<void> {
     // (flight/triage-factors.ts) and demotes regardless of model opinion.
     // Extracted to flight/board-triage.ts (SHELL DECOMP: pure move, no
     // behavior change) — deps captured once, reused at both call sites below.
-    const boardTriageDeps = { store, projectId, target, config, auth, pidRegistry, now };
+    const boardTriageDeps = {
+      store,
+      projectId,
+      target,
+      config,
+      auth,
+      pidRegistry,
+      now,
+      settingsChanged: claudeSettingsChanged,
+    };
 
     // Takeoff sort — the flight's FIRST act, never fatal to it.
     try {
@@ -2369,6 +2474,18 @@ async function main(): Promise<void> {
         );
         return { ok: false, details: `${summary.kind}: ${summary.details}` };
       };
+      // THREAT-MODEL T16: the last look at the watched files before the head
+      // can be published. A change the last session made after the last
+      // check (shouldStop only runs between firings) parks the head here.
+      const finalHead = laneHeadAfterSettingsCheck(
+        laneHead,
+        claudeSettingsChanged(),
+        'at flight end',
+      );
+      if (finalHead !== laneHead) {
+        laneHead = finalHead;
+        recordLaneHead(laneHead, await vcs.head());
+      }
       // The last sync-back before this lane's commits could strand: it alone
       // waits the long budget for a sibling lane's merge or escalation
       // (the per-firing and launch-time sync-backs above keep the brief
@@ -2635,6 +2752,18 @@ async function main(): Promise<void> {
       out('⛔ CONTAINMENT BREACH DETECTED — the flight modified a repository outside its target.');
       for (const b of breaches) out(`   ${describeBreach(b)}`);
       out('   Review + revert the out-of-bounds commit(s). See docs/FLIGHT-CONTAINMENT.md.');
+      process.exitCode = 1;
+    }
+    // THREAT-MODEL T16: the same for a settings file the flight changed.
+    if (claudeSettingsChanged().length > 0) {
+      out('');
+      out(
+        '⛔ CLAUDE CODE SETTINGS CHANGED — a watched file (under .claude/ or .mcp.json) in the flight root differs from takeoff, on disk or in a commit.',
+      );
+      out(`   ${describeSettingsChange(settingsChanged)}`);
+      out(
+        '   Review the change before any Claude Code session runs there: a session runs what these files name outside the guard. See docs/THREAT-MODEL.md T16.',
+      );
       process.exitCode = 1;
     }
     out('Open the dashboard to see the flight log + telemetry:  pnpm dashboard:start');

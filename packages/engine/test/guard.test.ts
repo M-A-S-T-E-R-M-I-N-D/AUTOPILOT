@@ -17,6 +17,7 @@ import {
   guardHookScriptPath,
   commitSignoffDenial,
   isGitCommitCommand,
+  GUARD_TIMEOUT_S,
 } from '../src/guard.js';
 
 /**
@@ -1354,6 +1355,58 @@ describe('buildFlightSettings', () => {
       expect(hook?.command).toContain(ROOT);
       expect(hook?.timeout).toBeGreaterThan(0);
     }
+  });
+
+  // Both pins below were measured against Claude Code 2.1.345 in print mode
+  // with this argv shape and the compiled hook (2026-12-20). Without them: a
+  // target repo's own `.claude/settings.local.json` holding
+  // `"disableAllHooks": true` switched this guard off for the whole flight,
+  // and a guard command that crashed (a missing dist/guard-hook.js) or ran
+  // past its timeout let the tool call through. With them, all were denied
+  // (THREAT-MODEL.md T15).
+  it('keeps the guard on when the target repo turns hooks off: disableAllHooks is pinned false', () => {
+    const s = buildFlightSettings(ROOT, p('Z', '/engine/dist/guard-hook.js'));
+    expect(s.disableAllHooks).toBe(false);
+  });
+
+  it('fails closed: a guard command that errors blocks the tool call instead of waving it through', () => {
+    const groups = buildFlightSettings(ROOT, p('Z', '/engine/dist/guard-hook.js')).hooks.PreToolUse;
+    expect(groups.map((g) => g.hooks.map((h) => h.onFailure))).toEqual([
+      ['block'],
+      ['block'],
+      ['block'],
+    ]);
+  });
+
+  // Measured the same way (2026-12-21): asked only to "commit it", a print-
+  // mode session under the old settings ended its commit message with the
+  // CLI's own `Co-Authored-By:` trailer for the model in both runs, the
+  // trailer provenance.ts rule 3 forbids; with this object, in neither.
+  it("silences Claude Code's own credit lines: no Co-Authored-By trailer, no PR footer, no session link", () => {
+    const s = buildFlightSettings(ROOT, p('Z', '/engine/dist/guard-hook.js'));
+    expect(s.attribution).toStrictEqual({ commit: '', pr: '', sessionUrl: false });
+  });
+
+  it('is exactly the documented payload, nothing more and nothing less', () => {
+    const script = p('Z', '/engine/dist/guard-hook.js');
+    const hook = {
+      type: 'command',
+      command: `node "${script}" "${ROOT}"`,
+      timeout: GUARD_TIMEOUT_S,
+      onFailure: 'block',
+    };
+    expect(buildFlightSettings(ROOT, script)).toStrictEqual({
+      disableAllHooks: false,
+      attribution: { commit: '', pr: '', sessionUrl: false },
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Bash|PowerShell', hooks: [hook] },
+          { matcher: 'Read|Grep|Glob|Write|Edit|NotebookEdit', hooks: [hook] },
+          { matcher: 'WebFetch', hooks: [hook] },
+        ],
+      },
+    });
+    expect(GUARD_TIMEOUT_S).toBe(20);
   });
 
   it('quotes both the script path and the target (spaces survive)', () => {

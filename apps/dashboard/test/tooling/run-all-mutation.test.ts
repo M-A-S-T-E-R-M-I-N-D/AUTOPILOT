@@ -13,7 +13,16 @@
 import { describe, it, expect } from 'vitest';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import {
   diedBeforeScoring,
   discoverConfigs,
@@ -23,6 +32,7 @@ import {
   parseShard,
   selectConfigFiles,
   shardConfigFiles,
+  strykerInvocation,
   wasScored,
 } from '../../../../scripts/ci/run-all-mutation.mjs';
 
@@ -379,5 +389,63 @@ describe('formatFailureSummary', () => {
     expect(formatFailureSummary(3, [{ file: 'a', reason: 'r' }])[0]).toBe(
       'run-all-mutation: 2/3 passed',
     );
+  });
+});
+
+/**
+ * NO SHELL BETWEEN A CONFIG NAME AND STRYKER (2026-12-21, code-scanning
+ * alert 19, js/shell-command-injection-from-environment). The sweep used to
+ * build one command string out of each discovered file name and hand it to a
+ * shell, so a config named with a shell metacharacter would have run as a
+ * command of its own. The runner now starts Stryker's own entry script on
+ * this Node with an argument array; no shell ever reads the name.
+ */
+describe('strykerInvocation', () => {
+  it("starts Stryker's own entry script on this Node, with the config path as one argument", () => {
+    const { file, args } = strykerInvocation('stryker.engine-guard.config.mjs');
+    expect(file).toBe(process.execPath);
+    expect(args).toHaveLength(3);
+    expect(args[0]?.endsWith(join('@stryker-mutator', 'core', 'bin', 'stryker.js'))).toBe(true);
+    expect(existsSync(args[0] ?? '')).toBe(true);
+    expect(args.slice(1)).toEqual([
+      'run',
+      join('config', 'mutation', 'stryker.engine-guard.config.mjs'),
+    ]);
+  });
+
+  it('hands a name full of shell metacharacters through verbatim, as a single argument', () => {
+    const hostile = 'stryker.a&b|c;d $(e) `f` >g.config.mjs';
+    const { args } = strykerInvocation(hostile);
+    expect(args).toHaveLength(3);
+    expect(args[2]).toBe(join('config', 'mutation', hostile));
+  });
+
+  it('reads the entry script from the Stryker that the given root resolves', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ap-stryker-bin-'));
+    try {
+      const core = join(root, 'node_modules', '@stryker-mutator', 'core');
+      mkdirSync(join(core, 'bin'), { recursive: true });
+      writeFileSync(join(root, 'package.json'), '{"name":"fixture","private":true}\n');
+      writeFileSync(
+        join(core, 'package.json'),
+        '{"name":"@stryker-mutator/core","version":"0.0.0","bin":{"stryker":"./bin/elsewhere.js"}}\n',
+      );
+      writeFileSync(join(core, 'bin', 'elsewhere.js'), '\n');
+      expect(strykerInvocation('stryker.x.config.mjs', root).args[0]).toBe(
+        join(realpathSync(root), 'node_modules', '@stryker-mutator', 'core', 'bin', 'elsewhere.js'),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('is how the sweep starts every config, and nothing in the runner goes through a shell', () => {
+    const source = readFileSync(
+      fileURLToPath(new URL('../../../../scripts/ci/run-all-mutation.mjs', import.meta.url)),
+      'utf8',
+    );
+    expect(source).toMatch(/strykerInvocation\(cfg\)/);
+    expect(source).not.toMatch(/\bexecSync\b/);
+    expect(source).not.toMatch(/\bshell\s*:\s*true\b/);
   });
 });

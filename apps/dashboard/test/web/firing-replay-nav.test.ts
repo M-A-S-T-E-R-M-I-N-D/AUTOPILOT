@@ -171,6 +171,25 @@ describe('Firing Replay viewer — step-through playback controls', () => {
     expect(document.querySelector('.replay-nav-label')?.textContent).toBe('Step 1 of 3');
   });
 
+  // jsdom 31 erases a document's listeners on document.open(), as the HTML
+  // spec says, so every boot() starts from none. A run of the bundle WITHOUT
+  // document.open() is what would stack a second arrow handler, clicking
+  // Next twice per keystroke; the handler must replace itself instead.
+  it('a second run of the bundle on the same document still scrubs one step per keystroke', async () => {
+    boot();
+    new Function(clientJs())();
+    await vi.advanceTimersByTimeAsync(1);
+    click('[data-firing-toggle="f1"]');
+    await vi.advanceTimersByTimeAsync(1);
+    click('[data-replay-start="f1"]');
+    await vi.advanceTimersByTimeAsync(1);
+
+    arrowKey('.replay-nav-label', 'ArrowRight');
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(document.querySelector('.replay-nav-label')?.textContent).toBe('Step 2 of 3');
+  });
+
   it('arrow keys outside the replay nav bar, and on a disabled end button, are ignored', async () => {
     await openFiring();
     click('[data-replay-start="f1"]');

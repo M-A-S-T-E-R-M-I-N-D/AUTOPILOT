@@ -26,6 +26,21 @@ describe('resolveClaudeEnv', () => {
     expect(env['PATH']).toBe('/bin'); // everything else is preserved
   });
 
+  // Windows matches environment names without regard to case, so a variable
+  // set as `Anthropic_Api_Key` reaches the CLI as ANTHROPIC_API_KEY, while a
+  // copy of process.env keeps the case it was set in (2026-12-21 review).
+  it('strips a credential, sign-in, provider or endpoint variable in any case', () => {
+    const base = {
+      Anthropic_Api_Key: FAKE_KEY,
+      claude_code_oauth_token: FAKE_TOKEN,
+      Anthropic_Profile: 'stray-profile',
+      claude_code_use_foundry: '1',
+      Anthropic_Base_Url: FAKE_BASE_URL,
+      Path: '/bin',
+    };
+    expect(resolveClaudeEnv(DEFAULT_AUTH, base)).toEqual({ Path: '/bin' });
+  });
+
   it('does not mutate the caller-supplied base environment', () => {
     const base = { ANTHROPIC_API_KEY: FAKE_KEY };
     resolveClaudeEnv(DEFAULT_AUTH, base);
@@ -166,6 +181,61 @@ describe('resolveClaudeEnv', () => {
     expect('CLAUDE_CODE_USE_VERTEX' in env).toBe(false);
     expect('ANTHROPIC_VERTEX_PROJECT_ID' in env).toBe(false);
     expect('CLOUD_ML_REGION' in env).toBe(false);
+  });
+
+  // Claude Code's own text (2.1.345): a session "signs in another way, such
+  // as an API key, a token, a profile or workload identity", and "ANTHROPIC_
+  // PROFILE or a workload identity sets that sign-in, so a claude.ai login
+  // won't take its place". Left in the operator's shell, either would move a
+  // subscription flight onto another account without a word.
+  it('subscription mode strips a stray named profile or workload identity, which outrank the /login session', () => {
+    const base = {
+      ANTHROPIC_PROFILE: 'other-account',
+      ANTHROPIC_IDENTITY_TOKEN: 'fake-identity-token',
+      ANTHROPIC_IDENTITY_TOKEN_FILE: '/fake/identity-token',
+      ANTHROPIC_FEDERATION_RULE_ID: 'fake-rule',
+      PATH: '/bin',
+    };
+    const env = resolveClaudeEnv(DEFAULT_AUTH, base);
+    expect('ANTHROPIC_PROFILE' in env).toBe(false);
+    expect('ANTHROPIC_IDENTITY_TOKEN' in env).toBe(false);
+    expect('ANTHROPIC_IDENTITY_TOKEN_FILE' in env).toBe(false);
+    expect('ANTHROPIC_FEDERATION_RULE_ID' in env).toBe(false);
+    expect(env['PATH']).toBe('/bin');
+  });
+
+  // The provider switches Claude Code 2.1.345 knows beyond Bedrock and
+  // Vertex ("Microsoft Foundry: set CLAUDE_CODE_USE_FOUNDRY=1", "Claude
+  // Platform on AWS: set CLAUDE_CODE_USE_ANTHROPIC_AWS=1", the cloud
+  // gateway, …). AUTOPILOT has no mode for any of them, so whichever mode a
+  // flight runs in, one left in the shell would reroute its traffic.
+  it('every mode strips the provider switches it has no mode for, and keeps its own', () => {
+    const foreignSwitches = [
+      'CLAUDE_CODE_USE_FOUNDRY',
+      'CLAUDE_CODE_USE_ANTHROPIC_AWS',
+      'CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD',
+      'CLAUDE_CODE_USE_GATEWAY',
+      'CLAUDE_CODE_USE_MANTLE',
+    ];
+    const base = Object.fromEntries(foreignSwitches.map((name) => [name, '1']));
+    const modes: AuthConfig[] = [
+      DEFAULT_AUTH,
+      { mode: 'api-key', apiKey: FAKE_KEY },
+      { mode: 'oauth-token', oauthToken: FAKE_TOKEN },
+      { mode: 'endpoint', baseUrl: FAKE_BASE_URL },
+      { mode: 'bedrock' },
+      { mode: 'vertex', gcpProjectId: FAKE_GCP_PROJECT },
+    ];
+    for (const auth of modes) {
+      const env = resolveClaudeEnv(auth, base);
+      expect(foreignSwitches.filter((name) => name in env)).toEqual([]);
+    }
+    expect(resolveClaudeEnv({ mode: 'bedrock' }, base)['CLAUDE_CODE_USE_BEDROCK']).toBe('1');
+    expect(
+      resolveClaudeEnv({ mode: 'vertex', gcpProjectId: FAKE_GCP_PROJECT }, base)[
+        'CLAUDE_CODE_USE_VERTEX'
+      ],
+    ).toBe('1');
   });
 });
 

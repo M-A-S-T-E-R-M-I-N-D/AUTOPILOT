@@ -62,8 +62,9 @@ export const MODEL_FAMILIES: readonly ModelFamily[] = ['fable', 'opus', 'sonnet'
  * operator lands on first, and the pinned ids sit below as the deliberate
  * "freeze this" option.
  *
- * Pinned ids are the current members as of 2026-09-09. They are allowed to
- * go stale — `docs/MODELS.md` and `ci:model-freshness` exist so that
+ * Pinned ids are the current members as of 2026-12-21, read off a live
+ * reply per alias (Fable 5.2, Opus 5.5, Sonnet 5.5, Haiku 5.5). They are
+ * allowed to go stale — `docs/MODELS.md` and `ci:model-freshness` exist so that
  * staleness is announced rather than discovered.
  */
 export const MODEL_CATALOGUE: readonly CatalogueModel[] = [
@@ -75,8 +76,8 @@ export const MODEL_CATALOGUE: readonly CatalogueModel[] = [
     note: 'The default flying model — tracks the newest Fable automatically.',
   },
   {
-    id: 'claude-fable-5-1',
-    label: 'Fable 5.1',
+    id: 'claude-fable-5-2',
+    label: 'Fable 5.2',
     selector: 'pinned',
     family: 'fable',
     note: 'Pins today’s Fable exactly — reproducible, but frozen.',
@@ -103,8 +104,8 @@ export const MODEL_CATALOGUE: readonly CatalogueModel[] = [
     note: 'Balanced capability and cost.',
   },
   {
-    id: 'claude-sonnet-5',
-    label: 'Sonnet 5',
+    id: 'claude-sonnet-5-5',
+    label: 'Sonnet 5.5',
     selector: 'pinned',
     family: 'sonnet',
     note: 'Pins today’s Sonnet exactly.',
@@ -117,8 +118,8 @@ export const MODEL_CATALOGUE: readonly CatalogueModel[] = [
     note: 'Cheapest tier — mechanical substeps and high-frequency calls.',
   },
   {
-    id: 'claude-haiku-4-5-20251001',
-    label: 'Haiku 4.5',
+    id: 'claude-haiku-5-5',
+    label: 'Haiku 5.5',
     selector: 'pinned',
     family: 'haiku',
     note: 'Pins today’s Haiku exactly.',

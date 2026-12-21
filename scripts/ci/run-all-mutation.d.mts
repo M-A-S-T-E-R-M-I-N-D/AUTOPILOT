@@ -41,6 +41,16 @@ export declare function mutationFailureReason(error: unknown, scored?: boolean):
  *  it scored — the one failure the sweep retries once; a survivor never is. */
 export declare function diedBeforeScoring(error: unknown): boolean;
 
+/** How the sweep starts Stryker for one config, with no shell between the
+ *  config's name and the process: Stryker's own entry script, resolved from
+ *  the Stryker that `root` (default the repo root) installs, run by this
+ *  Node with the config's path as a single argument. */
+export interface StrykerInvocation {
+  readonly file: string;
+  readonly args: readonly string[];
+}
+export declare function strykerInvocation(cfg: string, root?: string): StrykerInvocation;
+
 export interface MutationFailure {
   readonly file: string;
   readonly reason: string;

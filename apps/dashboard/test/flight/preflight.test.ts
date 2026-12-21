@@ -7,6 +7,7 @@ import {
   formatPreflight,
   preflightRefusal,
   preflightWarnings,
+  MIN_CLAUDE_CODE_VERSION,
   MIN_FREE_BYTES_BLOCK,
   MIN_FREE_BYTES_WARN,
   WIDE_FLEET_LANES,
@@ -24,7 +25,7 @@ function facts(over: Partial<PreflightFacts> = {}): PreflightFacts {
     staleLocks: [],
     dirtyLanes: [],
     parkedHeads: 0,
-    cli: { found: true, version: '2.1.273 (Claude Code)' },
+    cli: { found: true, version: '2.1.353 (Claude Code)' },
     engine: { kind: 'claude' },
     authDescription: 'Claude subscription (Claude Code login)',
     caps: { wallClockMin: 90, idleMin: 20 },
@@ -68,7 +69,7 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
       level: 'info',
       name: 'claude-cli',
       ok: true,
-      detail: 'claude 2.1.273 (Claude Code) — Claude subscription (Claude Code login)',
+      detail: 'claude 2.1.353 (Claude Code) — Claude subscription (Claude Code login)',
     });
     expect(check(report, 'disk-space')).toEqual({
       level: 'info',
@@ -141,9 +142,65 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
       detail: '`claude` is not on the PATH — install Claude Code and sign in once before flying',
     });
     const unknown = evaluatePreflight(facts({ cli: { found: true, version: null } }));
-    expect(check(unknown, 'claude-cli').detail).toBe(
-      'claude (version unknown) — Claude subscription (Claude Code login)',
+    expect(unknown.go).toBe(true);
+    expect(check(unknown, 'claude-cli')).toEqual({
+      level: 'warn',
+      name: 'claude-cli',
+      ok: true,
+      detail: `claude (version unknown) — Claude subscription (Claude Code login); could not confirm it is at least ${MIN_CLAUDE_CODE_VERSION}, the oldest Claude Code this AUTOPILOT verified its flight settings against`,
+    });
+    const wordsOnly = evaluatePreflight(facts({ cli: { found: true, version: 'Claude Code' } }));
+    expect(check(wordsOnly, 'claude-cli').level).toBe('warn');
+  });
+
+  it('pins the verified floor: the Claude Code its flight settings were verified against', () => {
+    expect(MIN_CLAUDE_CODE_VERSION).toBe('2.1.345');
+  });
+
+  it('a Claude Code older than the verified floor BLOCKS — it can silently drop the guard', () => {
+    const old = evaluatePreflight(
+      facts({ cli: { found: true, version: '2.1.344 (Claude Code)' } }),
     );
+    expect(old.go).toBe(false);
+    expect(check(old, 'claude-cli')).toEqual({
+      level: 'block',
+      name: 'claude-cli',
+      ok: false,
+      detail:
+        "claude 2.1.344 is older than 2.1.345, the oldest Claude Code this AUTOPILOT verified its flight settings against — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run `claude update`",
+    });
+    // A whole minor or major behind blocks just the same.
+    expect(
+      evaluatePreflight(facts({ cli: { found: true, version: '2.0.999 (Claude Code)' } })).go,
+    ).toBe(false);
+    expect(evaluatePreflight(facts({ cli: { found: true, version: '1.9.400' } })).go).toBe(false);
+    // Words before the number (a wrapper's banner) don't hide an old CLI:
+    // the number is still found and still compared.
+    const prefixed = evaluatePreflight(facts({ cli: { found: true, version: 'claude v2.1.344' } }));
+    expect(check(prefixed, 'claude-cli').level).toBe('block');
+    expect(check(prefixed, 'claude-cli').detail).toMatch(/^claude 2\.1\.344 is older than/);
+  });
+
+  it('the floor itself and anything newer fly — info, with the version as printed', () => {
+    // Two-digit parts compare as numbers, not text: 2.10.0 and 10.0.0 are
+    // newer than 2.1.345, not unreadable.
+    for (const version of [
+      '2.1.345 (Claude Code)',
+      '2.1.346',
+      '2.2.0',
+      '3.0.0',
+      '2.10.0 (Claude Code)',
+      '10.0.0',
+    ]) {
+      const report = evaluatePreflight(facts({ cli: { found: true, version } }));
+      expect(report.go).toBe(true);
+      expect(check(report, 'claude-cli')).toEqual({
+        level: 'info',
+        name: 'claude-cli',
+        ok: true,
+        detail: `claude ${version} — Claude subscription (Claude Code login)`,
+      });
+    }
   });
 
   it('a Claude lane adds no engine line', () => {

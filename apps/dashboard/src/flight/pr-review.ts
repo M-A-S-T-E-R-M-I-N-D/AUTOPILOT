@@ -1195,6 +1195,17 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   'engine/src/adapters/store.ts',
   'engine/src/adapters/fs-control.ts',
   'engine/src/adapters/instance-lock.ts',
+  // THREAT-MODEL T16's planted-settings watch: the paths a flight watches,
+  // the reader that lists and hashes every file under them, the refusal that
+  // keeps a later Claude Code session from loading one a firing wrote, and
+  // the git checks that refuse a reused lane holding unaccounted files and
+  // read the commits since takeoff. A PR that dropped a watched path, let a
+  // changed file read as unchanged, or let a git failure pass as clean would
+  // reopen a way around the guard with no "guard"/"containment"-style
+  // keyword in any of these paths.
+  'engine/src/settings-watch.ts',
+  'engine/src/adapters/settings-reader.ts',
+  'flight/lane-settings.ts',
   // OPERATOR-MACHINE MERCY 2's cross-lane gate semaphore — the same
   // lockfile-mutex class as instance-lock.ts just above (atomic `wx` create,
   // stale-pid reclaim), generalized to N numbered slots. A PR that weakened

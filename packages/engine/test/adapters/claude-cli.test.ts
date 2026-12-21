@@ -21,7 +21,12 @@ import {
   capDeathNote,
   isolatedCliEnv,
 } from '../../src/adapters/claude-cli.js';
-import { DEFAULT_ENGINE_CONFIG } from '../../src/config.js';
+import {
+  DEFAULT_ENGINE_CONFIG,
+  TOOL_LESS_ALLOWED_TOOLS,
+  TOOL_LESS_DISALLOWED_TOOLS,
+} from '../../src/config.js';
+import { buildAskEscalationConfig } from '../../src/ask-escalation.js';
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn(), spawn: vi.fn() }));
 
@@ -516,10 +521,12 @@ describe('buildClaudeArgs — full argv shape', () => {
       DEFAULT_ENGINE_CONFIG.allowedTools.join(','),
       '--disallowedTools',
       DEFAULT_ENGINE_CONFIG.disallowedTools.join(','),
+      '--tools',
+      DEFAULT_ENGINE_CONFIG.allowedTools.join(','),
       '--add-dir',
       '/work/sbx',
       '--setting-sources',
-      'project,local',
+      'project',
       '--strict-mcp-config',
       '--max-turns',
       String(DEFAULT_ENGINE_CONFIG.maxTurns),
@@ -532,16 +539,55 @@ describe('buildClaudeArgs — full argv shape', () => {
   });
 });
 
+describe('buildClaudeArgs — --tools: the session carries exactly its grant', () => {
+  // Measured on Claude Code 2.1.345 (2026-12-20): with only --allowedTools and
+  // --disallowedTools a firing's session still carried 23 tools, PowerShell,
+  // Artifact, PushNotification and RemoteTrigger among them, all ungranted;
+  // --tools with the grant left exactly the granted built-ins, and the first
+  // turn's prompt was 15,614 tokens (30%) smaller.
+  const valueAfter = (args: readonly string[], flag: string): string | undefined =>
+    args[args.indexOf(flag) + 1];
+
+  it('names exactly the granted tools, nothing the grant leaves out', () => {
+    const args = buildClaudeArgs('opus', 'p', DEFAULT_ENGINE_CONFIG, '/r', 'stream-json');
+    expect(valueAfter(args, '--tools')).toBe(DEFAULT_ENGINE_CONFIG.allowedTools.join(','));
+  });
+
+  it('a tool-less substep gets no tool at all: --tools "" (not the default set)', () => {
+    const toolLess = {
+      ...DEFAULT_ENGINE_CONFIG,
+      allowedTools: TOOL_LESS_ALLOWED_TOOLS,
+      disallowedTools: TOOL_LESS_DISALLOWED_TOOLS,
+    };
+    const args = buildClaudeArgs('haiku', 'p', toolLess, '/r', 'json');
+    expect(args).toContain('--tools');
+    expect(valueAfter(args, '--tools')).toBe('');
+  });
+
+  it('a narrow grant stays narrow: the read-only ask tier gets Read,Grep,Glob and nothing else', () => {
+    const ask = buildAskEscalationConfig(DEFAULT_ENGINE_CONFIG);
+    expect(valueAfter(buildClaudeArgs('opus', 'p', ask, '/r', 'json'), '--tools')).toBe(
+      'Read,Grep,Glob',
+    );
+  });
+
+  it('a flag, never the prompt, follows the list: --tools takes every word until the next flag', () => {
+    const args = buildClaudeArgs('opus', 'p', DEFAULT_ENGINE_CONFIG, '/r', 'json');
+    expect(args[args.indexOf('--tools') + 2]).toBe('--add-dir');
+    expect(args.at(-1)).toBe('p');
+  });
+});
+
 describe('operator-config isolation (2026-10-05: a firing inherited the whole ~/.claude)', () => {
   // A firing spawned the CLI with the operator's own user settings, hooks,
   // rules, skills, agents, plugins, auto-memory and claude.ai MCP connectors:
   // ~30K tokens and ~2.7 minutes per firing, and a SessionStart summary of an
   // unrelated session. The product's context is the repo and its prompt.
-  it('loads only the project and local setting sources and no MCP server by default', () => {
+  it('loads only the project setting source and no MCP server by default', () => {
     const args = buildClaudeArgs('opus', 'p', DEFAULT_ENGINE_CONFIG, '/work/sbx', 'stream-json');
     const at = args.indexOf('--setting-sources');
     expect(at).toBeGreaterThan(-1);
-    expect(args[at + 1]).toBe('project,local');
+    expect(args[at + 1]).toBe('project');
     expect(args).toContain('--strict-mcp-config');
     // The flight's own --settings (the containment guard) is a separate
     // source the CLI loads regardless of --setting-sources.
@@ -559,6 +605,17 @@ describe('operator-config isolation (2026-10-05: a firing inherited the whole ~/
     expect(withGuard).toContain('--strict-mcp-config');
   });
 
+  it('never loads the local source: a firing can plant .claude/settings.local.json (THREAT-MODEL T16)', () => {
+    // Measured on Claude Code 2.1.353 (2026-12-21): a firing's own Bash wrote
+    // .claude/settings.local.json with no denial, and under project,local the
+    // next session ran what it named (env, apiKeyHelper) outside the guard.
+    // The project source stays: without it the repo's CLAUDE.md is not loaded.
+    const args = buildClaudeArgs('opus', 'p', DEFAULT_ENGINE_CONFIG, '/work/sbx', 'json');
+    const sources = args[args.indexOf('--setting-sources') + 1]?.split(',');
+    expect(sources).toEqual(['project']);
+    expect(sources).not.toContain('local');
+  });
+
   it('never passes --bare: it skips the hooks --settings defines, the containment guard included', () => {
     expect(buildClaudeArgs('opus', 'p', DEFAULT_ENGINE_CONFIG, '/r', 'json')).not.toContain(
       '--bare',
@@ -568,7 +625,9 @@ describe('operator-config isolation (2026-10-05: a firing inherited the whole ~/
   it('an operator whose gateway lives in user settings can opt out, and the argv is the old one', () => {
     const optOut = { ...DEFAULT_ENGINE_CONFIG, isolateOperatorConfig: false };
     const args = buildClaudeArgs('opus', 'p', optOut, '/work/sbx', 'json');
-    // Exactly the pre-isolation argv — nothing missing, nothing extra.
+    // Exactly the pre-isolation argv — nothing missing, nothing extra — but
+    // for --tools: that is the firing's tool grant, not a settings source,
+    // so the opt-out keeps it.
     expect(args).toEqual([
       '--print',
       '--model',
@@ -581,6 +640,8 @@ describe('operator-config isolation (2026-10-05: a firing inherited the whole ~/
       DEFAULT_ENGINE_CONFIG.allowedTools.join(','),
       '--disallowedTools',
       DEFAULT_ENGINE_CONFIG.disallowedTools.join(','),
+      '--tools',
+      DEFAULT_ENGINE_CONFIG.allowedTools.join(','),
       '--add-dir',
       '/work/sbx',
       '--max-turns',
@@ -601,6 +662,15 @@ describe('operator-config isolation (2026-10-05: a firing inherited the whole ~/
     expect(env['PATH']).toBe('/bin');
     expect(base.ENABLE_CLAUDEAI_MCP_SERVERS).toBe('true');
     expect(env).not.toBe(base);
+  });
+
+  // Measured on Claude Code 2.1.345 (2026-12-21): a Bash command the agent
+  // ran printed a cloud secret from the CLI's env; with the scrub on it
+  // printed nothing for it. In api-key or oauth-token mode that env carries
+  // the operator's own Anthropic credential.
+  it('the isolated env keeps Anthropic and cloud credentials out of every command the agent runs', () => {
+    const env = isolatedCliEnv({ PATH: '/bin' }, DEFAULT_ENGINE_CONFIG);
+    expect(env['CLAUDE_CODE_SUBPROCESS_ENV_SCRUB']).toBe('1');
   });
 
   it('the opt-out leaves the env exactly as resolved', () => {

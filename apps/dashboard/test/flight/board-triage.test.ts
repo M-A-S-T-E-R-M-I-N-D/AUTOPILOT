@@ -121,6 +121,7 @@ describe('runBoardTriage', () => {
       auth: DEFAULT_AUTH,
       pidRegistry: new CliDescendantRegistry(join(dir, 'pids')),
       now: () => 1_000_000,
+      settingsChanged: () => [],
     };
   });
 
@@ -154,6 +155,42 @@ describe('runBoardTriage', () => {
     expect(prompt).toContain('takeoff — fresh sort');
     expect(prompt).not.toContain('[c]'); // pinned task never entered the prompt's queue
     expect(orderedIds(store, 'p1')).toEqual(['c', 'b', 'a']);
+  });
+
+  it('starts no triage session once a Claude Code settings file changed, and leaves the order untouched (THREAT-MODEL T16)', async () => {
+    createTask(store, { id: 'a', projectId: 'p1', title: 'Task A', createdAt: 1000 });
+    createTask(store, { id: 'b', projectId: 'p1', title: 'Task B', createdAt: 1000 });
+    const before = orderedIds(store, 'p1');
+    invokeMock.mockResolvedValue(triageEnvelope('TRIAGE:["b","a"]'));
+    const writeSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    try {
+      await runBoardTriage(
+        { ...deps, settingsChanged: () => ['.claude/settings.json'] },
+        'post-flight',
+      );
+      expect(invokeMock).not.toHaveBeenCalled();
+      expect(orderedIds(store, 'p1')).toEqual(before);
+      expect(writeSpy).toHaveBeenCalledWith(
+        expect.stringContaining('board triage skipped (no usable ranking returned)'),
+      );
+    } finally {
+      writeSpy.mockRestore();
+    }
+  });
+
+  it('asks whether the settings changed at the moment of the call, not when the deps were built', async () => {
+    createTask(store, { id: 'a', projectId: 'p1', title: 'Task A', createdAt: 1000 });
+    createTask(store, { id: 'b', projectId: 'p1', title: 'Task B', createdAt: 1000 });
+    invokeMock.mockResolvedValue(triageEnvelope('TRIAGE:["b","a"]'));
+    let changed: readonly string[] = [];
+    const live = { ...deps, settingsChanged: () => changed };
+
+    await runBoardTriage(live, 'takeoff');
+    changed = ['.mcp.json'];
+    await runBoardTriage(live, 'post-flight');
+
+    expect(invokeMock).toHaveBeenCalledTimes(1);
   });
 
   it('sinks a runaway task to the tail of the model order and logs its demotion', async () => {
