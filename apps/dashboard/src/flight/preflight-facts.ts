@@ -18,6 +18,7 @@ import { existsSync, readdirSync, readFileSync, statfsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
+  ENGINE_GIT_PINS,
   parseLockInfo,
   isProcessAlive,
   parseWorktreeList,
@@ -38,7 +39,7 @@ export type GitRun = (cwd: string, args: readonly string[]) => string | null;
 
 export const defaultGitRun: GitRun = (cwd, args) => {
   try {
-    return execFileSync('git', ['-C', cwd, ...args], {
+    return execFileSync('git', [...ENGINE_GIT_PINS, '-C', cwd, ...args], {
       encoding: 'utf8',
       windowsHide: true,
       timeout: 15_000,

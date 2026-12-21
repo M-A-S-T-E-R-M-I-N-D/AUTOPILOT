@@ -13,6 +13,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { slugify } from '@autopilot/onboarding';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 export interface DocSubjectEntry {
   readonly doc: string;
@@ -343,10 +344,14 @@ export function gitLastTouchedAt(repo: string, path: string): number | null {
   // both simpler and honest about there being a single decision.
   let out = '';
   try {
-    out = execFileSync('git', ['-C', repo, 'log', '-1', '--format=%ct', '--', path], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    out = execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', repo, 'log', '-1', '--format=%ct', '--', path],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
   } catch {
     /* leave `out` empty — the guard below is the one decision */
   }
@@ -382,7 +387,7 @@ export function collectDocFreshnessTimestamps(
  *  an empty answer, because "no difference" is itself the answer. */
 function gitOutput(repo: string, args: readonly string[]): string | null {
   try {
-    return execFileSync('git', ['-C', repo, ...args], {
+    return execFileSync('git', [...ENGINE_GIT_PINS, '-C', repo, ...args], {
       encoding: 'utf8',
       windowsHide: true,
     }).trim();

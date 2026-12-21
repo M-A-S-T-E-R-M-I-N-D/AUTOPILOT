@@ -20,6 +20,7 @@
  * Pure except {@link projectRepoOf}, which asks git.
  */
 import { execFileSync } from 'node:child_process';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 /** `owner/repo` from a GitHub remote URL in any of the forms git accepts —
  *  https (with or without `.git`, with or without credentials), scp-like
@@ -126,12 +127,16 @@ export function projectRepoOf(rootPath: string, now: number = Date.now()): strin
   if (cached !== undefined && now - cached.at < REPO_CACHE_TTL_MS) return cached.repo;
   let repo: string | null;
   try {
-    const url = execFileSync('git', ['-C', rootPath, 'remote', 'get-url', 'origin'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 3000,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    });
+    const url = execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', rootPath, 'remote', 'get-url', 'origin'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 3000,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      },
+    );
     repo = repoFromRemoteUrl(url);
   } catch {
     repo = null;

@@ -5,6 +5,10 @@ import { describe, it, expect } from 'vitest';
 import {
   CLAUDE_SETTINGS_PATHS,
   CLAUDE_SETTINGS_UNWATCHED,
+  GIT_HOOK_PATHS,
+  GIT_HOOK_UNWATCHED,
+  UNWATCHED_PATHS,
+  WATCHED_PATHS,
   SETTINGS_CHANGE_REFUSAL,
   snapshotSettings,
   changedPaths,
@@ -42,6 +46,19 @@ describe('what a flight watches', () => {
   it("except Claude Code's own worktree checkouts, which no session in the root loads", () => {
     expect(CLAUDE_SETTINGS_UNWATCHED).toEqual(['.claude/worktrees']);
   });
+
+  it('the tracked git hook folders a core.hooksPath names (THREAT-MODEL T17)', () => {
+    expect(GIT_HOOK_PATHS).toEqual(['.husky', '.githooks']);
+  });
+
+  it("except husky's generated shims, which a gate's install rewrites in a fresh lane", () => {
+    expect(GIT_HOOK_UNWATCHED).toEqual(['.husky/_']);
+  });
+
+  it('all of them, settings first, as one list to read and one to leave out', () => {
+    expect(WATCHED_PATHS).toEqual(['.claude', '.mcp.json', '.husky', '.githooks']);
+    expect(UNWATCHED_PATHS).toEqual(['.claude/worktrees', '.husky/_']);
+  });
 });
 
 describe('snapshotSettings — one look at every watched file', () => {
@@ -55,7 +72,7 @@ describe('snapshotSettings — one look at every watched file', () => {
       },
     };
     expect(snapshotSettings(reader)).toBe(answer);
-    expect(asked).toEqual([CLAUDE_SETTINGS_PATHS, CLAUDE_SETTINGS_UNWATCHED]);
+    expect(asked).toEqual([WATCHED_PATHS, UNWATCHED_PATHS]);
   });
 });
 
@@ -113,7 +130,7 @@ describe('unvouchedPaths — what a snapshot could not read the bytes of', () =>
 describe('describeUnvouchedSettings', () => {
   it('names the root, every path, why it matters and what the operator can do', () => {
     expect(describeUnvouchedSettings(['.claude/b', '.claude/e'], '/w/lane-1')).toBe(
-      "CLAUDE CODE SETTINGS NOT READABLE IN FULL — under /w/lane-1 the flight could not read .claude/b, .claude/e (unreadable, neither file nor folder, or past the watch's depth or size limit), so a later change there could go unseen; this flight does not start (THREAT-MODEL T16). Make them readable files or remove them, and fly again.",
+      "CLAUDE CODE SETTINGS OR GIT HOOKS NOT READABLE IN FULL — under /w/lane-1 the flight could not read .claude/b, .claude/e (unreadable, neither file nor folder, or past the watch's depth or size limit), so a later change there could go unseen; this flight does not start (THREAT-MODEL T16, T17). Make them readable files or remove them, and fly again.",
     );
   });
 });
@@ -121,7 +138,7 @@ describe('describeUnvouchedSettings', () => {
 describe('describeSettingsChange', () => {
   it('names every changed file in one line, for the flight log', () => {
     expect(describeSettingsChange(['.claude/settings.json', '.mcp.json'])).toBe(
-      'CLAUDE CODE SETTINGS CHANGED — .claude/settings.json, .mcp.json changed since takeoff; no further Claude Code session starts in this flight (THREAT-MODEL T16)',
+      'CLAUDE CODE SETTINGS OR GIT HOOKS CHANGED — .claude/settings.json, .mcp.json changed since takeoff; no further Claude Code session starts in this flight (THREAT-MODEL T16, T17)',
     );
   });
 });

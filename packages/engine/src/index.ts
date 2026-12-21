@@ -15,6 +15,8 @@ export * from './ask.js';
 export * from './ask-escalation.js';
 export * from './containment.js';
 export * from './settings-watch.js';
+export * from './git-pins.js';
+export * from './git-state-watch.js';
 export * from './guard.js';
 export * from './gemini-guard.js';
 export * from './codex-guard.js';

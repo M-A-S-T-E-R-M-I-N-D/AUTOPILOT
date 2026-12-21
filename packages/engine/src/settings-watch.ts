@@ -32,6 +32,31 @@ export const CLAUDE_SETTINGS_PATHS: readonly string[] = ['.claude', '.mcp.json']
  */
 export const CLAUDE_SETTINGS_UNWATCHED: readonly string[] = ['.claude/worktrees'];
 
+/**
+ * Tracked git hook folders, watched the same way (THREAT-MODEL T17): a
+ * repository whose core.hooksPath names one (husky's `.husky`, a plain
+ * `.githooks`) runs its scripts in the operator's next commit or push, as
+ * the operator, outside the guard. A firing changes them with an ordinary
+ * edit, and a landing merges the change into the operator's checkout. The
+ * engine's own git never runs them (git-pins.ts).
+ */
+export const GIT_HOOK_PATHS: readonly string[] = ['.husky', '.githooks'];
+
+/**
+ * Left out: husky's shims, generated and ignored, rewritten by the install a
+ * gate runs first in a fresh lane. They only call the tracked hooks.
+ */
+export const GIT_HOOK_UNWATCHED: readonly string[] = ['.husky/_'];
+
+/** Every path the watch reads, relative to the flight root. */
+export const WATCHED_PATHS: readonly string[] = [...CLAUDE_SETTINGS_PATHS, ...GIT_HOOK_PATHS];
+
+/** Every path the watch leaves out. */
+export const UNWATCHED_PATHS: readonly string[] = [
+  ...CLAUDE_SETTINGS_UNWATCHED,
+  ...GIT_HOOK_UNWATCHED,
+];
+
 /** One file found under a watched path, and what its bytes were. */
 export interface FileFingerprint {
   readonly path: string;
@@ -50,7 +75,7 @@ export interface SettingsReader {
 
 /** One look at every watched file: the takeoff baseline, and each check after it. */
 export function snapshotSettings(reader: SettingsReader): readonly FileFingerprint[] {
-  return reader.snapshot(CLAUDE_SETTINGS_PATHS, CLAUDE_SETTINGS_UNWATCHED);
+  return reader.snapshot(WATCHED_PATHS, UNWATCHED_PATHS);
 }
 
 /** Every path changed, created or deleted between two snapshots, sorted. */
@@ -78,12 +103,12 @@ export function unvouchedPaths(snapshot: readonly FileFingerprint[]): readonly s
 
 /** Why a flight whose baseline has blind spots does not start. */
 export function describeUnvouchedSettings(paths: readonly string[], root: string): string {
-  return `CLAUDE CODE SETTINGS NOT READABLE IN FULL — under ${root} the flight could not read ${paths.join(', ')} (unreadable, neither file nor folder, or past the watch's depth or size limit), so a later change there could go unseen; this flight does not start (THREAT-MODEL T16). Make them readable files or remove them, and fly again.`;
+  return `CLAUDE CODE SETTINGS OR GIT HOOKS NOT READABLE IN FULL — under ${root} the flight could not read ${paths.join(', ')} (unreadable, neither file nor folder, or past the watch's depth or size limit), so a later change there could go unseen; this flight does not start (THREAT-MODEL T16, T17). Make them readable files or remove them, and fly again.`;
 }
 
 /** One line naming the changed files, for the flight log. */
 export function describeSettingsChange(paths: readonly string[]): string {
-  return `CLAUDE CODE SETTINGS CHANGED — ${paths.join(', ')} changed since takeoff; no further Claude Code session starts in this flight (THREAT-MODEL T16)`;
+  return `CLAUDE CODE SETTINGS OR GIT HOOKS CHANGED — ${paths.join(', ')} changed since takeoff; no further Claude Code session starts in this flight (THREAT-MODEL T16, T17)`;
 }
 
 /**
@@ -92,7 +117,7 @@ export function describeSettingsChange(paths: readonly string[]): string {
  * called anything, "rate-limit" included. The flight log names the files.
  */
 export const SETTINGS_CHANGE_REFUSAL =
-  'CLAUDE CODE SETTINGS CHANGED since takeoff: this session was not started (THREAT-MODEL T16); the flight log names the files';
+  'CLAUDE CODE SETTINGS, GIT HOOKS OR GIT CONFIG CHANGED since takeoff: this session was not started (THREAT-MODEL T16, T17); the flight log names what changed';
 
 /**
  * Wraps a model port so it starts no session once `changed` names a file.

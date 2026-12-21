@@ -10,14 +10,23 @@ import { defineConfig } from 'vitest/config';
  * wired into `pnpm run test`, which keeps using the root config's
  * full-workspace run.
  *
- * cli-probe.ts has zero workspace imports (only `node:child_process`), same
- * low-risk shape as security.ts — no alias needed to work around Stryker's
- * `symlinkNodeModules: false` sandbox.
+ * cli-probe.ts's one workspace import is `ENGINE_GIT_PINS` (THREAT-MODEL
+ * T17), which `symlinkNodeModules: false` never lets resolve inside Stryker's
+ * sandbox (see vitest.dashboard-doc-freshness.config.ts for what that costs):
+ * it is aliased to the leaf module git-pins.ts, whose only import is
+ * `node:path`.
  */
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
 export default defineConfig({
   root: repoRoot,
+  resolve: {
+    alias: {
+      '@autopilot/engine': fileURLToPath(
+        new URL('../../packages/engine/src/git-pins.ts', import.meta.url),
+      ),
+    },
+  },
   test: {
     globals: false,
     environment: 'node',

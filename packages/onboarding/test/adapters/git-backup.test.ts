@@ -9,6 +9,7 @@ import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { GitBackup } from '../../src/adapters/git-backup.js';
+import { BACKUP_GIT_PINS } from '../../src/adapters/git-pins.js';
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
 
@@ -87,7 +88,13 @@ describe('GitBackup', () => {
 
     const [binary] = execFileMock.mock.calls[0] as [string, string[]];
     expect(binary).toBe('git');
-    expect(callArgs(0)).toEqual(['-C', '/repo', 'rev-parse', '--is-inside-work-tree']);
+    expect(callArgs(0)).toEqual([
+      ...BACKUP_GIT_PINS,
+      '-C',
+      '/repo',
+      'rev-parse',
+      '--is-inside-work-tree',
+    ]);
     expect(callOptions(0)).toEqual({ maxBuffer: 16 * 1024 * 1024, windowsHide: true });
   });
 
@@ -208,7 +215,7 @@ describe('GitBackup', () => {
     const status = await backup.status();
 
     expect(status).toEqual({ isRepo: true, head: null, branch: 'main', dirty: false });
-    expect(callArgs(1)).toEqual(['-C', '/repo', 'rev-parse', 'HEAD']);
+    expect(callArgs(1)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'rev-parse', 'HEAD']);
   });
 
   it('reports branch: null (not empty string) when the abbrev-ref rev-parse fails', async () => {
@@ -225,8 +232,15 @@ describe('GitBackup', () => {
     const status = await backup.status();
 
     expect(status).toEqual({ isRepo: true, head: 'abc123', branch: null, dirty: false });
-    expect(callArgs(2)).toEqual(['-C', '/repo', 'rev-parse', '--abbrev-ref', 'HEAD']);
-    expect(callArgs(3)).toEqual(['-C', '/repo', 'status', '--porcelain']);
+    expect(callArgs(2)).toEqual([
+      ...BACKUP_GIT_PINS,
+      '-C',
+      '/repo',
+      'rev-parse',
+      '--abbrev-ref',
+      'HEAD',
+    ]);
+    expect(callArgs(3)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'status', '--porcelain']);
   });
 
   it('resolves tagExists/branchExists false on a non-zero exit', async () => {
@@ -244,6 +258,7 @@ describe('GitBackup', () => {
 
     expect(await backup.tagExists('v1')).toBe(true);
     expect(callArgs(0)).toEqual([
+      ...BACKUP_GIT_PINS,
       '-C',
       '/repo',
       'rev-parse',
@@ -254,6 +269,7 @@ describe('GitBackup', () => {
 
     expect(await backup.branchExists('MYTH')).toBe(true);
     expect(callArgs(1)).toEqual([
+      ...BACKUP_GIT_PINS,
       '-C',
       '/repo',
       'rev-parse',
@@ -266,7 +282,7 @@ describe('GitBackup', () => {
   it('initRepo resolves on success and throws with trimmed git output on failure', async () => {
     mockGitResult(null, '');
     await expect(new GitBackup('/repo').initRepo()).resolves.toBeUndefined();
-    expect(callArgs(0)).toEqual(['-C', '/repo', 'init']);
+    expect(callArgs(0)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'init']);
 
     mockGitResult(Object.assign(new Error('fail'), { code: 128 }), '  fatal: not a git repo  \n');
     await expect(new GitBackup('/repo').initRepo()).rejects.toThrow(
@@ -299,13 +315,14 @@ describe('GitBackup', () => {
     const sha = await backup.commitAll('baseline');
 
     expect(sha).toBe('deadbeef');
-    expect(callArgs(0)).toEqual(['-C', '/repo', 'add', '-A']);
+    expect(callArgs(0)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'add', '-A']);
     // The message travels via a temp file (`-F <path>`), not a raw argv
     // element (`-m <message>`) — a long message passed as a single argv
     // element can blow the OS command-line length limit (ENAMETOOLONG on
     // Windows), the same defect class already fixed for GitVcs.tag/notes in
     // packages/engine/src/adapters/git.ts.
     expect(callArgs(1)).toEqual([
+      ...BACKUP_GIT_PINS,
       '-C',
       '/repo',
       '-c',
@@ -318,7 +335,7 @@ describe('GitBackup', () => {
       expect.any(String),
     ]);
     expect(messageFileContentAtCommitTime).toBe('baseline');
-    expect(callArgs(2)).toEqual(['-C', '/repo', 'rev-parse', 'HEAD']);
+    expect(callArgs(2)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'rev-parse', 'HEAD']);
   });
 
   it('commitAll writes a very long commit message to the temp file instead of argv, avoiding ENAMETOOLONG', async () => {
@@ -471,13 +488,13 @@ describe('GitBackup', () => {
     const ok = new GitBackup('/repo');
 
     await expect(ok.createTag('v1')).resolves.toBeUndefined();
-    expect(callArgs(0)).toEqual(['-C', '/repo', 'tag', 'v1']);
+    expect(callArgs(0)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'tag', 'v1']);
 
     await expect(ok.createBranch('MYTH')).resolves.toBeUndefined();
-    expect(callArgs(1)).toEqual(['-C', '/repo', 'branch', 'MYTH']);
+    expect(callArgs(1)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'branch', 'MYTH']);
 
     await expect(ok.checkoutBranch('MYTH')).resolves.toBeUndefined();
-    expect(callArgs(2)).toEqual(['-C', '/repo', 'checkout', 'MYTH']);
+    expect(callArgs(2)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'checkout', 'MYTH']);
   });
 
   it('createTag/createBranch/checkoutBranch throw with trimmed git output on failure', async () => {

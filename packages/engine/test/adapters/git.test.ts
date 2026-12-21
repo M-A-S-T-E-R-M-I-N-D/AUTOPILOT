@@ -3,7 +3,8 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -524,12 +525,15 @@ describe('GitVcs', () => {
     expect(last?.subject).toContain('wip(autopilot): checkpoint');
   });
 
-  it('throws a descriptive error when git commit fails (e.g. a commit-msg hook rejects it)', async () => {
-    writeFileSync(join(dir, '.git', 'hooks', 'commit-msg'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  it('throws a descriptive error when git commit fails (an author name git refuses)', async () => {
+    // The engine's git runs no hook (git-pins.ts), so a rejecting commit-msg
+    // hook can no longer stand in for a failed commit. An empty user.name
+    // can: `git add` ignores it and only the commit step refuses.
+    gitSync(dir, ['config', 'user.name', '']);
     writeFileSync(join(dir, 'wip.txt'), 'half-finished work');
 
     await expect(vcs.commitAll('wip(autopilot): checkpoint — test')).rejects.toThrow(
-      /git commit \(checkpoint\) failed \(exit \d+\)/,
+      /git commit \(checkpoint\) failed \(exit \d+\): [\s\S]*empty ident name/,
     );
   });
 
@@ -1174,35 +1178,6 @@ describe('GitVcs', () => {
     expect(gitSync(dir, ['log', '-1', 'main', '--format=%s'])).toBe('chore: land 3 ships');
   });
 
-  it('reports failure without throwing when the final checkout back to the branch fails, despite a successful merge+advance', async () => {
-    gitSync(dir, ['branch', '-m', 'main']);
-    gitSync(dir, ['checkout', '-b', 'autopilot/flight']);
-    writeFileSync(join(dir, 'b.txt'), 'two');
-    gitSync(dir, ['add', '-A']);
-    gitSync(dir, ['commit', '-q', '-m', 'feat: AP-2 second']);
-    // A post-checkout hook that only fails when landing back onto the FLIGHT
-    // branch — the checkout of 'main' (land's first step) is unaffected, so
-    // merge and advance both genuinely complete before this final step fails.
-    writeFileSync(
-      join(dir, '.git', 'hooks', 'post-checkout'),
-      '#!/bin/sh\n[ "$(git rev-parse --abbrev-ref HEAD)" = "autopilot/flight" ] && exit 1\nexit 0\n',
-      { mode: 0o755 },
-    );
-
-    const result = await vcs.land('main');
-
-    expect(result.ok).toBe(false);
-    expect(result.details).toContain(
-      "landed and advanced 'autopilot/flight' but failed to check it back out",
-    );
-    expect(result.details).toContain('(exit 1)');
-    // The merge + advance genuinely happened for real before the final
-    // checkout tripped the hook — main now carries the flight branch's commit.
-    expect(gitSync(dir, ['log', '-1', 'main', '--format=%s'])).toBe(
-      'chore: land autopilot/flight into main',
-    );
-  });
-
   it('refuses to land when the working tree is dirty (touches nothing)', async () => {
     gitSync(dir, ['branch', '-m', 'main']);
     gitSync(dir, ['checkout', '-b', 'autopilot/flight']);
@@ -1677,6 +1652,64 @@ describe('GitVcs — pushing to a real remote, and reading a dirty tree', () => 
       expect(result.ok).toBe(false);
       expect(result.nonFastForward).toBe(false);
       expect(result.detail.length).toBeGreaterThan(0);
+    });
+
+    /**
+     * GIT LFS (THREAT-MODEL T17). The engine's git runs no hook (git-pins.ts),
+     * and Git LFS uploads a branch's large files from its pre-push hook, so
+     * pushBranch uploads them itself first. Without that step a landing would
+     * leave the remote holding pointers with no files behind them.
+     */
+    describe('with Git LFS', () => {
+      const hasLfs =
+        spawnSync('git', ['lfs', 'version'], { stdio: 'ignore', windowsHide: true }).status === 0;
+      /** Nothing listens on the discard port: an upload, or a lock check, sent here fails at once. */
+      const UNREACHABLE_LFS = 'http://127.0.0.1:9/';
+      const BODY = 'a large file, by agreement\n';
+
+      function commitLfsFile(): string {
+        gitSync(dir, ['lfs', 'install', '--local']);
+        gitSync(dir, ['lfs', 'track', '*.bin']);
+        writeFileSync(join(dir, 'big.bin'), BODY);
+        gitSync(dir, ['add', '.gitattributes', 'big.bin']);
+        gitSync(dir, ['commit', '-q', '-m', 'feat: a large file']);
+        return createHash('sha256').update(BODY).digest('hex');
+      }
+
+      it.skipIf(!hasLfs)('uploads the LFS files of the branch, then pushes it', async () => {
+        const oid = commitLfsFile();
+        const result = await vcs.pushBranch('main');
+        expect(result).toEqual({ ok: true, nonFastForward: false, detail: 'pushed' });
+        expect(
+          existsSync(join(remote, 'lfs', 'objects', oid.slice(0, 2), oid.slice(2, 4), oid)),
+        ).toBe(true);
+      });
+
+      it.skipIf(!hasLfs)(
+        'stops before the push when the upload fails, so no pointer lands without its file',
+        async () => {
+          commitLfsFile();
+          gitSync(dir, ['config', 'lfs.url', UNREACHABLE_LFS]);
+          const result = await vcs.pushBranch('main');
+          expect(result.ok).toBe(false);
+          expect(result.nonFastForward).toBe(false);
+          expect(result.detail).toMatch(/^git lfs push failed: \S/);
+          expect(gitSync(remote, ['for-each-ref', 'refs/heads'])).toBe('');
+        },
+      );
+
+      it.skipIf(!hasLfs)('starts no upload for a branch with no LFS files', async () => {
+        // A .gitattributes that names no LFS filter: the check must read
+        // the line, not just find the file. An upload started here would ask
+        // the unreachable endpoint about locks, and fail the push.
+        writeFileSync(join(dir, '.gitattributes'), '*.txt text eol=lf\n');
+        gitSync(dir, ['add', '.gitattributes']);
+        gitSync(dir, ['commit', '-q', '-m', 'chore: line endings']);
+        gitSync(dir, ['config', 'lfs.url', UNREACHABLE_LFS]);
+        gitSync(dir, ['config', `lfs.${UNREACHABLE_LFS}.locksverify`, 'true']);
+        const result = await vcs.pushBranch('main');
+        expect(result).toEqual({ ok: true, nonFastForward: false, detail: 'pushed' });
+      });
     });
   });
 

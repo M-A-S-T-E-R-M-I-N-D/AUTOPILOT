@@ -30,6 +30,12 @@ export default defineConfig({
       '@autopilot/onboarding': fileURLToPath(
         new URL('../../packages/onboarding/src/onboard/soul.ts', import.meta.url),
       ),
+      // ENGINE_GIT_PINS (THREAT-MODEL T17), which the module puts in front
+      // of its git log and the spawn test expects there: the same sandbox
+      // gap, closed with the leaf module that defines it.
+      '@autopilot/engine': fileURLToPath(
+        new URL('../../packages/engine/src/git-pins.ts', import.meta.url),
+      ),
     },
   },
   test: {

@@ -5,7 +5,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import type * as NodeFs from 'node:fs';
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -918,15 +917,15 @@ describe('syncWorktreeBranch — a rerere-resolved merge whose COMMIT is rejecte
   // The rerere rung has two decisions after the merge stops: "are there
   // unresolved paths?" and, once there are none, "did the commit succeed?".
   // Every fixture answered the second with yes, so a sync that reached the
-  // commit and had it REFUSED — a pre-commit hook, a signoff policy — was
+  // commit and had it REFUSED — a signature it could not make, a full disk — was
   // never observed. Under the surviving mutants that sync is reported as a
   // completed merge, with a conflict list invented from nothing and the
   // escalation hook handed an empty one.
   it('reports the failure, invents no conflict list, and never calls escalate', async () => {
-    const dir = scratchRepoDir('autopilot-worktree-rerere-hook-');
+    const dir = scratchRepoDir('autopilot-worktree-rerere-refused-');
     initRepo(dir);
     const base = gitSync(dir, ['rev-parse', '--abbrev-ref', 'HEAD']);
-    const wtPath = join(dir, '..', 'wt-sync-rerere-hook');
+    const wtPath = join(dir, '..', 'wt-sync-rerere-refused');
     await ensureWorktree(dir, wtPath, 'flight-work');
     writeFileSync(join(wtPath, 'a.txt'), 'worktree version');
     gitSync(wtPath, ['add', '-A']);
@@ -952,12 +951,12 @@ describe('syncWorktreeBranch — a rerere-resolved merge whose COMMIT is rejecte
     gitSync(dir, ['reset', '--hard', '-q', 'ORIG_HEAD']);
 
     // Now the part no fixture had: the commit that would complete the replayed
-    // merge is refused by the target repo itself.
-    const hooks = join(dir, '.git', 'hooks');
-    mkdirSync(hooks, { recursive: true });
-    const hook = join(hooks, 'pre-commit');
-    writeFileSync(hook, '#!/bin/sh\nexit 1\n');
-    chmodSync(hook, 0o755);
+    // merge is refused by the target repo itself. Not by a hook, which the
+    // engine's git never runs (git-pins.ts): by a signature git cannot make.
+    // The merge stops on the conflict before any commit, so only the commit
+    // that completes it asks for one.
+    gitSync(dir, ['config', 'commit.gpgsign', 'true']);
+    gitSync(dir, ['config', 'gpg.program', 'autopilot-no-such-gpg']);
 
     const before = gitSync(dir, ['rev-parse', 'HEAD']);
     let escalateCalls = 0;
@@ -977,7 +976,6 @@ describe('syncWorktreeBranch — a rerere-resolved merge whose COMMIT is rejecte
     expect(gitSync(dir, ['rev-parse', 'HEAD'])).toBe(before);
     expect(gitSync(dir, ['status', '--porcelain'])).toBe('');
 
-    rmSync(hook, { force: true });
     await removeWorktree(dir, wtPath);
   });
 });

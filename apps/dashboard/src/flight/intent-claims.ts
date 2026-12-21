@@ -15,7 +15,12 @@
 import { execFileSync } from 'node:child_process';
 import { realpathSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fenceTitle, parseWorktreeList, type GateResultKind } from '@autopilot/engine';
+import {
+  ENGINE_GIT_PINS,
+  fenceTitle,
+  parseWorktreeList,
+  type GateResultKind,
+} from '@autopilot/engine';
 
 /**
  * The file a firing OVERWRITES at its worktree root to DECLARE its current
@@ -37,10 +42,14 @@ const MAX_INTENT_CHARS = 200;
 export function listWorktreePaths(target: string): Map<string, string> {
   let out: string;
   try {
-    out = execFileSync('git', ['-C', target, 'worktree', 'list', '--porcelain'], {
-      encoding: 'utf8',
-      windowsHide: true,
-    });
+    out = execFileSync(
+      'git',
+      [...ENGINE_GIT_PINS, '-C', target, 'worktree', 'list', '--porcelain'],
+      {
+        encoding: 'utf8',
+        windowsHide: true,
+      },
+    );
   } catch {
     return new Map(); // not a repo / git unavailable — degrades to branch-only awareness.
   }

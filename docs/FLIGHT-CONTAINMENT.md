@@ -168,8 +168,23 @@ for flying untrusted targets, or on a shared machine, or unattended.
    session that wrote the file has already run, and a process it deliberately left
    running outside its own process tree can rewrite a file between the last check and a
    session's start. THREAT-MODEL.md T16 lists what is not watched.
+6. **Planted git state — PARTIAL (2026-12-21, `git-pins.ts`, `git-state-watch.ts`,
+   THREAT-MODEL.md T17).** A lane worktree shares its repository's `.git` folder with the
+   live checkout, and git runs what its config and hooks name: a hook, an fsmonitor, an
+   alias, a filter. A firing that writes there reaches every later git command, the
+   operator's own included, outside the guard (2). The guard refuses a `git config` write
+   and a reach into a `.git` folder or husky's `.husky/_`. Every git AUTOPILOT starts on its own runs with
+   hooks and fsmonitor off (`ENGINE_GIT_PINS`; a census test fails on a git start without
+   them), and the landing push uploads Git LFS files itself, since LFS's own pre-push
+   hook no longer runs there. `fly.ts` fingerprints the git config and the hooks folders
+   at takeoff, and `.husky/` and `.githooks/` join the settings watch (5); a change takes
+   the same path as in (5). _Honest scope:_ the refusal is textual (git behind `bash -c`
+   or `sudo`, or a script, still gets through); the pins cover hooks and fsmonitor, not a
+   planted filter, driver or credential helper; and a git command started from a
+   dashboard button, or typed by the operator, runs the repository's hooks, as git does.
+   THREAT-MODEL.md T17 lists the rest.
 
-With (1) detection + (2) prevention + (4) worktree isolation + (5) the settings watch all live, unattended
+With (1) detection + (2) prevention + (4) worktree isolation + (5) the settings watch + (6) the git-state watch all live, unattended
 flights on trusted targets are reasonable; untrusted targets still deserve the OS
 sandbox (3) on a platform that has it. Keep flagging the posture in release notes.
 

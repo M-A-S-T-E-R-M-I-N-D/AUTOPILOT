@@ -17,6 +17,8 @@ import type * as NodeFs from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ensureWorktree } from '../src/adapters/worktree.js';
+import { buildDenyDecision, NO_ROOT_REASON } from '../src/guard.js';
+import { toGeminiDenyDecision } from '../src/gemini-guard.js';
 
 /**
  * guard-hook.ts wires the real `dns.promises.lookup` for the WebFetch
@@ -44,7 +46,7 @@ const appendFileSyncMock = vi.mocked(appendFileSync);
  * guard-hook.ts is the stdin/stdout process shim around the pure, fully-tested
  * evaluateHookInput (guard.ts) — excluded from the coverage threshold like the
  * other CLI entry shims (vitest.config.ts), but its own wiring (stdin buffering,
- * the fail-open empty-targetRoot path, exit-always-0) is real behavior worth
+ * the fail-closed empty-targetRoot path, exit-always-0) is real behavior worth
  * pinning directly, since it's what Claude Code actually invokes as the
  * PreToolUse hook.
  */
@@ -170,33 +172,48 @@ describe('guard-hook stdin/stdout shim', () => {
     expect(exitCodes).toEqual([0]);
   });
 
-  it('fails open (no decision, exit 0) when the target root is misconfigured', async () => {
+  it('fails CLOSED (a deny, exit 0) when the target root is empty', async () => {
     const payload = JSON.stringify({
       tool_name: 'Bash',
       tool_input: { command: 'cat /etc/passwd' },
     });
     const { output, exitCodes } = await runGuardHook('', [payload]);
-    expect(output).toBe('');
+    expect(JSON.parse(output)).toEqual(JSON.parse(buildDenyDecision(NO_ROOT_REASON)));
     expect(exitCodes).toEqual([0]);
   });
 
-  it("fails open when argv carries no target root at all (the ?? '' fallback)", async () => {
+  it("fails closed when argv carries no target root at all (the ?? '' fallback)", async () => {
     const payload = JSON.stringify({
       tool_name: 'Bash',
       tool_input: { command: 'cat /etc/passwd' },
     });
     const { output, exitCodes } = await runGuardHook(undefined, [payload]);
-    expect(output).toBe('');
+    expect(output).toContain('no target root');
     expect(exitCodes).toEqual([0]);
   });
 
-  it('fails open unconditionally on a misconfigured root — never falls through to evaluate a command that would otherwise be denied on its own merits', async () => {
+  it('refuses every call on a missing root, even one nothing else would refuse', async () => {
     const payload = JSON.stringify({
       tool_name: 'Bash',
-      tool_input: { command: 'git push --force' },
+      tool_input: { command: 'git status' },
     });
     const { output, exitCodes } = await runGuardHook('', [payload]);
-    expect(output).toBe('');
+    expect(output).toContain('no target root');
+    expect(exitCodes).toEqual([0]);
+  });
+
+  it("answers a missing root in Gemini's own deny shape when Gemini asked", async () => {
+    const payload = JSON.stringify({
+      session_id: 's',
+      transcript_path: 't.json',
+      cwd: '/work/sbx',
+      hook_event_name: 'BeforeTool',
+      timestamp: '2026-12-21T00:00:00Z',
+      tool_name: 'run_shell_command',
+      tool_input: { command: 'git status' },
+    });
+    const { output, exitCodes } = await runGuardHook('', [payload]);
+    expect(output).toBe(toGeminiDenyDecision(buildDenyDecision(NO_ROOT_REASON)));
     expect(exitCodes).toEqual([0]);
   });
 

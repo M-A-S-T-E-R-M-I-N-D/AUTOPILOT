@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { execFile } from 'node:child_process';
 import { makeCliExec, parseCliVersion, probeClaudeCli } from '../../src/connection/cli-probe.js';
 import type { CliExec } from '../../src/connection/cli-probe.js';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 
 vi.mock('node:child_process', () => ({ execFile: vi.fn() }));
 
@@ -96,6 +97,28 @@ describe('makeCliExec', () => {
     const result = await exec('claude', ['--version']);
 
     expect(result.stdout).toBe('');
+  });
+
+  it("puts the engine's git pins in front of a git run, git.exe in any case too (THREAT-MODEL T17)", async () => {
+    mockExecFileResult(null, '');
+
+    const exec = makeCliExec();
+    for (const bin of ['git', 'git.exe', 'Git.EXE']) await exec(bin, ['status']);
+
+    expect(execFileMock.mock.calls.map((call) => call[1])).toEqual([
+      [...ENGINE_GIT_PINS, 'status'],
+      [...ENGINE_GIT_PINS, 'status'],
+      [...ENGINE_GIT_PINS, 'status'],
+    ]);
+  });
+
+  it('pins no binary whose name only contains git', async () => {
+    mockExecFileResult(null, '');
+
+    const exec = makeCliExec();
+    for (const bin of ['gitleaks', 'legit', 'git-lfs', 'git.exe.bak']) await exec(bin, ['x']);
+
+    expect(execFileMock.mock.calls.map((call) => call[1])).toEqual([['x'], ['x'], ['x'], ['x']]);
   });
 });
 

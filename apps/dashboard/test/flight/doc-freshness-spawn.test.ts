@@ -21,6 +21,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
+import { ENGINE_GIT_PINS } from '@autopilot/engine';
 import { gitDocSawSubject, gitLastTouchedAt } from '../../src/flight/doc-freshness.js';
 
 vi.mock('node:child_process', () => ({ execFileSync: vi.fn() }));
@@ -39,7 +40,16 @@ describe('gitLastTouchedAt', () => {
 
     const [command, args, options] = vi.mocked(execFileSync).mock.calls[0]!;
     expect(command).toBe('git');
-    expect(args).toEqual(['-C', '/repo', 'log', '-1', '--format=%ct', '--', 'docs/ROADMAP.md']);
+    expect(args).toEqual([
+      ...ENGINE_GIT_PINS,
+      '-C',
+      '/repo',
+      'log',
+      '-1',
+      '--format=%ct',
+      '--',
+      'docs/ROADMAP.md',
+    ]);
     // windowsHide: one git log runs PER DOC PATH, so without it a single
     // freshness sweep flashes a burst of console windows at the operator.
     expect(options).toMatchObject({ encoding: 'utf8', windowsHide: true });
@@ -75,9 +85,35 @@ describe('gitDocSawSubject', () => {
 
     const calls = vi.mocked(execFileSync).mock.calls;
     expect(calls.map(([command, args]) => [command, args])).toEqual([
-      ['git', ['-C', '/repo', 'log', '-1', '--format=%H', '--', 'docs/x.md']],
-      ['git', ['-C', '/repo', 'diff', '--name-only', 'abc123', 'HEAD', '--', 'src/a.ts']],
-      ['git', ['-C', '/repo', 'diff', '--name-only', 'abc123', 'HEAD', '--', 'src/b.ts']],
+      ['git', [...ENGINE_GIT_PINS, '-C', '/repo', 'log', '-1', '--format=%H', '--', 'docs/x.md']],
+      [
+        'git',
+        [
+          ...ENGINE_GIT_PINS,
+          '-C',
+          '/repo',
+          'diff',
+          '--name-only',
+          'abc123',
+          'HEAD',
+          '--',
+          'src/a.ts',
+        ],
+      ],
+      [
+        'git',
+        [
+          ...ENGINE_GIT_PINS,
+          '-C',
+          '/repo',
+          'diff',
+          '--name-only',
+          'abc123',
+          'HEAD',
+          '--',
+          'src/b.ts',
+        ],
+      ],
     ]);
     // Same reason as gitLastTouchedAt above: one spawn per subject.
     for (const [, , options] of calls) {

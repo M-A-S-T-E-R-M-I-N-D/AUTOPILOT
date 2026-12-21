@@ -26,12 +26,13 @@
  */
 
 import { execFile } from 'node:child_process';
+import { ENGINE_GIT_PINS } from '../git-pins.js';
 
 function git(repo: string, args: readonly string[]): Promise<{ stdout: string; exitCode: number }> {
   return new Promise((resolve) => {
     execFile(
       'git',
-      ['-C', repo, ...args],
+      [...ENGINE_GIT_PINS, '-C', repo, ...args],
       { maxBuffer: 16 * 1024 * 1024, windowsHide: true },
       (err, stdout) => {
         const code =

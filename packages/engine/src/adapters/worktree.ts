@@ -20,6 +20,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { ENGINE_GIT_PINS } from '../git-pins.js';
 import { gatherMergeConflictContext, type MergeConflictSides } from './merge-conflict-context.js';
 import {
   FileInstanceLock,
@@ -56,7 +57,7 @@ function git(repo: string, args: readonly string[]): Promise<{ stdout: string; e
   return new Promise((resolve) => {
     execFile(
       'git',
-      ['-C', repo, ...args],
+      [...ENGINE_GIT_PINS, '-C', repo, ...args],
       // Stryker disable next-line ObjectLiteral, BooleanLiteral: windowsHide
       // only affects whether a console window flashes on Windows — invisible
       // to stdout, stderr, or the exit code this wrapper actually observes;
