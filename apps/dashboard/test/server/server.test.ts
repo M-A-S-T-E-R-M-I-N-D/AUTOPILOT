@@ -62,6 +62,34 @@ describe('createServer (live loopback)', () => {
     expect(res.body).toBe('forbidden host');
   });
 
+  it('refuses a write another page sends, on every route and before it runs', async () => {
+    const base = await start();
+    for (const path of [
+      '/api/fly',
+      '/api/inbox/add',
+      '/api/release/execute',
+      '/api/control/execute',
+    ]) {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'content-type': 'application/json' },
+        body: '{}',
+      });
+      expect(res.status, path).toBe(403);
+      expect(await res.text(), path).toBe('forbidden origin');
+    }
+  });
+
+  it('still takes a write from the dashboard page itself', async () => {
+    const base = await start();
+    const res = await fetch(`${base}/api/fly`, {
+      method: 'POST',
+      headers: { origin: base, 'content-type': 'application/json' },
+      body: '{}',
+    });
+    expect(res.status).not.toBe(403);
+  });
+
   it('allows a request whose Host header is loopback by name', async () => {
     const base = await start();
     const res = await requestWithHost(base, 'localhost');

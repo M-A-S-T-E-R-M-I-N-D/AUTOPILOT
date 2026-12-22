@@ -9,7 +9,7 @@ import {
   type Server,
 } from 'node:http';
 import { handleRoute, type RouteDeps } from './routes.js';
-import { securityHeaders, isAllowedHost } from './security.js';
+import { securityHeaders, isAllowedHost, isCrossSiteWrite } from './security.js';
 import { createRateLimiter, type RateLimiter } from './rate-limit.js';
 import {
   handleOnboardingSample,
@@ -4190,6 +4190,12 @@ export function createServer(deps: ServerDeps = {}): Server {
     if (!isAllowedHost(req.headers.host)) {
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', ...headers });
       res.end('forbidden host');
+      return;
+    }
+
+    if (isCrossSiteWrite(req)) {
+      res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', ...headers });
+      res.end('forbidden origin');
       return;
     }
 

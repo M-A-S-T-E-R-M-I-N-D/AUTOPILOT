@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
-import { securityHeaders, isAllowedHost } from '../../src/server/security.js';
+import { securityHeaders, isAllowedHost, isCrossSiteWrite } from '../../src/server/security.js';
 
 describe('security', () => {
   it('sets a strict CSP and hardening headers', () => {
@@ -52,5 +52,33 @@ describe('security', () => {
     // merely embeds "[::1]" inside a larger, non-loopback string.
     expect(isAllowedHost('evil[::1]')).toBe(false);
     expect(isAllowedHost('[::1]evil')).toBe(false);
+  });
+});
+
+describe('isCrossSiteWrite', () => {
+  const host = '127.0.0.1:4317';
+  const post = (headers: Record<string, string>) =>
+    isCrossSiteWrite({ method: 'POST', headers: { host, ...headers } });
+
+  it('refuses a write from any other page, another local port included', () => {
+    expect(post({ origin: 'https://evil.example' })).toBe(true);
+    expect(post({ origin: 'http://127.0.0.1:3000' })).toBe(true);
+    expect(post({ origin: 'http://localhost:4317' })).toBe(true);
+    expect(post({ origin: 'null' })).toBe(true);
+    expect(post({ 'sec-fetch-site': 'cross-site' })).toBe(true);
+    expect(post({ 'sec-fetch-site': 'same-site' })).toBe(true);
+  });
+
+  it('lets the dashboard itself, and callers that are no page, write', () => {
+    expect(post({ origin: 'http://127.0.0.1:4317', 'sec-fetch-site': 'same-origin' })).toBe(false);
+    expect(post({})).toBe(false);
+    const ipv6 = { host: '[::1]:4317', origin: 'http://[::1]:4317' };
+    expect(isCrossSiteWrite({ method: 'POST', headers: ipv6 })).toBe(false);
+  });
+
+  it('leaves reads alone', () => {
+    const headers = { host, origin: 'https://evil.example' };
+    expect(isCrossSiteWrite({ method: 'GET', headers })).toBe(false);
+    expect(isCrossSiteWrite({ headers })).toBe(false);
   });
 });
