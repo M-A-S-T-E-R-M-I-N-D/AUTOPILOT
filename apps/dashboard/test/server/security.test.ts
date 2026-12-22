@@ -69,6 +69,11 @@ describe('isCrossSiteWrite', () => {
     expect(post({ 'sec-fetch-site': 'same-site' })).toBe(true);
   });
 
+  it('refuses a write when neither the origin nor the Host can be read', () => {
+    expect(post({ host: 'not a host', origin: 'null' })).toBe(true);
+    expect(isCrossSiteWrite({ method: 'POST', headers: { origin: 'null' } })).toBe(true);
+  });
+
   it('lets the dashboard itself, and callers that are no page, write', () => {
     expect(post({ origin: 'http://127.0.0.1:4317', 'sec-fetch-site': 'same-origin' })).toBe(false);
     expect(post({})).toBe(false);

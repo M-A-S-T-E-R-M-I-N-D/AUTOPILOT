@@ -76,6 +76,8 @@ export function isCrossSiteWrite(req: {
   const { host, origin } = req.headers;
   if (origin !== undefined) {
     const page = originHost(origin);
+    // Stryker disable next-line StringLiteral: equivalent. With no Host, both '' and the
+    // mutant's text make an invalid URL, so originHost returns null for either.
     return page === null || page !== originHost(`http://${host ?? ''}`);
   }
   const site = req.headers['sec-fetch-site'];
