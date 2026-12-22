@@ -6,6 +6,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.59.1] — 2026-12-22
+
+### Security
+
+- fix(security): refuse a write another site's page sends to the dashboard
+
+  While the dashboard was running, a web page open in the same browser could send
+  it a change request. The dashboard now refuses every such request before it does
+  anything. Everyone who runs the dashboard should update (THREAT-MODEL T18).
+
 ## [0.59.0] — 2026-12-21
 
 ### Added

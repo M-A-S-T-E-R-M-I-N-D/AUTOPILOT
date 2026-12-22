@@ -6,7 +6,8 @@
  * M3/M8). A strict `default-src 'self'` CSP (the shell serves script/style as
  * separate same-origin files, so no `unsafe-inline`), a Permissions-Policy
  * that disclaims the powerful browser features the client never uses, plus a
- * DNS-rebind guard that only answers requests whose Host is a loopback name.
+ * DNS-rebind guard that only answers requests whose Host is a loopback name and
+ * a cross-site guard that refuses writes another page sends.
  */
 
 export function securityHeaders(): Record<string, string> {
@@ -45,4 +46,40 @@ export function isAllowedHost(host: string | undefined): boolean {
   // `[0]` is always defined too.
   const name = (bracketed ? (bracketed[1] ?? '') : (host.split(':')[0] ?? '')).toLowerCase();
   return name === 'localhost' || name === '127.0.0.1' || name === '::1';
+}
+
+const READ_METHODS: readonly string[] = ['GET', 'HEAD', 'OPTIONS'];
+
+function originHost(origin: string): string | null {
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null; // "null" (a sandboxed page) and anything malformed
+  }
+}
+
+/**
+ * True for a write another site's page sends. The JSON content-type check on the
+ * write routes is not enough on its own to stop one. Every browser names the
+ * page's origin on a POST, so a foreign one is refused here, before any route.
+ * A caller that names no origin is not a page (the control CLI, curl) and passes.
+ */
+export function isCrossSiteWrite(req: {
+  readonly method?: string | undefined;
+  readonly headers: {
+    readonly host?: string | undefined;
+    readonly origin?: string | undefined;
+    readonly 'sec-fetch-site'?: string | string[] | undefined;
+  };
+}): boolean {
+  if (READ_METHODS.includes(req.method ?? 'GET')) return false;
+  const { host, origin } = req.headers;
+  if (origin !== undefined) {
+    const page = originHost(origin);
+    // Stryker disable next-line StringLiteral: equivalent. With no Host, both '' and the
+    // mutant's text make an invalid URL, so originHost returns null for either.
+    return page === null || page !== originHost(`http://${host ?? ''}`);
+  }
+  const site = req.headers['sec-fetch-site'];
+  return site === 'cross-site' || site === 'same-site';
 }
