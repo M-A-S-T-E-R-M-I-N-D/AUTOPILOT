@@ -566,7 +566,25 @@ describe('the board as columns (epic 0021 slice 9)', () => {
     vi.restoreAllMocks();
   });
 
+  /** jsdom 31.3 answers matchMedia from its 1024px window; the tests pin the answer. */
+  function stubMatchMedia(matches: boolean): void {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (media: string) =>
+        ({
+          matches,
+          media,
+          onchange: null,
+          addEventListener: () => undefined,
+          removeEventListener: () => undefined,
+          addListener: () => undefined,
+          removeListener: () => undefined,
+          dispatchEvent: () => false,
+        }) as MediaQueryList,
+    );
+  }
+
   it('places every row in a column by status, counts the columns, and remembers the toggle', async () => {
+    stubMatchMedia(false);
     boot('p1');
     await vi.advanceTimersByTimeAsync(1);
     const card = document.querySelector('[data-board-view]') as HTMLElement;
@@ -582,7 +600,7 @@ describe('the board as columns (epic 0021 slice 9)', () => {
     );
     expect(counts).toEqual(['1', '1', '0']);
 
-    // jsdom has no matchMedia: "auto" reads as a list, so the toggle offers Columns.
+    // A narrow window: "auto" reads as a list, so the toggle offers Columns.
     const toggle = document.querySelector('[data-board-view-toggle]') as HTMLButtonElement;
     expect(toggle.textContent).toBe('Columns');
     expect(toggle.hasAttribute('aria-pressed')).toBe(false);
@@ -597,6 +615,17 @@ describe('the board as columns (epic 0021 slice 9)', () => {
     expect(
       (document.querySelector('[data-board-view]') as HTMLElement).getAttribute('data-board-view'),
     ).toBe('columns');
+  });
+
+  it('"auto" reads as columns on a wide window, so the toggle offers List', async () => {
+    stubMatchMedia(true);
+    boot('p1');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(window.matchMedia).toHaveBeenCalledWith('(min-width: 64rem)');
+    const card = document.querySelector('[data-board-view]') as HTMLElement;
+    expect(card.getAttribute('data-board-view')).toBe('auto');
+    const toggle = document.querySelector('[data-board-view-toggle]') as HTMLButtonElement;
+    expect(toggle.textContent).toBe('List');
   });
 
   it('"auto" reads as a list until at least two columns would have rows — columns show flow, not a queue', async () => {
