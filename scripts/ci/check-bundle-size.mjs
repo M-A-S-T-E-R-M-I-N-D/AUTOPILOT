@@ -265,7 +265,11 @@ import { gzipSync } from 'node:zlib';
 // and taskRunawayAriaLabel, embedded from web/task-queue.ts, replaces the
 // label shell.ts built inline -- measured 261417B raw against the old
 // 261120B line, 297 bytes over. Two KB, for the margin the entries above keep.
-const CORE_RAW_BUDGET = 257 * 1024;
+// Then core raw 257->259KB (2026-12-23), the first ten minutes as a newcomer: the
+// Fly bar says what the flight does now and, at the end, what it made and where
+// (web/flight-result.ts) -- measured 264226B raw against the old 263168B line,
+// 1058 bytes over. Two KB, for the margin the entries above keep. Gzip stays under.
+const CORE_RAW_BUDGET = 259 * 1024;
 // Then core gzip 57→58KB (2026-09-12) for EPIC 0021 slice 9 (the board as columns) — measured 57.5KB gzip.
 // Then core gzip 58→59KB (2026-09-12), the same #44 shortlist — measured 58.6KB gzip.
 // Then core gzip 59→60KB (2026-09-12), the same flicker fix — measured 59.3KB gzip.

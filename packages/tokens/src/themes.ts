@@ -3,48 +3,49 @@
 
 import type { Theme } from './color.js';
 
-/** Dark — the mission-control / cockpit look (intentional, not "default dark"). */
+/** Dark — a painted cockpit: green metal, bone lettering, brass where you act. */
 export const DARK: Theme = {
-  surface: 'oklch(0.16 0.012 260)',
-  surfaceRaised: 'oklch(0.21 0.016 260)',
-  surfaceSunken: 'oklch(0.12 0.01 260)',
-  text: 'oklch(0.96 0.005 260)',
-  textMuted: 'oklch(0.74 0.02 260)',
-  border: 'oklch(0.30 0.012 260)',
-  borderStrong: 'oklch(0.46 0.02 260)',
-  accent: 'oklch(0.74 0.14 230)',
-  accentText: 'oklch(0.16 0.012 260)',
-  success: 'oklch(0.76 0.16 150)',
-  warning: 'oklch(0.82 0.15 85)',
-  danger: 'oklch(0.68 0.19 25)',
-  info: 'oklch(0.74 0.12 240)',
-  sevCritical: 'oklch(0.66 0.2 22)',
-  sevHigh: 'oklch(0.76 0.17 55)',
-  sevMedium: 'oklch(0.82 0.14 88)',
-  sevLow: 'oklch(0.74 0.1 230)',
-  needsYou: 'oklch(0.72 0.19 320)',
+  surface: 'oklch(0.270 0.023 163)',
+  surfaceRaised: 'oklch(0.319 0.027 161)',
+  surfaceSunken: 'oklch(0.226 0.020 160)',
+  text: 'oklch(0.954 0.015 111)',
+  textMuted: 'oklch(0.806 0.026 140)',
+  border: 'oklch(0.411 0.031 161)',
+  borderStrong: 'oklch(0.643 0.036 156)',
+  accent: 'oklch(0.796 0.126 82)',
+  accentText: 'oklch(0.270 0.023 163)',
+  success: 'oklch(0.803 0.098 151)',
+  // Orange, not yellow: brass is the accent, and a warning must not look like a button.
+  warning: 'oklch(0.824 0.106 46)',
+  danger: 'oklch(0.812 0.106 28)',
+  info: 'oklch(0.819 0.064 236)',
+  sevCritical: 'oklch(0.793 0.119 27)',
+  sevHigh: 'oklch(0.838 0.106 56)',
+  sevMedium: 'oklch(0.885 0.099 102)',
+  sevLow: 'oklch(0.808 0.044 225)',
+  needsYou: 'oklch(0.834 0.104 316)',
 };
 
-/** Light — the editorial / Swiss look. */
+/** Light — the same cockpit by day: pale green paper, black-green ink, dark brass. */
 export const LIGHT: Theme = {
-  surface: 'oklch(0.99 0.002 250)',
-  surfaceRaised: 'oklch(0.97 0.004 250)',
-  surfaceSunken: 'oklch(0.95 0.005 250)',
-  text: 'oklch(0.22 0.012 260)',
-  textMuted: 'oklch(0.44 0.02 260)',
-  border: 'oklch(0.88 0.006 250)',
-  borderStrong: 'oklch(0.72 0.012 250)',
-  accent: 'oklch(0.52 0.2 255)',
-  accentText: 'oklch(0.99 0.002 250)',
-  success: 'oklch(0.5 0.16 150)',
-  warning: 'oklch(0.58 0.15 70)',
-  danger: 'oklch(0.52 0.22 25)',
-  info: 'oklch(0.53 0.16 250)',
-  sevCritical: 'oklch(0.5 0.24 25)',
-  sevHigh: 'oklch(0.56 0.18 55)',
-  sevMedium: 'oklch(0.54 0.14 75)',
-  sevLow: 'oklch(0.53 0.14 250)',
-  needsYou: 'oklch(0.5 0.22 320)',
+  surface: 'oklch(0.909 0.018 135)',
+  surfaceRaised: 'oklch(0.953 0.011 129)',
+  surfaceSunken: 'oklch(0.874 0.022 137)',
+  text: 'oklch(0.236 0.018 158)',
+  textMuted: 'oklch(0.425 0.028 153)',
+  border: 'oklch(0.793 0.028 138)',
+  borderStrong: 'oklch(0.535 0.033 153)',
+  accent: 'oklch(0.428 0.090 76)',
+  accentText: 'oklch(0.980 0.025 89)',
+  success: 'oklch(0.428 0.100 150)',
+  warning: 'oklch(0.426 0.112 50)',
+  danger: 'oklch(0.442 0.160 27)',
+  info: 'oklch(0.408 0.077 242)',
+  sevCritical: 'oklch(0.442 0.160 27)',
+  sevHigh: 'oklch(0.426 0.112 50)',
+  sevMedium: 'oklch(0.428 0.088 95)',
+  sevLow: 'oklch(0.414 0.053 228)',
+  needsYou: 'oklch(0.415 0.164 328)',
 };
 
 /** Terminal — phosphor-on-black, honest and high-contrast. */
@@ -80,3 +81,13 @@ export const THEMES: Readonly<Record<ThemeName, Theme>> = {
 
 /** The default theme (an intentional choice for a fleet-of-autopilots cockpit). */
 export const DEFAULT_THEME: ThemeName = 'dark';
+
+/**
+ * The glass of the goggles mark inside the app. It is not a `Theme` colour:
+ * nothing else may use it, and the hue setting does not turn it.
+ */
+export const BRAND_GLASS: Readonly<Record<ThemeName, string>> = {
+  dark: 'oklch(0.842 0.147 115)',
+  light: 'oklch(0.742 0.153 115)',
+  terminal: TERMINAL.accent,
+};

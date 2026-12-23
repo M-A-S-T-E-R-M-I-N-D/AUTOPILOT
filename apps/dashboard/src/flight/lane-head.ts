@@ -64,6 +64,14 @@ export function laneHeadAfterFiring(
   switch (record.gateResult) {
     case 'passed':
       return { verified: true, reason: `firing ${record.firing} gate green` };
+    case 'unchecked':
+      // The project has no gate, so no firing can ever do better: parking the
+      // head would strand every commit. It reaches the flight branch, never
+      // called green, and the landing is still the operator's click.
+      return {
+        verified: true,
+        reason: `firing ${record.firing} published unchecked: the project has no gate`,
+      };
     case 'checkpointed':
       // Half a unit, packed up so nothing is lost — and parked here until the
       // firing that finishes it is judged. Its telemetry gate is not a verdict

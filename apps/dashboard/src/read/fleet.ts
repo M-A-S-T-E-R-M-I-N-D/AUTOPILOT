@@ -353,6 +353,9 @@ export interface ProjectAggregate {
    *  connected to GitHub. Tasks route by it: a claimed issue's board task goes
    *  only to a project that is a checkout of the issue's repository. */
   readonly githubRepo?: string | null;
+  /** Every GitHub repository its remotes name, present only when there is more
+   *  than one: a fork's checkout belongs to the original too. */
+  readonly githubRemotes?: readonly string[];
   readonly status: ProjectStatus;
   readonly createdAt: number;
   readonly fileCount: number;

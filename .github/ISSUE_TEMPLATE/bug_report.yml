@@ -53,7 +53,7 @@ body:
     id: node
     attributes:
       label: Node.js version
-      placeholder: 'e.g. 22.12.0'
+      placeholder: 'e.g. 22.23.2'
     validations:
       required: false
   - type: dropdown

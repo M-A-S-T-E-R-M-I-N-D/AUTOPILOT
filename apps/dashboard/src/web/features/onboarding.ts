@@ -122,7 +122,9 @@ function obSignals(state) {
   var marks = obMarks();
   return {
     sampleAdded: marks['add-sample'] === 1,
-    projectCount: projects.length,
+    // The dashboard registers the folder it runs in by itself, so one project
+    // that never flew says nothing about what the operator chose.
+    projectCount: firings > 0 ? projects.length : Math.max(0, projects.length - 1),
     firingCount: firings,
     readBack: marks['read-back'] === 1,
     githubConnected: obGithubConnected(),
@@ -336,12 +338,12 @@ function obRunStep(id, btn) {
 // One click, a real project. The server copies samples/<name> OUT of this
 // checkout into ~/AUTOPILOT-samples/<name> and registers it — see
 // flight/sample-project.ts for why a copy, not the original.
-function obAddSample(btn) {
+function obAddSample(btn, sample) {
   btn.disabled = true;
   fetch('/api/onboarding/sample', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sample: 'calculator-materials' }),
+    body: JSON.stringify({ sample: sample || 'calculator-materials' }),
   })
     .then(function (r) { return r.json().catch(function () { return null; }); })
     .then(function (res) {
@@ -363,6 +365,57 @@ function obAddSample(btn) {
       if (typeof refresh === 'function') refresh();
     })
     .catch(function () { btn.disabled = false; snack(tr('obAddSample'), 'err'); });
+}
+
+// MAKE SOMETHING. The workshops are read when the reader opens the list, each
+// time: a tool may have been installed since. Text only, and the link is an
+// https address the server checked (gate/workshop-card.ts).
+function obLoadWorkshops() {
+  fetch('/api/onboarding/workshops', { headers: { accept: 'application/json' } })
+    .then(function (r) { return r.ok ? r.json() : null; })
+    .then(function (res) { obPaintWorkshops((res && res.workshops) || []); })
+    .catch(function () { obPaintWorkshops([]); });
+}
+function obPaintWorkshops(offers) {
+  var list = document.getElementById('ob-make-list');
+  if (!list) return;
+  list.textContent = '';
+  if (offers.length === 0) {
+    var none = document.createElement('li');
+    none.textContent = tr('obMakeNone');
+    list.appendChild(none);
+  }
+  offers.forEach(function (offer) { list.appendChild(obWorkshopItem(offer)); });
+}
+function obWorkshopItem(offer) {
+  var li = document.createElement('li');
+  var name = document.createElement('strong');
+  name.textContent = offer.tool;
+  var makes = document.createElement('span');
+  makes.dir = 'auto';
+  makes.textContent = offer.makes;
+  var state = document.createElement('span');
+  state.className = 'muted';
+  state.textContent = !offer.needs ? '' : tr(
+    offer.found === true ? 'obMakeFound' : offer.found === false ? 'obMakeMissing' : 'obMakeNeeds',
+    { needs: offer.needs }
+  );
+  li.append(name, makes, state);
+  if (offer.found !== true && offer.page) {
+    var page = document.createElement('a');
+    page.href = offer.page;
+    page.target = '_blank';
+    page.rel = 'noopener noreferrer';
+    page.textContent = tr('obMakePage', { tool: offer.tool });
+    li.appendChild(page);
+  }
+  var add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'ob-step-action';
+  add.textContent = tr('obMakeAdd', { tool: offer.tool });
+  add.addEventListener('click', function () { obAddSample(add, offer.sample); });
+  li.appendChild(add);
+  return li;
 }
 
 // Connect is a masthead POPOVER (<details id="connect">), not one of the
@@ -510,6 +563,8 @@ function obOpenProgress() {
 }
 
 function onboardingInit() {
+  var make = document.getElementById('ob-make');
+  if (make) make.addEventListener('toggle', function () { if (make.open) obLoadWorkshops(); });
   var progress = document.getElementById('progress-btn');
   if (progress) progress.addEventListener('click', obOpenProgress);
   var minimize = document.getElementById('ob-minimize');

@@ -72,7 +72,14 @@ process.stdin.on('data', (chunk: string) => {
   raw += chunk;
 });
 process.stdin.on('end', () => {
-  void handleStdinEnd();
+  handleStdinEnd().catch((error: unknown) => {
+    // Claude Code runs the tool when its hook breaks. A guard that could not
+    // judge a call has not allowed it.
+    const why = error instanceof Error ? error.message : String(error);
+    const isGemini = raw.includes('"BeforeTool"');
+    answer(buildDenyDecision(`GUARD FAILED, so this call is refused: ${why}`), isGemini);
+    process.exit(0);
+  });
 });
 
 async function handleStdinEnd(): Promise<void> {
@@ -138,7 +145,7 @@ async function decide(payload: string): Promise<string | null> {
       // Stryker disable next-line StringLiteral: unreachable — every deny the
       // rebinding check returns carries its reason (the resolved address and
       // why it is off-limits); the fallback is defensive typing only.
-      return buildDenyDecision(verdict.reason ?? 'blocked');
+      return buildDenyDecision(`SSRF GUARD: ${verdict.reason ?? 'blocked'}.`);
     }
   }
 

@@ -175,3 +175,17 @@ export function resolveCommitReviewModel(
   if (raw === '') return 'haiku';
   return raw.toLowerCase() === 'off' ? null : raw;
 }
+
+const REVIEW_EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
+
+/**
+ * How hard the reviewer thinks, from `AUTOPILOT_REVIEW_EFFORT`. The flight's own
+ * `xhigh` took 187 s for a 13 KB diff, longer than the work it read; `medium`
+ * took 65 s and found less. It only advises, so the shorter wait is the default.
+ */
+export function resolveCommitReviewEffort(
+  env: Readonly<Record<string, string | undefined>>,
+): string {
+  const raw = env['AUTOPILOT_REVIEW_EFFORT']?.trim().toLowerCase() ?? '';
+  return REVIEW_EFFORTS.includes(raw) ? raw : 'medium';
+}

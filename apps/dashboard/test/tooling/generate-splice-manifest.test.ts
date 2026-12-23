@@ -73,6 +73,7 @@ import { flightConsoleJs } from '../../src/web/features/flight-console.js';
 import { flightSummaryJs } from '../../src/web/features/flight-summary.js';
 import { flyJs } from '../../src/web/features/fly.js';
 import { foundationJs } from '../../src/web/features/foundation.js';
+import { giveBackJs } from '../../src/web/features/give-back.js';
 import { issueTriageJs } from '../../src/web/features/issue-triage.js';
 import { landingJs } from '../../src/web/features/landing.js';
 import { localeDataJs } from '../../src/web/features/locale-data.js';
@@ -94,6 +95,7 @@ import { reportMenuJs } from '../../src/web/features/report-menu.js';
 import { roundPanelJs } from '../../src/web/features/round-panel.js';
 import { routingConsoleJs } from '../../src/web/features/routing-console.js';
 import { searchJs } from '../../src/web/features/search.js';
+import { shelfJs } from '../../src/web/features/shelf.js';
 import { snackbarJs } from '../../src/web/features/snackbar.js';
 import { subjectNavJs } from '../../src/web/features/subject-nav.js';
 import { tourJs } from '../../src/web/features/tour.js';
@@ -107,6 +109,8 @@ import {
   subjectNavHtml,
   contextRailHtml,
   benchmarkSubjectHtml,
+  giveBackHtml,
+  shelfHtml,
 } from '../../src/web/shell-html.js';
 import { gogglesMarkInlineSvg } from '../../src/assets/goggles-mark.js';
 
@@ -160,6 +164,7 @@ const FLIGHT_CONSOLE_TS = featureTs('flight-console');
 const FLIGHT_SUMMARY_TS = featureTs('flight-summary');
 const FLY_TS = featureTs('fly');
 const FOUNDATION_TS = featureTs('foundation');
+const GIVE_BACK_TS = featureTs('give-back');
 const ISSUE_TRIAGE_TS = featureTs('issue-triage');
 const LANDING_TS = featureTs('landing');
 const LOCALE_DATA_TS = featureTs('locale-data');
@@ -182,6 +187,7 @@ const REPORT_MENU_TS = featureTs('report-menu');
 const ROUND_PANEL_TS = featureTs('round-panel');
 const ROUTING_CONSOLE_TS = featureTs('routing-console');
 const SEARCH_TS = featureTs('search');
+const SHELF_TS = featureTs('shelf');
 const SNACKBAR_TS = featureTs('snackbar');
 const SUBJECT_NAV_TS = featureTs('subject-nav');
 const TOUR_TS = featureTs('tour');
@@ -1435,6 +1441,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'flight-summary.ts': ['flightSummaryJs'],
     'fly.ts': ['flyJs'],
     'foundation.ts': ['foundationJs'],
+    'give-back.ts': ['giveBackJs'],
     'issue-triage.ts': ['issueTriageJs'],
     'landing.ts': ['landingJs'],
     'locale-data.ts': ['localeDataJs'],
@@ -1457,6 +1464,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'round-panel.ts': ['roundPanelJs'],
     'routing-console.ts': ['routingConsoleJs'],
     'search.ts': ['searchJs'],
+    'shelf.ts': ['shelfJs'],
     'snackbar.ts': ['snackbarJs'],
     'subject-nav.ts': ['subjectNavJs'],
     'switcher.ts': ['switcherJs'],
@@ -1500,6 +1508,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     const flightSummarySource = readFileSync(FLIGHT_SUMMARY_TS, 'utf8');
     const flySource = readFileSync(FLY_TS, 'utf8');
     const foundationSource = readFileSync(FOUNDATION_TS, 'utf8');
+    const giveBackSource = readFileSync(GIVE_BACK_TS, 'utf8');
     const issueTriageSource = readFileSync(ISSUE_TRIAGE_TS, 'utf8');
     const landingSource = readFileSync(LANDING_TS, 'utf8');
     const localeDataSource = readFileSync(LOCALE_DATA_TS, 'utf8');
@@ -1587,6 +1596,9 @@ describe('discoverFeatureModules against the real src/web/features directory —
       ['flightSummaryJs'],
     );
     const directFlyManifest = buildAssemblyManifest(flySource, FLY_TS, ['flyJs']);
+    const directGiveBackManifest = buildAssemblyManifest(giveBackSource, GIVE_BACK_TS, [
+      'giveBackJs',
+    ]);
     const directFoundationManifest = buildAssemblyManifest(foundationSource, FOUNDATION_TS, [
       'foundationJs',
     ]);
@@ -1648,6 +1660,9 @@ describe('discoverFeatureModules against the real src/web/features directory —
       'roundPanelJs',
     ]);
     const directSearchManifest = buildAssemblyManifest(searchSource, SEARCH_TS, ['searchJs']);
+    const directShelfManifest = buildAssemblyManifest(readFileSync(SHELF_TS, 'utf8'), SHELF_TS, [
+      'shelfJs',
+    ]);
     const subjectNavSource = readFileSync(SUBJECT_NAV_TS, 'utf8');
     const directSubjectNavManifest = buildAssemblyManifest(subjectNavSource, SUBJECT_NAV_TS, [
       'subjectNavJs',
@@ -1688,6 +1703,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
       directFlightSummaryManifest,
       directFlyManifest,
       directFoundationManifest,
+      directGiveBackManifest,
       directIssueTriageManifest,
       directLandingManifest,
       directLocaleDataManifest,
@@ -1712,6 +1728,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
         'routingConsoleJs',
       ]),
       directSearchManifest,
+      directShelfManifest,
       buildAssemblyManifest(snackbarSource, SNACKBAR_TS, ['snackbarJs']),
       directSubjectNavManifest,
       directSwitcherManifest,
@@ -1759,7 +1776,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     }
   });
 
-  it('fly.ts carries eleven relative-import splices across four modules, resolved against its own directory', () => {
+  it('fly.ts carries thirteen relative-import splices across five modules, resolved against its own directory', () => {
     // flightRowStatusText/flightActionAriaLabel left this list with the i18n
     // fly-rows slice (board web-msnsndki-dz3vn1): the rows read their STRINGS
     // keys via tr() instead of splicing the English helpers
@@ -1768,11 +1785,13 @@ describe('discoverFeatureModules against the real src/web/features directory —
     const entries = findSpliceManifest(flySource, FLY_TS);
     expect(entries.map((e) => e.exportedName).sort()).toEqual([
       'activeFlights',
+      'flightNowKey',
       'flightProgressOf',
       'flightsSig',
       'flyHintText',
       'flySettingsFor',
       'folderOptionsSig',
+      'lastFlightResult',
       'parseFlySettingsStore',
       'rememberedHistory',
       'sessionFlightDataFor',
@@ -1788,6 +1807,8 @@ describe('discoverFeatureModules against the real src/web/features directory —
     expect(modulePaths.get('parseFlySettingsStore')).toBe('../flights.js');
     expect(modulePaths.get('flySettingsFor')).toBe('../flights.js');
     expect(modulePaths.get('withFlySettings')).toBe('../flights.js');
+    expect(modulePaths.get('flightNowKey')).toBe('../flight-result.js');
+    expect(modulePaths.get('lastFlightResult')).toBe('../flight-result.js');
     expect(modulePaths.get('flightProgressOf')).toBe('../flight-progress.js');
     expect(modulePaths.get('sessionFlightDataFor')).toBe('../flight-progress.js');
     for (const entry of entries) {
@@ -2015,7 +2036,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(result.diagnostics ?? []).toEqual([]);
   });
 
-  it('generates the real barrel for src/web/features/, importing activity-heatmap.ts, activity.ts, backlog.ts, ci-status.ts, collaboration.ts, connect.ts, contributor-standing.ts, coordination.ts, discussions-triage.ts, docs-viewer.ts, evolution.ts, firing-timeline.ts, flight-console.ts, flight-summary.ts, fly.ts, foundation.ts, issue-triage.ts, landing.ts, locale-data.ts, locale.ts, metrics.ts, mirror-pass.ts, notifications.ts, office-map.ts, pipeline.ts, pool-client.ts, pr-review.ts, process-health.ts, publicity.ts, release.ts, report-capture-client.ts, report-menu.ts, round-panel.ts, search.ts, subject-nav.ts, switcher.ts, tour.ts, and update.ts in that order with no shell.ts edit needed', () => {
+  it('generates the real barrel for src/web/features/, importing activity-heatmap.ts, activity.ts, backlog.ts, ci-status.ts, collaboration.ts, connect.ts, contributor-standing.ts, coordination.ts, discussions-triage.ts, docs-viewer.ts, evolution.ts, firing-timeline.ts, flight-console.ts, flight-summary.ts, fly.ts, foundation.ts, give-back.ts, issue-triage.ts, landing.ts, locale-data.ts, locale.ts, metrics.ts, mirror-pass.ts, notifications.ts, office-map.ts, pipeline.ts, pool-client.ts, pr-review.ts, process-health.ts, publicity.ts, release.ts, report-capture-client.ts, report-menu.ts, round-panel.ts, search.ts, subject-nav.ts, switcher.ts, tour.ts, and update.ts in that order with no shell.ts edit needed', () => {
     const source = generateFeatureModulesIndexSource(FEATURES_DIR);
 
     expect(source).toContain("import { activityHeatmapJs } from './activity-heatmap.js';");
@@ -2039,6 +2060,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source).toContain("import { flightSummaryJs } from './flight-summary.js';");
     expect(source).toContain("import { flyJs } from './fly.js';");
     expect(source).toContain("import { foundationJs } from './foundation.js';");
+    expect(source).toContain("import { giveBackJs } from './give-back.js';");
     expect(source).toContain("import { issueTriageJs } from './issue-triage.js';");
     expect(source).toContain("import { landingJs } from './landing.js';");
     expect(source).toContain("import { localeDataJs } from './locale-data.js';");
@@ -2060,6 +2082,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source).toContain("import { reportMenuJs } from './report-menu.js';");
     expect(source).toContain("import { roundPanelJs } from './round-panel.js';");
     expect(source).toContain("import { searchJs } from './search.js';");
+    expect(source).toContain("import { shelfJs } from './shelf.js';");
     expect(source).toContain("import { snackbarJs } from './snackbar.js';");
     expect(source).toContain("import { subjectNavJs } from './subject-nav.js';");
     expect(source).toContain("import { switcherJs } from './switcher.js';");
@@ -2101,7 +2124,8 @@ describe('generateFeatureModulesIndexSource', () => {
     );
     expect(source.indexOf("'./flight-summary.js'")).toBeLessThan(source.indexOf("'./fly.js'"));
     expect(source.indexOf("'./fly.js'")).toBeLessThan(source.indexOf("'./foundation.js'"));
-    expect(source.indexOf("'./foundation.js'")).toBeLessThan(source.indexOf("'./issue-triage.js'"));
+    expect(source.indexOf("'./foundation.js'")).toBeLessThan(source.indexOf("'./give-back.js'"));
+    expect(source.indexOf("'./give-back.js'")).toBeLessThan(source.indexOf("'./issue-triage.js'"));
     expect(source.indexOf("'./issue-triage.js'")).toBeLessThan(source.indexOf("'./landing.js'"));
     expect(source.indexOf("'./landing.js'")).toBeLessThan(source.indexOf("'./locale-data.js'"));
     expect(source.indexOf("'./locale-data.js'")).toBeLessThan(source.indexOf("'./locale.js'"));
@@ -2142,7 +2166,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source.indexOf("'./tour.js'")).toBeLessThan(source.indexOf("'./update.js'"));
     expect(source.indexOf("'./update.js'")).toBeLessThan(source.indexOf("'./versions.js'"));
     expect(source).toContain(
-      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyJs, foundationJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, versionsJs];',
+      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, versionsJs];',
     );
 
     const result = ts.transpileModule(source, {
@@ -2251,6 +2275,10 @@ describe('cross-checking the manifest against every relative import shell.ts dec
     'benchmarkCss',
     // …and the benchmark subject's section helper, fleet page only.
     'benchmarkSubjectHtml',
+    // The give-back panel's mount (epic 0007 slice 9): the same server-helper
+    // shape, fleet page only, hidden until its client fills it.
+    'giveBackHtml',
+    'shelfHtml',
     // ADR 0012 slice 2b (2026-09-26): the chunk composers pass the composed
     // chunks through these pure transforms (core's STRINGS.en narrowed, the
     // deferred chunks headed) — served-chunk assembly, never a splice.
@@ -3372,6 +3400,46 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     expect(await reconstructUpdateJs()).toBe(updateJs());
   });
 
+  /** shelfJs's own reconstruction: the zero-slot shape, no splices. */
+  async function reconstructShelfJs(): Promise<string> {
+    const shelfSource = readFileSync(SHELF_TS, 'utf8');
+    const spliceEntries = findSpliceManifest(shelfSource, SHELF_TS);
+    const resolvedBindings = await resolveManifestBindings(spliceEntries, FEATURES_DIR);
+    return (
+      await assembleFunctionFromManifest(
+        shelfSource,
+        'shelfJs',
+        resolvedBindings,
+        undefined,
+        SHELF_TS,
+      )
+    ).trim();
+  }
+
+  it('shelfJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/shelf.ts', async () => {
+    expect(await reconstructShelfJs()).toBe(shelfJs());
+  });
+
+  /** giveBackJs's own reconstruction: the zero-slot shape, no splices. */
+  async function reconstructGiveBackJs(): Promise<string> {
+    const giveBackSource = readFileSync(GIVE_BACK_TS, 'utf8');
+    const spliceEntries = findSpliceManifest(giveBackSource, GIVE_BACK_TS);
+    const resolvedBindings = await resolveManifestBindings(spliceEntries, FEATURES_DIR);
+    return (
+      await assembleFunctionFromManifest(
+        giveBackSource,
+        'giveBackJs',
+        resolvedBindings,
+        undefined,
+        GIVE_BACK_TS,
+      )
+    ).trim();
+  }
+
+  it('giveBackJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/give-back.ts', async () => {
+    expect(await reconstructGiveBackJs()).toBe(giveBackJs());
+  });
+
   async function reconstructFoundationJs(): Promise<string> {
     const foundationSource = readFileSync(FOUNDATION_TS, 'utf8');
     const spliceEntries = findSpliceManifest(foundationSource, FOUNDATION_TS);
@@ -4462,6 +4530,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('flightSummaryJs', await reconstructFlightSummaryJs());
     nestedOutputs.set('flyJs', await reconstructFlyJs());
     nestedOutputs.set('foundationJs', await reconstructFoundationJs());
+    nestedOutputs.set('giveBackJs', await reconstructGiveBackJs());
     nestedOutputs.set('issueTriageJs', await reconstructIssueTriageJs());
     nestedOutputs.set('landingJs', await reconstructLandingJs());
     nestedOutputs.set('localeDataJs', await reconstructLocaleDataJs());
@@ -4485,6 +4554,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('roundPanelJs', await reconstructRoundPanelJs());
     nestedOutputs.set('routingConsoleJs', await reconstructRoutingConsoleJs());
     nestedOutputs.set('searchJs', await reconstructSearchJs());
+    nestedOutputs.set('shelfJs', await reconstructShelfJs());
     nestedOutputs.set('subjectNavJs', await reconstructSubjectNavJs());
     nestedOutputs.set('tourJs', await reconstructTourJs());
     nestedOutputs.set('updateJs', await reconstructUpdateJs());
@@ -4727,6 +4797,14 @@ describe("reconstructing shell.ts's renderShell() byte-for-byte — the document
       return project === undefined
         ? `\n  <script src="/benchmark.js?v=${assetVersion()}" defer></script>`
         : '';
+    }
+    if (exprText === 'giveBackHtml(project)') {
+      // The give-back panel's mount: the same exported-helper call slot.
+      return giveBackHtml(project);
+    }
+    if (exprText === 'shelfHtml(project)') {
+      // The shelf's section: again the same slot.
+      return shelfHtml(project);
     }
     if (exprText === 'contextRailHtml(project)') {
       // the context rail's aside (epic 0021 slice 6), fleet page only.

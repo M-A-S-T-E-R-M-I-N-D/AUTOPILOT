@@ -56,7 +56,7 @@ describe('merged-head gating (fly.ts census)', () => {
 
   it('a firing on an unverified lane head runs the full test suite, so its green covers every commit it publishes (2026-09-26)', () => {
     expect(flySource).toMatch(
-      /return !laneHead\.verified && result\.gate\.spec\.test\s*\?\s*\{ \.\.\.scheduled, test: result\.gate\.spec\.test \}\s*:\s*scheduled;/,
+      /return !laneHead\.verified && flightGate\.test\s*\?\s*\{ \.\.\.scheduled, test: flightGate\.test \}\s*:\s*scheduled;/,
     );
   });
 

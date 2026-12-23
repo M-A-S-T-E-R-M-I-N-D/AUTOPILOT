@@ -79,19 +79,17 @@ export function mediaMin(name: BreakpointName): string {
 }
 
 /**
- * `sans` and `m3` are self-hosted (apps/dashboard/src/assets/fonts.ts — Inter
- * and Roboto, vendored OFL-1.1 from Google Fonts, `/fonts/*.woff2`) with the
- * prior system stack kept as the fallback for the fetch/parse window and any
- * consumer that never links the dashboard's font-face sheet. `m3` is the
- * Material 3 "Plain" typeface (m3.material.io/styles/typography); its
- * type-scale pass (`--type-*`, ./m3.ts, emitted via `css.ts`'s `m3Vars()`) is
- * live — `apps/dashboard/src/web/layout-css.ts`'s `.total-n` consumes it for
- * the fleet home's hero numbers (COCKPIT epic).
+ * `display` (headings and large figures) and `sans` (everything else) are
+ * self-hosted by the dashboard (apps/dashboard/src/assets/fonts.ts); Assistant
+ * carries the Hebrew, which Barlow does not have. The system stack stays as the
+ * fallback for the moment before a font arrives, and for any consumer that
+ * never links the dashboard's font-face sheet.
  */
 export const FONT = {
-  sans: '"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+  display:
+    '"Barlow Condensed", "Assistant", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
+  sans: '"Barlow", "Assistant", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
   mono: 'ui-monospace, "Cascadia Code", "JetBrains Mono", Menlo, monospace',
-  m3: '"Roboto", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
 } as const;
 
 export const MOTION = {

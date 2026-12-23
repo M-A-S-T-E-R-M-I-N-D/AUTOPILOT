@@ -13,7 +13,7 @@ import { STRINGS, translate, type StringKey } from '../src/strings.js';
 const LATIN_SCRIPT_KEYS: ReadonlySet<StringKey> = new Set<StringKey>([
   'personaGenius',
   // The Settings popover's font choice names the typeface itself (epic 0029).
-  'prefFontInter',
+  'prefFontBarlow',
   'personaArchitect',
   'flightRowWatchdogSuffix',
   'connectCliVersion',

@@ -1,6 +1,6 @@
 {
   "name": "autopilot-monorepo",
-  "version": "0.59.1",
+  "version": "0.60.0",
   "private": true,
   "description": "AUTOPILOT — a standalone, open-source, cross-platform autonomous engineering agent. By MΔSTERMIND.",
   "license": "Apache-2.0",
@@ -59,6 +59,8 @@
     "cockpit-metrics": "pnpm run build && node scripts/cockpit-metrics.mjs",
     "architecture:update": "node scripts/architecture/generate-diagram.mjs",
     "citation:update": "node scripts/citation/generate-citation.mjs",
+    "brand:export": "node scripts/brand/export.mjs",
+    "docs:site": "node scripts/docs/site/build.mjs",
     "docs:status": "node scripts/docs/refresh-status.mjs",
     "data-model:update": "pnpm run build && node scripts/data-model/generate-doc.mjs",
     "contrast-matrix:update": "pnpm run build && node scripts/tokens/generate-contrast-matrix.mjs",

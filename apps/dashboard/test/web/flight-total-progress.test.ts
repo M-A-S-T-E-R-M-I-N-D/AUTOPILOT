@@ -150,6 +150,10 @@ describe('the fly bar TOTAL flight progress bar', () => {
     expect(bar?.getAttribute('tabindex')).toBe('0');
     expect(label?.hidden).toBe(false);
     expect(label?.textContent).toContain('1m 5s elapsed');
+    // The strap: four parts, two of them sewn, the third in the air.
+    expect(bar?.getAttribute('data-firings')).toBe('4');
+    expect(bar?.style.getPropertyValue('--firings')).toBe('4');
+    expect(bar?.style.getPropertyValue('--flown')).toBe('2');
     expect(label?.textContent).toContain('2 / 4 firing(s)');
     expect(label?.textContent).toContain('$6.00 so far');
     expect(label?.textContent).toContain('50%');

@@ -41,6 +41,9 @@ test.describe('dashboard boot smoke', () => {
       '404 /api/contributor-issues',
       '404 /api/donations',
       '404 /api/fly',
+      // GIVE-BACK reads its consent once at load (epic 0007 slice 9); the fixture
+      // wires none, and the panel stays hidden, same class as the rest.
+      '404 /api/give-back',
       '404 /api/pool-client',
       '404 /api/pr-review',
       // publicity self-init poll — the panel extracted to web/features/ (epic

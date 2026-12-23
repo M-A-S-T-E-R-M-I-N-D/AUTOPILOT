@@ -17,7 +17,8 @@ import type { FleetLaunchApi } from '../flight/fleet-launch-api.js';
 export interface RestartGuard {
   /** A rebuild for a self-restart is under way. */
   pending: boolean;
-  /** Fleet launches still starting their lanes. */
+  /** Launches still under way: a fleet starting its lanes, or a give-back
+   *  flight between its public claim and its takeoff. */
   launches: number;
 }
 

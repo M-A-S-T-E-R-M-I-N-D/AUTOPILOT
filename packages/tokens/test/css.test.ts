@@ -22,8 +22,8 @@ describe('css generation', () => {
     expect(vars['--radius-md']).toBe('0.5rem');
     expect(vars['--text-xl']).toBe('clamp(1.25rem, 1.1rem + 0.75vw, 1.5rem)');
     expect(vars['--font-mono']).toContain('monospace');
-    expect(vars['--font-sans']).toContain('"Inter"'); // self-hosted (M3 design foundation)
-    expect(vars['--font-m3']).toContain('"Roboto"'); // the type-scale pass's typeface (live — see the next test)
+    expect(vars['--font-sans']).toContain('"Barlow"');
+    expect(vars['--font-display']).toContain('"Barlow Condensed"');
     expect(vars['--duration-fast']).toBe('120ms');
     expect(vars['--duration-normal']).toBe('240ms');
     expect(vars['--ease']).toBe('cubic-bezier(0.16, 1, 0.3, 1)');

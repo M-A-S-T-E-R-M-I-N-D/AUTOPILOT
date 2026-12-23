@@ -19,6 +19,7 @@
  * states the caps in force — and `go` is simply "no block".
  */
 
+import type { WorkshopFact } from './workshop-facts.js';
 import { compareSemver } from '@autopilot/engine';
 import type { DoctorCheck } from '../control/types.js';
 import { firingEngineCli, type NonClaudeEngine } from './firing-engine.js';
@@ -59,9 +60,14 @@ function unverifiedCliCheck(printed: string, authDescription: string): Preflight
   };
 }
 
-/** The `claude-cli` check: missing BLOCKS, older than the verified floor
- *  BLOCKS, a version that cannot be read WARNS, anything else is info. */
-function claudeCliCheck(cli: PreflightFacts['cli'], authDescription: string): PreflightCheck {
+const SIGNED_OUT =
+  'Claude Code is not signed in on this PC — run `claude` once in a terminal and sign in, then fire again';
+
+/** The `claude-cli` check: missing BLOCKS, signed out BLOCKS a Claude flight,
+ *  older than the verified floor BLOCKS, a version that cannot be read WARNS,
+ *  anything else is info. */
+function claudeCliCheck(facts: PreflightFacts): PreflightCheck {
+  const { cli, authDescription } = facts;
   if (!cli.found) {
     return {
       level: 'block',
@@ -69,6 +75,10 @@ function claudeCliCheck(cli: PreflightFacts['cli'], authDescription: string): Pr
       ok: false,
       detail: '`claude` is not on the PATH — install Claude Code and sign in once before flying',
     };
+  }
+  const signedOut = cli.signedIn === false;
+  if (signedOut && facts.engine.kind === 'claude') {
+    return { level: 'block', name: 'claude-cli', ok: false, detail: SIGNED_OUT };
   }
   if (cli.version === null) return unverifiedCliCheck('(version unknown)', authDescription);
   const version = semverIn(cli.version);
@@ -81,6 +91,8 @@ function claudeCliCheck(cli: PreflightFacts['cli'], authDescription: string): Pr
       detail: `claude ${version} is older than ${MIN_CLAUDE_CODE_VERSION}, ${VERIFIED_FLOOR} — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run \`claude update\``,
     };
   }
+  // The writer of a Codex or Gemini lane works without it; its reviewer does not.
+  if (signedOut) return { level: 'warn', name: 'claude-cli', ok: true, detail: SIGNED_OUT };
   return {
     level: 'info',
     name: 'claude-cli',
@@ -135,12 +147,23 @@ export interface PreflightFacts {
   /** Heads kept aside under `refs/autopilot/parked` — unfinished units
    *  waiting for the operator. */
   readonly parkedHeads: number;
-  readonly cli: { readonly found: boolean; readonly version: string | null };
+  readonly cli: {
+    readonly found: boolean;
+    readonly version: string | null;
+    /** What `claude auth status` answered, present only when it said, and
+     *  only for a flight on Claude Code's own login. */
+    readonly signedIn?: boolean;
+  };
   /** A Codex or Gemini lane still needs `claude`: the commit reviewer and
    *  the merge-escalation agent stay on it. */
   readonly engine: EngineFact;
   readonly authDescription: string;
   readonly caps: { readonly wallClockMin: number; readonly idleMin: number };
+  /** The labels of the commands that would check this project's work; empty
+   *  when it has none. An install is not one of them. */
+  readonly gate: readonly string[];
+  /** Present only for a workshop (workshop-facts.ts). */
+  readonly workshop?: WorkshopFact;
   /** Lanes this launch will run (1 for a plain flight). */
   readonly laneCount: number;
 }
@@ -209,6 +232,48 @@ function engineCheck(engine: EngineFact): PreflightCheck | null {
   };
 }
 
+/** NO GATE IS NOT GREEN (2026-12-23): a flight without one may fly, but its
+ *  operator should know before it spends that no commit will count as shipped. */
+function gateCheck(labels: readonly string[]): PreflightCheck {
+  return labels.length === 0
+    ? {
+        level: 'warn',
+        name: 'gate',
+        ok: true,
+        detail:
+          'nothing checks this project: no test, build or lint command was found, so every commit is recorded as unchecked and none counts as shipped — add a test command first',
+      }
+    : { level: 'info', name: 'gate', ok: true, detail: `checked by ${labels.join(' · ')}` };
+}
+
+/** A workshop flies only with a card that works and a tool that is there. */
+export function workshopCheck(workshop: WorkshopFact): PreflightCheck {
+  const block = (detail: string): PreflightCheck => ({
+    level: 'block',
+    name: 'workshop',
+    ok: false,
+    detail,
+  });
+  if (workshop.kind === 'broken')
+    return block(
+      `this folder is a workshop, but its card is broken, so nothing would check what it makes: ${workshop.problem}`,
+    );
+  const { tool, needs, found } = workshop;
+  if (found === false)
+    return block(
+      `${needs} is not on the PATH. This workshop makes things with ${tool}: install it, add its folder to the PATH, and start the dashboard again`,
+    );
+  return {
+    level: 'info',
+    name: 'workshop',
+    ok: true,
+    detail:
+      found === true
+        ? `makes things with ${tool} (${needs} found)`
+        : `makes things with ${tool}${needs === null ? '' : `; it needs ${needs}, which was not looked for`}`,
+  };
+}
+
 export function evaluatePreflight(facts: PreflightFacts): PreflightReport {
   const checks: PreflightCheck[] = [];
 
@@ -253,10 +318,14 @@ export function evaluatePreflight(facts: PreflightFacts): PreflightReport {
     });
   }
 
-  checks.push(claudeCliCheck(facts.cli, facts.authDescription));
+  checks.push(claudeCliCheck(facts));
 
   const engine = engineCheck(facts.engine);
   if (engine !== null) checks.push(engine);
+
+  // A broken card is the reason there is no gate; one line says it.
+  if (facts.workshop?.kind !== 'broken') checks.push(gateCheck(facts.gate));
+  if (facts.workshop !== undefined) checks.push(workshopCheck(facts.workshop));
 
   if (facts.freeBytes !== null && facts.freeBytes < MIN_FREE_BYTES_BLOCK) {
     checks.push({

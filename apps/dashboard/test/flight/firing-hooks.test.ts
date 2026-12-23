@@ -46,6 +46,8 @@ function outcomeWithRecord(
     item: string | null;
     completion: 'slice' | 'complete' | null;
     sha: string | null;
+    gateResult: string;
+    iterMetrics: string;
   }>,
 ): FiringOutcome {
   return {
@@ -239,6 +241,39 @@ describe('markTaskDoneIfShipped', () => {
     );
     expect(result).toBeUndefined();
     expect(taskStatus('web-a')).toBe('queued');
+  });
+
+  it('sets a finished task aside for the operator when nothing checked the commit', async () => {
+    createTask(store, { id: 'web-a', projectId: 'p1', title: 'Some task', createdAt: 1 });
+    createTask(store, { id: 'web-b', projectId: 'p1', title: 'Another task', createdAt: 1 });
+    const unchecked = { shipped: false, gateResult: 'unchecked' } as const;
+    await markTaskDoneIfShipped(
+      store,
+      'p1',
+      outcomeWithRecord({ ...unchecked, item: 'web-a', completion: 'complete' }),
+      fakeVcs(),
+    );
+    await markTaskDoneIfShipped(
+      store,
+      'p1',
+      outcomeWithRecord({ ...unchecked, item: 'web-b', completion: 'slice' }),
+      fakeVcs(),
+    );
+    expect(taskStatus('web-a')).toBe('deferred');
+    expect(taskStatus('web-b')).toBe('queued');
+  });
+
+  it('sets the claimed task aside when an unchecked firing named none', async () => {
+    createTask(store, { id: 'web-a', projectId: 'p1', title: 'Some task', createdAt: 1 });
+    createTask(store, { id: 'web-b', projectId: 'p1', title: 'Another task', createdAt: 1 });
+    const unchecked = { shipped: false, gateResult: 'unchecked' } as const;
+    const fire = (record: Parameters<typeof outcomeWithRecord>[0], claimed: string) =>
+      markTaskDoneIfShipped(store, 'p1', outcomeWithRecord(record), fakeVcs(), claimed);
+    await fire({ ...unchecked, item: 'inferred', iterMetrics: 'inferred' }, 'web-a');
+    // It said that it worked on something else, so the claimed task is still to do.
+    await fire({ ...unchecked, item: 'a typo', iterMetrics: 'ok' }, 'web-b');
+    expect(taskStatus('web-a')).toBe('deferred');
+    expect(taskStatus('web-b')).toBe('queued');
   });
 
   it('does nothing when shipped but no item was self-reported', async () => {

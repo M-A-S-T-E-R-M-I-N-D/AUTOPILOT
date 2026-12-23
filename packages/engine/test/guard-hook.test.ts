@@ -172,6 +172,33 @@ describe('guard-hook stdin/stdout shim', () => {
     expect(exitCodes).toEqual([0]);
   });
 
+  it.each([
+    ['Claude', { tool_name: 'Bash', tool_input: { command: 'ls' } }, '"permissionDecision":"deny"'],
+    [
+      'Gemini',
+      {
+        hook_event_name: 'BeforeTool',
+        tool_name: 'run_shell_command',
+        tool_input: { command: 'ls' },
+      },
+      '"decision":"deny"',
+    ],
+  ])('fails CLOSED when the guard itself breaks, for %s', async (_cli, payload, deny) => {
+    vi.doMock('../src/guard-outbound.js', () => ({
+      outboundDenial: () => {
+        throw new RangeError('stack');
+      },
+    }));
+    try {
+      const { output, exitCodes } = await runGuardHook('/work/sbx', [JSON.stringify(payload)]);
+      expect(output).toContain(deny);
+      expect(output).toContain('GUARD FAILED');
+      expect(exitCodes).toEqual([0]);
+    } finally {
+      vi.doUnmock('../src/guard-outbound.js');
+    }
+  });
+
   it('fails CLOSED (a deny, exit 0) when the target root is empty', async () => {
     const payload = JSON.stringify({
       tool_name: 'Bash',

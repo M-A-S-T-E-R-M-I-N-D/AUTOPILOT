@@ -138,7 +138,8 @@ function refreshPoolClientProjectOptions() {
     var matches = [];
     for (var j = 0; j < lastPoolClientProjects.length; j++) {
       var proj = lastPoolClientProjects[j];
-      if (repo && proj.githubRepo && String(proj.githubRepo).toLowerCase() === repo) matches.push(proj);
+      var repos = [proj.githubRepo].concat(proj.githubRemotes || []);
+      if (repo && repos.some(function (r) { return r && String(r).toLowerCase() === repo; })) matches.push(proj);
     }
     sel.replaceChildren();
     if (matches.length !== 1) {

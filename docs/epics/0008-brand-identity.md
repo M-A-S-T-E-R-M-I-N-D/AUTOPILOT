@@ -5,6 +5,11 @@ SPDX-License-Identifier: Apache-2.0
 
 # 0008. Brand identity — the goggles mark: a pilot you can trust, a face you never see
 
+**2026-12-22: the owner chose a new drawing of the goggles, split-lens with a
+padded mask and a wide strap.** The current shape, colours and rules are in
+[BRAND.md](../BRAND.md). Everything below about round lenses, pad rings, strap
+ticks and the `crafted`/`stamp` variants is the history of the earlier mark.
+
 Status: Active — the goggles mark + brandmark modules landed
 (`src/assets/goggles-mark.ts`, `src/assets/brandmark.ts`), the masthead
 lockup/favicon/manifest are wired into the shell, and slice 2 is complete:

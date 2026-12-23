@@ -131,7 +131,9 @@ describe('display & accessibility preferences', () => {
     const css = layoutCss();
     expect(css).toContain('html[data-text="sm"] { font-size: 93.75%; }');
     expect(css).toContain('html[data-text="xl"] { font-size: 125%; }');
-    expect(css).toContain('html[data-font="mono"] { --font-sans: var(--font-mono); }');
+    expect(css).toContain(
+      'html[data-font="mono"] { --font-sans: var(--font-mono); --font-display: var(--font-mono); }',
+    );
     expect(css).toMatch(/html\[data-density="compact"\] \{ --space-1:/);
     expect(css).toMatch(/html\[data-density="relaxed"\] \{ --space-1:/);
     expect(css).toContain('html[data-motion="reduce"] *,');

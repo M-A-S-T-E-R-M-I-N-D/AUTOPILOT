@@ -2,51 +2,41 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The goggles mark's numeric shape (epic 0008 slice 2; pad silhouette added
- * per founder direction 2026-08-20 — the mark must read as vintage Army Air
- * Corps D-1 flying goggles, not modern sunglasses) — the ONE geometry source
- * both the vector SVG (`goggles-mark.ts`) and the raster favicon pipeline
- * (`brandmark.ts`) draw two padded lenses, a bridge, and strap hints from,
- * so a future shape tweak edits one place instead of drifting the vector and
- * raster renditions apart.
+ * The shape of the AUTOPILOT mark: split-lens flying goggles, a padded leather
+ * mask with two angled panes a side and a wide strap. This is the one place it
+ * is drawn. The SVG (`goggles-mark.ts`) and the PNG and ICO files
+ * (`brandmark.ts`) both read these paths.
+ *
+ * Only the right half is written down, on a 64-unit canvas; the left half is
+ * its mirror image about x = 32. The paths use M, L, Q and Z only, which is
+ * what `path-polygon.ts` can turn into points.
  */
 
-export const VIEWBOX = 32;
+export const VIEWBOX = 64;
+/** Corner radius of the icon tile, as a share of its width. */
 export const CORNER_RATIO = 0.22;
-/** Outer radius of each padded eyecup — unchanged from the original flat lens so overall footprint/legibility stays validated. */
-export const LENS_R = 5.5;
-/** Inner radius of the glass, seated inside the pad — the gap between GLASS_R and LENS_R is the visible leather-pad ring. */
-export const GLASS_R = 3.4;
-export const LEFT_CX = 10;
-export const RIGHT_CX = 22;
-export const CY = 17;
-export const STRUT_WIDTH = 1.6;
-/**
- * Strap ticks are short and diagonal, so a hairline stroke anti-aliases away
- * almost entirely at a true 16px favicon render (unlike the bridge, which is
- * long enough to survive at `STRUT_WIDTH`) — wider than the bridge on
- * purpose so the strap hint stays legible at the smallest real icon size,
- * not just as a >64px preview.
- */
-export const STRAP_WIDTH = 3.2;
 
-export interface Segment {
-  readonly x1: number;
-  readonly y1: number;
-  readonly x2: number;
-  readonly y2: number;
+/** The leather pad, half of the nose bridge, and the strap out to the edge. */
+export const PAD =
+  'M32 22.5 Q35.5 17 43 16.4 L50 16.4 Q57.6 16.8 59.6 23 L64 23 L64 36 L59.8 36 Q57 49.6 45.5 49.6 Q36.6 49.6 33.8 38.4 Q33 36 32 36 Z';
+/** The front pane. */
+export const PANE = 'M37.6 27.4 Q38.2 21.8 44 21.6 L48.6 21.6 L46.4 44.3 Q38.4 44.6 37.6 31.6 Z';
+/** The side pane, past the seam. */
+export const SIDE = 'M51 21.8 Q55.6 22.6 55.4 29.4 Q55 41.4 48.8 43.8 Z';
+/** Both panes as one, for small sizes where the seam would only blur. */
+export const WHOLE =
+  'M38 27 Q38.6 21.8 44 21.6 L49.4 21.6 Q55.6 22 55.4 29.4 Q54.8 44.4 46 44.4 Q38.4 44.4 38 31.6 Z';
+
+/** Where the strap meets the edge of the canvas; a wide card continues it from here. */
+export const STRAP_TOP = 23;
+export const STRAP_BOTTOM = 36;
+
+/** The largest size, in pixels, that still gets the undivided glass. */
+export const SMALL_MAX_PX = 48;
+
+export type MarkDetail = 'full' | 'small';
+
+/** The glass shapes of the right half at one level of detail. */
+export function glassPaths(detail: MarkDetail): readonly string[] {
+  return detail === 'small' ? [WHOLE] : [PANE, SIDE];
 }
-
-/** The bridge overlaps each lens edge by 0.5 so the join reads as one solid piece, not a gap. */
-export const BRIDGE: Segment = {
-  x1: LEFT_CX + LENS_R - 0.5,
-  y1: CY,
-  x2: RIGHT_CX - LENS_R + 0.5,
-  y2: CY,
-};
-
-/** Two short outward ticks off each lens's outer-upper edge — the strap disappearing off-canvas. */
-export const STRAPS: readonly Segment[] = [
-  { x1: 5.2, y1: 14.3, x2: 2, y2: 10.5 },
-  { x1: 26.8, y1: 14.3, x2: 30, y2: 10.5 },
-];

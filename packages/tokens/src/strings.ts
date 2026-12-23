@@ -1097,8 +1097,8 @@ const EN_STRINGS = {
   // more baked-in 🛡️ glyph — the callers pass tipChip() a shield icon.
   flightGuardChip: '{n} blocked',
   flightGuardChipTip:
-    'The containment/read-hygiene guard denied {n} tool call(s) during this firing — it tried to step outside its boundary and was stopped.',
-  flightGuardChipAria: 'guard blocked {n} tool call(s) this firing (containment / read-hygiene)',
+    'The guard denied {n} tool call(s) during this firing. Each was stopped before it ran.',
+  flightGuardChipAria: 'guard blocked {n} tool call(s) this firing',
   // The commit-review chip (commitReviewChipMeta in web/anomaly.ts, board
   // ap-mui3cjp9-3) on a flight log row whose independent diff review flagged
   // something. {n} is the finding count and {top} the most severe finding
@@ -1592,6 +1592,55 @@ const EN_STRINGS = {
     'Also queue a local board task on this project when claiming — leave unset to only claim on GitHub.',
   poolClaim: 'Claim',
   poolClaimAnyway: 'Claim anyway',
+  // GIVE-BACK (epic 0007 slice 9): web/features/give-back.ts.
+  giveBackTitle: 'Fly for AUTOPILOT',
+  giveBackIntro:
+    'Give some of your flights to the project itself. They run on your account and use your quota. Your choice stays on this machine.',
+  giveBackWhen: 'When to contribute',
+  giveBackOff: 'Never',
+  giveBackSuggest: 'Suggest one, and I press the button',
+  giveBackAuto: 'Automatically, after my own flights',
+  giveBackEvery: 'After this many landed flights',
+  giveBackCap: 'Spend at most, in $ per contribution',
+  giveBackConsent:
+    'I agree: after that many of my flights land, one more starts by itself, on my quota and up to this amount, plus small checks around the flight. It claims the GitHub issue in public under my name, or goes on with an agent-ok issue I already claimed. A pull request opens only when I press for it.',
+  giveBackSave: 'Save',
+  giveBackSaved: 'Saved.',
+  giveBackOffer: 'Up next:',
+  giveBackOfferResume: 'You already claimed this one:',
+  giveBackFly: 'Claim and fly',
+  giveBackResume: 'Continue',
+  giveBackFlyConfirm:
+    'Claim #{number} in public under your GitHub name, then fly one firing on it, up to ${cap}?',
+  giveBackResumeTip: 'Flies one more firing on #{number}, up to ${cap}.',
+  giveBackFlying:
+    'Flying #{number}. When it lands, review the work and press Contribute upstream to send it.',
+  giveBackCount: '{since} of {every} flights landed since the last contribution.',
+  giveBackLastOk: 'The last contribution started on {date}.',
+  giveBackLastFailed: 'The last try, on {date}, did not start.',
+  giveBackWhyOutdated: 'This AUTOPILOT is not the newest version. Update it first.',
+  giveBackWhyVersion: 'The newest version could not be checked. Check the connection and reload.',
+  giveBackWhyCheckout:
+    'No project here is a copy of AUTOPILOT. Clone it or your fork of it, and add the folder as a project. A fork needs the original as a second remote.',
+  giveBackWhyIdentity: 'GitHub CLI is not signed in. Run: gh auth login',
+  giveBackWhyNothing: 'No free issue fits right now.',
+  giveBackWhyDelivery:
+    'You already hold a pool issue. If its work is done, review it and press Contribute upstream on its project. The next contribution starts once that issue is closed.',
+  giveBackWhyChanged: 'The issue on offer has changed. Look at the new one and try again.',
+  giveBackWhyFlying: 'Another flight is up. Try again when it lands.',
+  giveBackWhyPreflight:
+    'The AUTOPILOT folder is not ready to fly. Check it for uncommitted changes.',
+  giveBackWhyClaim: 'The claim did not go through on GitHub, so nothing was flown.',
+  giveBackWhyTwo:
+    'More than one project here is a copy of AUTOPILOT. Keep only one of them registered.',
+  giveBackWhyTurnedOff:
+    'It was turned off, so nothing was flown. An issue it had already claimed stays yours on GitHub.',
+  giveBackWhyNotQueued:
+    'The issue is claimed on GitHub but could not be added to the board, so nothing was flown.',
+  giveBackWhyFailed: 'Something went wrong while checking. Reload to try again.',
+  giveBackRange: 'Use 1 to 100 flights and $2 to $25.',
+  giveBackWhyStart:
+    'The issue is claimed, but the flight did not start. Press Continue to try again.',
   // DISPLAY & ACCESSIBILITY (epic 0029 slice 1): the Settings popover.
   settingsNav: 'Display and accessibility',
   settingsTip: 'Display and accessibility settings',
@@ -1601,7 +1650,7 @@ const EN_STRINGS = {
   prefTextLg: 'Large',
   prefTextXl: 'Larger',
   prefFont: 'Font',
-  prefFontInter: 'Inter',
+  prefFontBarlow: 'Barlow',
   prefFontSystem: 'System',
   prefFontMono: 'Mono',
   prefDensity: 'Spacing',
@@ -1655,7 +1704,7 @@ const EN_STRINGS = {
   anomalyWhatNearMissRecurring: 'One near-miss class stayed nonzero across consecutive flights.',
   anomalyActionNearMissRecurring:
     'Open the near-miss ritual. A near-miss that recurs is an incident waiting for its day.',
-  anomalyWhatGuardDenial: 'The containment or read-hygiene guard blocked a tool call.',
+  anomalyWhatGuardDenial: 'The guard blocked a tool call.',
   anomalyActionGuardDenial:
     'Read the denied target. A firing that tries to leave its folder is either mis-scoped or confused; the guard held.',
   anomalyWhatSyncBackRefusal: "A lane's sync-back into the flight branch was refused.",
@@ -1919,7 +1968,19 @@ const EN_STRINGS = {
   fleetLaunched: 'Fleet launched.',
   fleetLaunchFailed: 'Fleet launch failed.',
   fleetLaunchDashboardDown: 'Fleet launch failed — is the dashboard still running?',
-  flightProgressLabel: '{elapsed} elapsed · {progress} ({pct}%){eta}',
+  flightProgressLabel: '{elapsed} elapsed · {now} · {progress} ({pct}%){eta}',
+  // web/flight-result.ts: what a flight does now, and what it left behind.
+  flyNowPreparing: 'getting ready',
+  flyNowReading: 'reading the project',
+  flyNowWorking: 'working',
+  flyNowChecking: 'running the checks',
+  flyNowSaving: 'saving the change and checking it',
+  flyResultMade: 'Finished at {time}. Made: “{made}”. It is saved in {folder}',
+  flyResultUnchecked:
+    'Finished at {time}. Made: “{made}”. It is saved in {folder}, but nothing tested it: this project has no checks.',
+  flyResultWaiting:
+    'Finished at {time}. “{made}” is kept, but not in your folder yet. The card of {name} below says why.',
+  flyResultNothing: 'Finished at {time}. Nothing was kept from {name}; its card below says why.',
   flightProgressSpentOfTotal: '{spent} of ${total} total',
   flightProgressFiringsSoFar: '{done} / {count} firing(s) · {spent} so far',
   // {spent} when a Codex or Gemini firing reported no price (epic 0036).
@@ -2192,7 +2253,7 @@ const EN_STRINGS = {
   flightDebriefTotalDurationAria: 'total duration: {amount}',
   flightDebriefGuardDenialSingular: '{count} guard denial',
   flightDebriefGuardDenialPlural: '{count} guard denials',
-  flightDebriefGuardDenialTip: 'PreToolUse containment/read-hygiene hits this flight',
+  flightDebriefGuardDenialTip: 'Tool calls the guard blocked this flight',
   flightDebriefRemediationSingular: '{count} auto-remediation',
   flightDebriefRemediationPlural: '{count} auto-remediations',
   flightDebriefRemediationTip: 'Mechanical RemediatingGate auto-fixes this flight',
@@ -2425,6 +2486,24 @@ const EN_STRINGS = {
   obAddSampleBody:
     'Copies a small real project into a folder of your own, so you have something to fly before you risk anything you care about.',
   obAddSampleAction: 'Add it',
+  obMake: 'Or make something with another tool',
+  obMakeBody:
+    'A workshop holds small recipes, and a tool on your computer turns them into a sound or a picture. AUTOPILOT writes the recipe and checks the result.',
+  obMakeNone: 'This installation brings no workshops.',
+  obMakeFound: '{needs} found',
+  obMakeMissing: '{needs} not found. Install it, then restart the dashboard.',
+  obMakeNeeds: 'Needs {needs}',
+  obMakePage: '{tool}, official page',
+  obMakeAdd: 'Add the {tool} workshop',
+  shelfTitle: 'Made in your workshops',
+  shelfIntro: 'The check says that each piece is in order. Whether it is good is for you to say.',
+  shelfMadeWith: 'Made with {tool}',
+  shelfKeep: 'Keep',
+  shelfAgain: 'Try again',
+  shelfKept: 'Kept',
+  shelfAsked: 'Asked for another version. It waits on the board',
+  shelfNotSaved: 'Your answer was not saved. Try once more',
+  shelfMore: 'Show all',
   obLockOn: 'Lock on the folder',
   obLockOnBody:
     'Point the Fly bar at the folder you want worked on. Adding the sample fills this in for you.',
@@ -2978,9 +3057,8 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     liveFocusTask: 'עובדת על: {name}',
     liveFocusTaskTip: 'משימת הלוח שההפעלה הזו עובדת עליה במפורש',
     flightGuardChip: '{n} נחסמו',
-    flightGuardChipTip:
-      'שומר ההכלה/היגיינת הקריאה דחה {n} קריאות כלים במהלך ההפעלה הזו — היא ניסתה לחרוג מהגבול שלה ונעצרה.',
-    flightGuardChipAria: 'השומר חסם {n} קריאות כלים בהפעלה הזו (הכלה / היגיינת קריאה)',
+    flightGuardChipTip: 'השומר דחה {n} קריאות כלים בהפעלה הזו. כל אחת נעצרה לפני שרצה.',
+    flightGuardChipAria: 'השומר חסם {n} קריאות כלים בהפעלה הזו',
     flightReviewChip: '{n} סומנו',
     flightReviewChipTip:
       'סוקר בלתי תלוי קרא את השינויים של ההפעלה הזו אחרי שהשער עבר וסימן {n} בעיות אפשריות — לידיעה בלבד, פסק הדין של השער נשאר בתוקף. החמורה ביותר: {top}',
@@ -3212,6 +3290,50 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
       'מוסיף גם משימת לוח מקומית לפרויקט הזה בעת התביעה — השאירו ללא בחירה כדי לתבוע רק ב-GitHub.',
     poolClaim: 'תבע',
     poolClaimAnyway: 'תבע בכל זאת',
+    giveBackTitle: 'טיסה בשביל AUTOPILOT',
+    giveBackIntro:
+      'אפשר לתרום חלק מהטיסות שלך לפרויקט עצמו. הן רצות על החשבון שלך ומשתמשות במכסה שלך. הבחירה נשמרת רק במחשב הזה.',
+    giveBackWhen: 'מתי לתרום',
+    giveBackOff: 'אף פעם',
+    giveBackSuggest: 'להציע לי משימה, והלחיצה היא שלי',
+    giveBackAuto: 'אוטומטית, אחרי הטיסות שלי',
+    giveBackEvery: 'אחרי כמה טיסות שנחתו',
+    giveBackCap: 'תקרת הוצאה לכל תרומה, בדולרים',
+    giveBackConsent:
+      'קראתי ואני מאשר/ת: אחרי שמספר הטיסות הזה נוחת, מתחילה לבד עוד טיסה אחת, על המכסה שלי ועד הסכום הזה, ועוד בדיקות קטנות סביב הטיסה. היא תובעת משימה ב-GitHub בפומבי ובשמי, או ממשיכה משימת agent-ok שכבר תבעתי. pull request נפתח רק בלחיצה שלי.',
+    giveBackSave: 'שמור',
+    giveBackSaved: 'נשמר.',
+    giveBackOffer: 'הבאה בתור:',
+    giveBackOfferResume: 'את המשימה הזו כבר תבעת:',
+    giveBackFly: 'תבע וטוס',
+    giveBackResume: 'המשך',
+    giveBackFlyConfirm:
+      'לתבוע את #{number} בפומבי בשם ה-GitHub שלך, ואז להטיס עליה הפעלה אחת, עד ${cap}?',
+    giveBackResumeTip: 'מטיס עוד הפעלה אחת על #{number}, עד ${cap}.',
+    giveBackFlying:
+      '#{number} באוויר. אחרי הנחיתה כדאי לעבור על העבודה וללחוץ "תרום למאגר המקור" כדי לשלוח אותה.',
+    giveBackCount: '{since} מתוך {every} טיסות נחתו מאז התרומה האחרונה.',
+    giveBackLastOk: 'התרומה האחרונה התחילה ב-{date}.',
+    giveBackLastFailed: 'הניסיון האחרון, ב-{date}, לא התחיל.',
+    giveBackWhyOutdated: 'זו לא הגרסה העדכנית של AUTOPILOT. קודם צריך לעדכן.',
+    giveBackWhyVersion: 'לא הצלחנו לבדוק מהי הגרסה העדכנית. כדאי לבדוק את החיבור ולטעון מחדש.',
+    giveBackWhyCheckout:
+      'אין כאן פרויקט שהוא עותק של AUTOPILOT. צריך לשכפל אותו או את ה-fork שלך ולהוסיף את התיקייה כפרויקט. ב-fork צריך גם remote שני שמצביע למקור.',
+    giveBackWhyIdentity: '‏GitHub CLI לא מחובר. להריץ: gh auth login',
+    giveBackWhyNothing: 'אין כרגע משימה פנויה שמתאימה.',
+    giveBackWhyDelivery:
+      'כבר יש לך משימה תפוסה. אם העבודה עליה גמורה, כדאי לעבור עליה וללחוץ "תרום למאגר המקור" בפרויקט שלה. התרומה הבאה תתחיל אחרי שהמשימה תיסגר.',
+    giveBackWhyChanged: 'המשימה המוצעת השתנתה. כדאי לעבור על החדשה ולנסות שוב.',
+    giveBackWhyFlying: 'טיסה אחרת באוויר. אפשר לנסות שוב אחרי שתנחת.',
+    giveBackWhyPreflight:
+      'התיקייה של AUTOPILOT לא מוכנה לטיסה. כדאי לבדוק אם יש בה שינויים שלא נשמרו בקומיט.',
+    giveBackWhyClaim: 'התביעה לא עברה ב-GitHub, ולכן שום דבר לא טס.',
+    giveBackWhyTwo: 'יש כאן יותר מפרויקט אחד שהוא עותק של AUTOPILOT. צריך להשאיר רק אחד מהם רשום.',
+    giveBackWhyTurnedOff: 'המנגנון כבוי, ולכן שום דבר לא טס. משימה שכבר נתבעה נשארת שלך ב-GitHub.',
+    giveBackWhyNotQueued: 'המשימה נתבעה ב-GitHub אבל לא נוספה ללוח, ולכן שום דבר לא טס.',
+    giveBackWhyFailed: 'משהו השתבש בבדיקה. אפשר לטעון מחדש ולנסות שוב.',
+    giveBackRange: 'אפשר לבחור 1 עד 100 טיסות, ו-2 עד 25 דולר.',
+    giveBackWhyStart: 'המשימה נתבעה, אבל הטיסה לא התחילה. אפשר ללחוץ על המשך כדי לנסות שוב.',
     settingsNav: 'תצוגה ונגישות',
     settingsTip: 'הגדרות תצוגה ונגישות',
     prefText: 'גודל טקסט',
@@ -3220,7 +3342,7 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     prefTextLg: 'גדול',
     prefTextXl: 'גדול יותר',
     prefFont: 'גופן',
-    prefFontInter: 'Inter',
+    prefFontBarlow: 'Barlow',
     prefFontSystem: 'מערכת',
     prefFontMono: 'רוחב קבוע',
     prefDensity: 'ריווח',
@@ -3266,7 +3388,7 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     anomalyWhatNearMissRecurring: 'מחלקת כמעט-תקרית אחת נשארה לא-אפס לאורך טיסות רצופות.',
     anomalyActionNearMissRecurring:
       'פתחו את טקס הכמעט-תקריות. כמעט-תקרית שחוזרת היא תקרית שמחכה ליומה.',
-    anomalyWhatGuardDenial: 'שומר ההכלה או היגיינת-הקריאה חסם קריאת כלי.',
+    anomalyWhatGuardDenial: 'השומר חסם קריאת כלי.',
     anomalyActionGuardDenial:
       'קראו את היעד שנחסם. הפעלה שמנסה לצאת מהתיקייה שלה היא או מוגדרת לא נכון או מבולבלת; השומר החזיק.',
     anomalyWhatSyncBackRefusal: 'ה-sync-back של נתיב לענף הטיסה נדחה.',
@@ -3494,7 +3616,18 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     fleetLaunched: 'הצי שוגר.',
     fleetLaunchFailed: 'שיגור הצי נכשל.',
     fleetLaunchDashboardDown: 'שיגור הצי נכשל — האם לוח הבקרה עדיין פועל?',
-    flightProgressLabel: 'חלפו {elapsed} · {progress} ({pct}%){eta}',
+    flightProgressLabel: 'חלפו {elapsed} · {now} · {progress} ({pct}%){eta}',
+    flyNowPreparing: 'מתכונן',
+    flyNowReading: 'קורא את הפרויקט',
+    flyNowWorking: 'עובד',
+    flyNowChecking: 'מריץ את הבדיקות',
+    flyNowSaving: 'שומר את השינוי ובודק אותו',
+    flyResultMade: 'הסתיים ב-{time}. נוצר: "{made}". השינוי שמור ב-{folder}',
+    flyResultUnchecked:
+      'הסתיים ב-{time}. נוצר: "{made}". השינוי שמור ב-{folder}, אבל שום דבר לא בדק אותו: אין בפרויקט הזה בדיקות.',
+    flyResultWaiting:
+      'הסתיים ב-{time}. "{made}" נשמר, אבל עוד לא בתיקייה שלכם. הסיבה מופיעה בכרטיס של {name} למטה.',
+    flyResultNothing: 'הסתיים ב-{time}. לא נשמר דבר מ-{name}; הסיבה מופיעה בכרטיס שלו למטה.',
     flightProgressSpentOfTotal: '{spent} מתוך ${total} בסך הכול',
     flightProgressFiringsSoFar: '{done} / {count} הפעלות · {spent} עד כה',
     flightProgressSpentPartlyUnpriced: '{cost} + {n} ללא מחיר',
@@ -3680,7 +3813,7 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     flightDebriefTotalDurationAria: 'סך משך זמן: {amount}',
     flightDebriefGuardDenialSingular: '{count} חסימת שמירה',
     flightDebriefGuardDenialPlural: '{count} חסימות שמירה',
-    flightDebriefGuardDenialTip: 'פגיעות הכלה/היגיינת קריאה מסוג PreToolUse בטיסה הזו',
+    flightDebriefGuardDenialTip: 'קריאות כלים שהשומר חסם בטיסה הזו',
     flightDebriefRemediationSingular: '{count} תיקון אוטומטי',
     flightDebriefRemediationPlural: '{count} תיקונים אוטומטיים',
     flightDebriefRemediationTip: 'תיקוני RemediatingGate מכניים בטיסה הזו',
@@ -3816,6 +3949,24 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     obAddSampleBody:
       'מעתיק פרויקט אמיתי וקטן לתיקייה משלכם, כדי שיהיה על מה לטוס לפני שתסכנו משהו שחשוב לכם.',
     obAddSampleAction: 'הוסף',
+    obMake: 'או ליצור משהו בכלי אחר',
+    obMakeBody:
+      'בסדנה יש מתכונים קטנים, וכלי שמותקן במחשב שלכם הופך אותם לצליל או לתמונה. AUTOPILOT כותב את המתכון ובודק את התוצאה.',
+    obMakeNone: 'בהתקנה הזאת אין סדנאות.',
+    obMakeFound: '{needs} נמצא',
+    obMakeMissing: '{needs} לא נמצא. התקינו אותו והפעילו מחדש את לוח הבקרה.',
+    obMakeNeeds: 'צריך {needs}',
+    obMakePage: 'האתר הרשמי של {tool}',
+    obMakeAdd: 'הוספת הסדנה של {tool}',
+    shelfTitle: 'נוצר בסדנאות שלכם',
+    shelfIntro: 'הבדיקה אומרת שכל יצירה תקינה. אם היא טובה, רק אתם יכולים לומר.',
+    shelfMadeWith: 'נוצר עם {tool}',
+    shelfKeep: 'לשמור',
+    shelfAgain: 'לנסות שוב',
+    shelfKept: 'נשמר',
+    shelfAsked: 'ביקשתם גרסה נוספת. היא מחכה בלוח המשימות',
+    shelfNotSaved: 'התשובה לא נשמרה. נסו פעם נוספת',
+    shelfMore: 'להציג הכול',
     obLockOn: 'נעלו על התיקייה',
     obLockOnBody:
       'כוונו את סרגל הטיסה לתיקייה שתרצו שיעבדו עליה. הוספת הדוגמה ממלאת את זה בשבילכם.',

@@ -11,6 +11,7 @@ import { maintenanceSweepReport } from './maintenance-sweep.js';
 import { DEFAULT_PORT } from '../server/server.js';
 import { waitForHealth } from '../ready.js';
 import { openBrowser } from '../browser.js';
+import { openWhenReady, type OpenWhenReadyDeps } from './open-when-ready.js';
 import { runWatchdog } from './watchdog.js';
 import {
   flightWatchdogTick,
@@ -51,6 +52,7 @@ import {
 import { runFleetLaunch, parseFleetCliArgs } from '../flight/fleet-launch.js';
 import { evaluatePreflight, formatPreflight } from '../flight/preflight.js';
 import { gatherPreflightFacts } from '../flight/preflight-facts.js';
+import { storedGateOf } from '../flight/flight-gate.js';
 import {
   openStore,
   listProjects,
@@ -60,7 +62,7 @@ import {
   setAutoApprove,
   type ProjectRow,
 } from '@autopilot/store';
-import type { ControlConfig, StatusResult } from './types.js';
+import type { ControlConfig } from './types.js';
 import type { LandingExecuteApiResult } from '../landing/execute.js';
 
 /** `watch`'s default check cadence — how often the daemon probes the server. */
@@ -80,21 +82,12 @@ function reportRefusal(err: unknown): void {
   process.exitCode = 1;
 }
 
-/**
- * After a detached start, wait until the server actually answers, then open the
- * browser at its URL. Avoids the connection-refused flash of opening the page
- * before the freshly spawned server is listening.
- */
-async function openWhenReady(r: StatusResult): Promise<void> {
-  if (!r.url) return;
-  const ready = await waitForHealth(`${r.url}/api/health`);
-  if (process.env['AUTOPILOT_NO_OPEN'] !== '1') openBrowser(r.url);
-  const hint = ready ? '' : '  (still starting — refresh in a moment)';
-  out(`dashboard ${r.state} → ${r.url}${hint}`);
-  out(
-    '  window can be closed; it keeps running. Stop it with STOP-DASHBOARD.cmd or "pnpm dashboard:stop".',
-  );
-}
+const openDeps: OpenWhenReadyDeps = {
+  waitForHealth,
+  openBrowser,
+  out,
+  noOpen: process.env['AUTOPILOT_NO_OPEN'] === '1',
+};
 
 /** The landing-ritual half of RING-0 SUPERVISOR (web-msq9hfhd-ebmy8k): POSTs
  *  to the LIVE dashboard server's own `/api/landing/execute` — the exact
@@ -164,7 +157,7 @@ const command = process.argv[2] ?? 'status';
 async function main(): Promise<void> {
   switch (command) {
     case 'start': {
-      await openWhenReady(control.start());
+      await openWhenReady(control.start(), openDeps);
       break;
     }
     case 'stop': {
@@ -183,7 +176,7 @@ async function main(): Promise<void> {
     }
     case 'restart': {
       try {
-        await openWhenReady(await control.restart());
+        await openWhenReady(await control.restart(), openDeps);
       } catch (err) {
         reportRefusal(err);
       }
@@ -203,6 +196,7 @@ async function main(): Promise<void> {
       if (preflightFolder !== undefined) {
         const report = evaluatePreflight(
           gatherPreflightFacts(resolve(preflightFolder), dirname(resolveDbPath()), {
+            savedGate: storedGateOf(resolveDbPath(), resolve(preflightFolder)),
             repoRoot: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..'),
           }),
         );
@@ -588,6 +582,12 @@ async function main(): Promise<void> {
               landInProgress = true;
               void landWatchdogTick(landControl)
                 .then((lr) => {
+                  if (lr.nothingChecks) {
+                    out(
+                      '  🛬 landing left to you — this project has no gate, so nothing would check the work',
+                    );
+                    return;
+                  }
                   if (lr.overlaps?.length) {
                     const who = lr.overlaps
                       .map((w) => `${w.branch} (${w.files.join(', ')})`)
@@ -666,6 +666,12 @@ async function main(): Promise<void> {
                 });
                 void landWatchdogTick(fleetLandControl)
                   .then((lr) => {
+                    if (lr.nothingChecks) {
+                      out(
+                        `  🛬 fleet-watchdog landing of ${project.root_path} left to you — it has no gate, so nothing would check the work`,
+                      );
+                      return;
+                    }
                     if (lr.overlaps?.length) {
                       const who = lr.overlaps.map((w) => w.branch).join('; ');
                       out(

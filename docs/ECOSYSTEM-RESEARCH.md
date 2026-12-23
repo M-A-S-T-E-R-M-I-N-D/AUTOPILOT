@@ -61,7 +61,8 @@ Researched via Cloudflare's official docs (Containers "Getting started" +
 
 1. **Local-first (now):** the product runs on the user's machine — it spawns the
    `claude` CLI and touches local git repos. Ship as an npm-installable CLI
-   (`npx autopilot` → dashboard up). This is BACKLOG §L's first item.
+   (one `npx` command → dashboard up; under a name of our own, since the npm name `autopilot` belongs to an unrelated project).
+   This is BACKLOG §L's first item.
 2. **Docker (packaging step, not an alternative):** a Dockerfile bundling
    node + the built workspace + the `claude` CLI. Required anyway for step 3 —
    Cloudflare deploys **Docker images** (`wrangler deploy` builds + pushes to

@@ -20,10 +20,12 @@ through `pnpm install`, each with its complete upstream license text:
   Feather's MIT notice) — only the shapes in use, copied as data into
   `apps/dashboard/src/web/icons.ts`; license at
   [`LICENSES/ISC.txt`](../LICENSES/ISC.txt).
-- **Inter** and **Roboto** typefaces (SIL OFL-1.1) — latin-subset variable
-  fonts self-hosted from `apps/dashboard/src/assets/font-data.ts`; license at
+- **Barlow**, **Barlow Condensed** and **Assistant** typefaces (SIL OFL-1.1),
+  as latin and Hebrew subsets, self-hosted from
+  `apps/dashboard/src/assets/font-data.ts`; license at
   [`LICENSES/OFL-1.1.txt`](../LICENSES/OFL-1.1.txt), with each family's
-  upstream notice beside the font data (`OFL-inter.txt`, `OFL-roboto.txt`).
+  upstream notice beside the font data (`OFL-barlow.txt`,
+  `OFL-barlow-condensed.txt`, `OFL-assistant.txt`).
 
 ## npm packages
 

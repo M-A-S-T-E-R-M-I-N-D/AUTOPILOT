@@ -87,9 +87,9 @@ describe('the fly bar status line reads its client-generated messages from STRIN
 
   it('templates the total-progress label and hands tr() to the spliced progress math', () => {
     // The label is the progress bar's visible text AND its aria-label, so
-    // both read the same {elapsed}/{progress}/{pct}/{eta} template.
+    // both read the same {elapsed}/{now}/{progress}/{pct}/{eta} template.
     expect(out).toContain(
-      "tr('flightProgressLabel', { elapsed: fmtElapsed(s.startedAt), progress: progress.progressBit, pct: progress.pct, eta: progress.etaBit })",
+      "tr('flightProgressLabel', { elapsed: fmtElapsed(s.startedAt), now: tr(nowKey), progress: progress.progressBit, pct: progress.pct, eta: progress.etaBit })",
     );
     // flightProgressOf stays spliced (fly.test.ts pins its .toString()), so
     // its spend/ETA clauses reach STRINGS through an injected tr — the same

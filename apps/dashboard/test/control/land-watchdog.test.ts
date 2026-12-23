@@ -81,6 +81,21 @@ describe('landWatchdogTick (pure)', () => {
     expect(land).toHaveBeenCalledOnce();
   });
 
+  it('refuses to land by itself when nothing would check the work', async () => {
+    const land = vi.fn();
+    const control: LandWatchdogControl = {
+      landableCommitCount: async () => 2,
+      checksNothing: async () => true,
+      land,
+    };
+    expect(await landWatchdogTick(control)).toEqual({
+      attempted: false,
+      result: null,
+      nothingChecks: true,
+    });
+    expect(land).not.toHaveBeenCalled();
+  });
+
   it('defers the land and flags overlaps when a sibling branch has unlanded work on the same lines', async () => {
     const land = vi.fn();
     const overlaps = [{ branch: 'autopilot/flight-worktree-fly-x--sib', files: ['a.ts'] }];

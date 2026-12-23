@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   runFiring,
   wipCheckpointMessage,
   finishLineCaps,
+  sessionBudgetWithin,
   finishLinePrompt,
   type FiringDeps,
   type FiringInput,
@@ -973,6 +974,22 @@ describe('runFiring', () => {
     expect(out.gateResult).toBe('passed');
   });
 
+  it('noQuotaRefire: a quota death ends the firing instead of paying for a second session', async () => {
+    const model = new FakeModel([quotaResponse(), shippedResponse('AP-3', 'aaa')]);
+    const vcs = new FakeVcs({ heads: ['h0', 'h0'] });
+
+    const out = await runFiring(
+      deps(model, vcs, new FakeGate(true), new FakeStore()),
+      { ...DEFAULT_ENGINE_CONFIG, noQuotaRefire: true },
+      { ...baseInput, state: INITIAL_RESILIENCE_STATE },
+    );
+
+    expect(model.calls).toEqual(['fable']);
+    expect(out.record.attempts).toBe(1);
+    expect(out.record.quotaFallback).toBe(false);
+    expect(out.globalExhaust).toBe(true);
+  });
+
   it('detects global exhaustion when both models are quota-blocked', async () => {
     const model = new FakeModel([quotaResponse(), quotaResponse()]);
     const vcs = new FakeVcs({ heads: ['h0', 'h0'] });
@@ -1880,6 +1897,20 @@ describe('runFiring', () => {
     });
   });
 
+  describe('sessionBudgetWithin', () => {
+    it.each([2, 3, 3.5, 7, 25])('keeps the session and its extension within $%d', (total) => {
+      const maxBudgetUsd = sessionBudgetWithin(total);
+      const extension = finishLineCaps({ ...DEFAULT_ENGINE_CONFIG, maxBudgetUsd }).maxBudgetUsd;
+      expect(maxBudgetUsd).toBeGreaterThanOrEqual(1);
+      expect(maxBudgetUsd + extension).toBeLessThanOrEqual(total + 1e-9);
+      expect(maxBudgetUsd + extension).toBeGreaterThan(total - 0.05);
+    });
+
+    it('never goes below zero', () => {
+      expect(sessionBudgetWithin(0.5)).toBe(0);
+    });
+  });
+
   describe('finishLineCaps', () => {
     it('grants ~40% of the firing caps', () => {
       expect(finishLineCaps(DEFAULT_ENGINE_CONFIG)).toEqual({ maxTurns: 48, maxBudgetUsd: 12 });
@@ -1939,6 +1970,38 @@ describe('runFiring — mutation debt cleared 2026-09-17', () => {
       ...extra,
     });
   }
+
+  describe('NO GATE IS NOT GREEN (2026-12-23)', () => {
+    const noGate: GatePort = {
+      run: () =>
+        Promise.resolve({ ok: true, nothingChecked: true, details: 'nothing checked', checks: [] }),
+    };
+
+    it('keeps the commit, records it as unchecked, and never as shipped, whatever the agent says', async () => {
+      const vcs = shippedVcs('abc');
+      const out = await run(new FakeModel([shippedResponse()]), vcs, noGate);
+
+      expect(out.gateResult).toBe('unchecked');
+      expect(out.record.gateResult).toBe('unchecked');
+      expect(out.record.shipped).toBe(false);
+      expect(out.record.gateError).toBe('nothing checked');
+      expect(vcs.revertCalls).toBe(0);
+    });
+
+    it('still has the commit reviewed: no other look at it follows', async () => {
+      const review = vi.fn(() =>
+        Promise.resolve({ status: 'reviewed' as const, model: 'haiku', costUsd: 0, findings: [] }),
+      );
+      const model = new FakeModel([shippedResponse()]);
+      const ports = { ...deps(model, shippedVcs('abc'), noGate, new FakeStore()) };
+      const out = await runFiring({ ...ports, reviewer: { review } }, DEFAULT_ENGINE_CONFIG, {
+        ...baseInput,
+        state: INITIAL_RESILIENCE_STATE,
+      });
+      expect(review).toHaveBeenCalledOnce();
+      expect(out.record.review?.status).toBe('reviewed');
+    });
+  });
 
   describe('HEAD after a finish-line extension is judged by the same two-part test as the first attempt', () => {
     it('an unreadable (empty) HEAD after the extension is NOT an advance — the tree is checkpointed, never gated as a commit', async () => {

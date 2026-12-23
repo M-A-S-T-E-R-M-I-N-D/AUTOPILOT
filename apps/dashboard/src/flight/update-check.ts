@@ -36,6 +36,16 @@
  */
 
 import { realRunner, type CommandResult, type CommandRunner } from '../github/execute.js';
+import { sameRepo } from './project-repo.js';
+
+/** Where a checkout's releases come from: `origin`, unless its origin is a
+ *  different GitHub repository, a fork. GitHub copies no new tags or commits
+ *  into a fork, so a fork asking its own origin always read "up to date". */
+export function releaseRemoteFor(originRepo: string | null, upstreamRepo: string): string {
+  return originRepo === null || sameRepo(originRepo, upstreamRepo)
+    ? 'origin'
+    : `https://github.com/${upstreamRepo}.git`;
+}
 
 /** Highest `refs/tags/v<x.y.z>` version in `git ls-remote --tags` output —
  *  undefined when no such tag exists. Pre-release-suffixed tags are ignored
@@ -78,6 +88,21 @@ export interface UpdateCheckResult {
 export type UpdateCheckApi = (force?: boolean) => Promise<UpdateCheckResult>;
 
 const DEFAULT_CHECK_CACHE_MS = 6 * 60 * 60 * 1000;
+const CHECK_DEADLINE_MS = 30_000;
+
+/** `work`, or a rejection once `ms` passed: a hung connection must not hold
+ *  up whoever waits for the answer. */
+async function withDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(`no answer within ${ms / 1000}s`)), ms);
+  });
+  try {
+    return await Promise.race([work, deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** Builds the version-check read. Degrades to "no update" on any git/network
  *  failure — a banner that cries wolf when offline would train users to
@@ -88,13 +113,20 @@ export function createUpdateCheckApi(
   runCommand: CommandRunner = realRunner,
   cacheMs: number = DEFAULT_CHECK_CACHE_MS,
   now: () => number = Date.now,
+  releaseRemote: string = 'origin',
 ): UpdateCheckApi {
   let cached: UpdateCheckResult | undefined;
   return async (force = false) => {
-    if (!force && cached && now() - cached.checkedAt < cacheMs) return cached;
+    // An unread version is asked for again: caching it would keep saying
+    // "offline" for hours after the connection came back.
+    const isFresh = cached?.latest !== undefined && now() - cached.checkedAt < cacheMs;
+    if (!force && cached && isFresh) return cached;
     let latest: string | undefined;
     try {
-      const result = await runCommand('git', ['ls-remote', '--tags', 'origin'], cwd);
+      const result = await withDeadline(
+        runCommand('git', ['ls-remote', '--tags', releaseRemote], cwd),
+        CHECK_DEADLINE_MS,
+      );
       if (result.exitCode === 0) latest = latestVersionFromTags(result.stdout);
     } catch {
       latest = undefined;
@@ -191,6 +223,7 @@ export function createUpdateExecuteApi(
   cwd: string,
   deps: UpdateExecuteDeps,
   runCommand: CommandRunner = realRunner,
+  releaseRemote: string = 'origin',
 ): UpdateExecuteApi {
   return async (strategy) => {
     const wantStash = strategy === 'stash' || strategy === 'stash+rebuild';
@@ -211,6 +244,19 @@ export function createUpdateExecuteApi(
         reason: 'pull-failed',
         details: status.stderr.trim() || 'git status failed',
       };
+    }
+    if (releaseRemote !== 'origin') {
+      // On a fork, upstream's main belongs on the fork's main only: pulled
+      // onto a contribution branch it would silently move that branch.
+      const head = await runCommand('git', ['rev-parse', '--abbrev-ref', 'HEAD'], cwd);
+      const branch = head.stdout.trim();
+      if (branch !== 'main') {
+        return {
+          ok: false,
+          reason: 'pull-failed',
+          details: `This fork's checkout is on "${branch}", not main. Switch to main and update again; nothing was touched.`,
+        };
+      }
     }
     const dirtyCount = status.stdout.split('\n').filter((l) => l.trim() !== '').length;
 
@@ -256,8 +302,10 @@ export function createUpdateExecuteApi(
       cwd,
     );
     const upstream = upstreamRead.exitCode === 0 ? upstreamRead.stdout.trim() : '';
-    const releasedLine = upstream.startsWith('origin/') ? upstream.slice('origin/'.length) : 'main';
-    const pull = await runCommand('git', ['pull', '--ff-only', 'origin', releasedLine], cwd);
+    // A fork's branches are its owner's; the released line is upstream's main.
+    const isOnReleasedOrigin = releaseRemote === 'origin' && upstream.startsWith('origin/');
+    const releasedLine = isOnReleasedOrigin ? upstream.slice('origin/'.length) : 'main';
+    const pull = await runCommand('git', ['pull', '--ff-only', releaseRemote, releasedLine], cwd);
     if (pull.exitCode !== 0) {
       if (stashed) await runCommand('git', ['stash', 'pop'], cwd);
       const diverged = /fatal:|non-fast-forward|divergent|not possible to fast-forward/i.test(

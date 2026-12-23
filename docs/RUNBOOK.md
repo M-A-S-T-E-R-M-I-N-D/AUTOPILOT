@@ -101,7 +101,7 @@ refusal reads `preflight refused: <check>: <what to do>` and names one of:
 | -------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
 | `target-clean` | changed or untracked paths in the live checkout — every sync-back into it would refuse | commit or stash them                                       |
 | `git-identity` | `user.name` / `user.email` unset — every commit the flight makes fails | `git config user.name …` / `git config user.email …`       |
-| `claude-cli`   | `claude` is not on the PATH                                        | install Claude Code and sign in once                       |
+| `claude-cli`   | `claude` is not on the PATH, or says it is not signed in           | install Claude Code, run `claude` once and sign in         |
 | `engine`       | `AUTOPILOT_ENGINE` names a setting the flight would refuse, or a `codex`/`gemini` that is not on the PATH | fix the setting the line names, or install that CLI and sign in once |
 | `disk-space`   | under 1 GiB free                                                   | free space; the gate, the snapshot and a lane need it      |
 
@@ -394,7 +394,9 @@ not block anything. A finding never reverts or holds the commit. It is recorded 
 (`review` in the firing's event payload) and printed as one flight-log line, e.g.
 `firing 140 commit review (haiku): 1 finding — top: [high] src/a.ts: inverted guard`.
 `AUTOPILOT_REVIEW_MODEL` picks the model (default `haiku`), and `AUTOPILOT_REVIEW_MODEL=off` turns
-the pass off. The flight prints which one it is running when it starts.
+the pass off. `AUTOPILOT_REVIEW_EFFORT` sets how hard it thinks: `medium` by default. `xhigh` finds more
+and takes about three times as long (187 s against 65 s on one 13 KB diff), and the flight waits for it.
+The flight prints which one it is running when it starts.
 
 **Subagent delegation, per project** (board ap-muo35gzl-2): a firing may hand file-disjoint
 subtasks to subagents through the Agent, Task and Workflow tools (the prompt's PARALLEL section).

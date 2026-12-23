@@ -26,10 +26,10 @@ describe('handleRoute', () => {
     // Self-hosted fonts are preloaded (crossorigin is required for font preloads
     // per spec, even same-origin) so the shell text doesn't flash unstyled.
     expect(r.body).toContain(
-      '<link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin="anonymous" />',
+      '<link rel="preload" href="/fonts/barlow-400.woff2" as="font" type="font/woff2" crossorigin="anonymous" />',
     );
     expect(r.body).toContain(
-      '<link rel="preload" href="/fonts/roboto.woff2" as="font" type="font/woff2" crossorigin="anonymous" />',
+      '<link rel="preload" href="/fonts/barlow-condensed-600.woff2" as="font" type="font/woff2" crossorigin="anonymous" />',
     );
   });
 
@@ -75,14 +75,13 @@ describe('handleRoute', () => {
 
   it('serves the self-hosted @font-face rules in the tokens stylesheet', () => {
     const r = handleRoute('/tokens.css');
-    expect(r.body).toContain("font-family: 'Inter';");
-    expect(r.body).toContain("font-family: 'Roboto';");
-    expect(r.body).toContain('src: url(/fonts/inter.woff2)');
-    expect(r.body).toContain('src: url(/fonts/roboto.woff2)');
+    for (const family of ['Barlow', 'Barlow Condensed', 'Assistant'])
+      expect(r.body).toContain(`font-family: '${family}';`);
+    expect(r.body).toContain('src: url(/fonts/barlow-400.woff2)');
   });
 
-  it('serves the self-hosted Inter and Roboto woff2 binaries (same-origin, zero external font calls)', () => {
-    for (const path of ['/fonts/inter.woff2', '/fonts/roboto.woff2']) {
+  it('serves the self-hosted woff2 binaries (same-origin, zero external font calls)', () => {
+    for (const path of ['/fonts/barlow-400.woff2', '/fonts/assistant-hebrew.woff2']) {
       const r = handleRoute(path);
       expect(r.status).toBe(200);
       expect(r.contentType).toBe('font/woff2');

@@ -152,11 +152,40 @@ describe('GateRunner', () => {
     expect(seen).toEqual({ cwd: '/work', timeout: 1234 });
   });
 
-  it('treats an empty command list as a vacuous pass', async () => {
-    const result = await new GateRunner({ cwd: '/repo', commands: [] }).run();
-    expect(result.ok).toBe(true);
-    expect(result.details).toContain('no gate commands');
-    expect(result.checks).toEqual([]);
+  describe('no gate is not green', () => {
+    const INSTALL = { bin: 'npm', args: ['ci'], label: 'npm ci', setup: true };
+
+    it('says that nothing was checked when there is no command', async () => {
+      expect(await new GateRunner({ cwd: '/repo', commands: [] }).run()).toEqual({
+        ok: true,
+        details: 'nothing checked: this project has no gate command',
+        checks: [],
+        nothingChecked: true,
+      });
+    });
+
+    it('an install that passed proves nothing about the work either', async () => {
+      const { exec } = scriptedExec([0]);
+      const result = await new GateRunner({ cwd: '/repo', commands: [INSTALL], exec }).run();
+      expect(result.ok).toBe(true);
+      expect(result.nothingChecked).toBe(true);
+      expect(result.checks).toHaveLength(1);
+    });
+
+    it('an install that FAILED is still a red gate', async () => {
+      const { exec } = scriptedExec([1]);
+      const result = await new GateRunner({ cwd: '/repo', commands: [INSTALL], exec }).run();
+      expect(result.ok).toBe(false);
+      expect(result.nothingChecked).toBeUndefined();
+    });
+
+    it('one real command beside the install makes it a verdict', async () => {
+      const { exec } = scriptedExec([0, 0]);
+      const commands = [INSTALL, CMDS[0]!];
+      const result = await new GateRunner({ cwd: '/repo', commands, exec }).run();
+      expect(result.nothingChecked).toBeUndefined();
+      expect(result.details).toBe('2 gate command(s) passed');
+    });
   });
 
   describe('semaphore (cross-lane gate slot, mercy 2)', () => {
@@ -282,6 +311,21 @@ describe('GateRunner', () => {
     const result = await new GateRunner({ cwd: '/repo', commands: [CMDS[0]!], exec }).run();
     expect(result.ok).toBe(false);
     expect(result.details).toContain('typecheck failed');
+  });
+
+  it('believes a check that says it could not judge, and only with its own code', async () => {
+    const command = { ...CMDS[0]!, cannotJudgeExit: 75 };
+    const run = (code: number, commands: readonly GateCommandSpec[] = [command]) =>
+      new GateRunner({ cwd: '/repo', commands, exec: scriptedExec([code]).exec }).run();
+    expect(await run(75)).toMatchObject({
+      ok: false,
+      crashed: true,
+      details: expect.stringContaining('could not judge the work'),
+    });
+    expect((await run(1)).crashed).toBeUndefined();
+    expect((await run(0)).ok).toBe(true);
+    // The same code from a command without the field is an ordinary red.
+    expect((await run(75, [CMDS[0]!])).crashed).toBeUndefined();
   });
 
   it('reports a real non-zero exit as the tool own verdict, not a crash', async () => {

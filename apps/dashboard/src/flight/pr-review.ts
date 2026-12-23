@@ -1179,6 +1179,9 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   'apps/dashboard/src/fly.ts',
   'flight/spawn-flight.ts',
   'apps/dashboard/src/gate-commands.ts',
+  // Picks the gate a flight is judged by: a change here could swap the detected
+  // checks for a weaker plan. No security keyword in its path.
+  'flight/flight-gate.ts',
   // The write half of the INBOX ritual: the ONLY way an operator-facing HTTP
   // request drops a file into a project's INBOX/ folder — the exact folder
   // the flagged flight/inbox-triage.ts mints a 'queued' board task from with
@@ -1245,6 +1248,23 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // A PR that widened what it claims changed the same permission with no
   // marker in its path. `.ts`-suffixed like the entry above.
   'flight/pool-client.ts',
+  // THE SHELF: copies files out of a folder an agent worked in to a place the
+  // dashboard serves, and removes old ones. A PR that followed a link or took
+  // one more file type would show a private file, or run a page. Prefix, so
+  // `shelf-firing.ts` is flagged too.
+  'flight/shelf',
+  // GIVE-BACK (epic 0007 slice 9): `give-back.ts` decides when a contribution
+  // flight may start with nobody pressing anything, what consent that needs
+  // and which issues it may take; `give-back-execute.ts` posts the claim under
+  // the operator's login and spends their quota. A PR that read a corrupt file
+  // as consent, or widened what counts as one, would change both. Prefix (no
+  // `.ts`) so the core and its `-execute` wiring are flagged by one marker.
+  'flight/give-back',
+  // Its panel holds the consent box and the words the operator agrees to: a
+  // PR that ticked the box itself, or softened them, would spend their quota
+  // on a consent nobody gave.
+  'web/features/give-back',
+  'server/give-back',
   // KEEPER DISCUSSIONS TRIAGE (epic 0007 S8): `discussions-triage.ts` now
   // POSTS replies (`addDiscussionComment`) and applies labels
   // (`addLabelsToLabelable`) via hand-rolled `gh api graphql` mutations
@@ -1463,6 +1483,9 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // real script, would silently produce a broken or narrower gate for
   // every ecosystem detector at once. No security keyword in its path.
   'onboarding/src/gate/manifests.ts',
+  // Picks the one command that judges a workshop, out of the workshop's own
+  // card. Loosened, it would run a check from outside the watched folder.
+  'onboarding/src/gate/workshop-card.ts',
   // Each of gate/detectors/{js,python,go,rust}.ts independently decides the
   // actual gate a brand-new project runs from its first firing on for that
   // ecosystem — which typecheck/test/build/lint command wins for it, and

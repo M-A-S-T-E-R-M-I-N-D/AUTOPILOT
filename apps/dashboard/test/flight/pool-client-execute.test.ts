@@ -431,3 +431,52 @@ describe('createPoolClientExecuteApi', () => {
       expect(lastOpenedStore().db.open).toBe(false);
     }));
 });
+
+describe('a pool that lives in another repository than origin', () => {
+  const UPSTREAM = 'example/repo';
+
+  it('reads the list from the named repository', async () => {
+    const exec = execFor([pooledIssue()], 'octocat');
+    await createPoolClientPreviewApi(exec, UPSTREAM)();
+    const list = vi.mocked(exec).mock.calls.find(([, args]) => args[1] === 'list');
+    expect(list?.[1]).toEqual(expect.arrayContaining(['--repo', UPSTREAM]));
+  });
+
+  it('claims there, and queues on the fork checkout whose upstream it is', async () =>
+    withTempDb(async (dbPath) => {
+      const fork = checkoutOf('https://github.com/octocat/repo.git');
+      execFileSync(
+        'git',
+        ['-C', fork, 'remote', 'add', 'upstream', 'https://github.com/example/repo.git'],
+        { windowsHide: true },
+      );
+      const s = openStore(dbPath);
+      migrate(s);
+      project(s, 'p1', fork);
+      s.close();
+      const exec = execFor([pooledIssue()], 'octocat');
+      const result = await createPoolClientExecuteApi(dbPath, exec, { repo: UPSTREAM })(42, 'p1');
+      expect(result).toMatchObject({ taskQueued: true, route: { ok: true, projectId: 'p1' } });
+      const writes = vi
+        .mocked(exec)
+        .mock.calls.map(([, args]) => args)
+        .filter((args) => args[1] === 'comment' || args[1] === 'edit');
+      expect(writes.length).toBeGreaterThan(0);
+      for (const args of writes) expect(args).toEqual(expect.arrayContaining(['--repo', UPSTREAM]));
+    }));
+
+  it('writes nothing to GitHub when the claim is refused up front', async () =>
+    withTempDb(async (dbPath) => {
+      const s = openStore(dbPath);
+      migrate(s);
+      s.close();
+      const exec = execFor([pooledIssue()], 'octocat');
+      const api = createPoolClientExecuteApi(dbPath, exec, { refusal: async () => 'update first' });
+      const result = await api(42);
+      expect(result.decision.reasoning).toContain('update first');
+      expect(result.decision.decision).not.toBe('claim');
+      const commands = vi.mocked(exec).mock.calls.map(([, args]) => args[1]);
+      expect(commands).not.toContain('comment');
+      expect(commands).not.toContain('edit');
+    }));
+});

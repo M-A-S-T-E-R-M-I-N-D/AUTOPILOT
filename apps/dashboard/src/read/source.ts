@@ -8,7 +8,7 @@
  * view — the read-only dashboard must never crash the way in.
  */
 
-import { projectRepoOf } from '../flight/project-repo.js';
+import { projectRemotesOf, projectRepoOf } from '../flight/project-repo.js';
 import { existsSync } from 'node:fs';
 import {
   openStore,
@@ -522,12 +522,14 @@ function gather(store: Store, now: number): ProjectAggregate[] {
     // without a separate COUNT query — trimmed back down before it reaches the view.
     const flightPage = mapFlightEntries(db, p.id, FLIGHT_LOG_PAGE_SIZE + 1, 0);
     const cut = alarmCutoffs(store, p.id, now);
+    const remotes = projectRemotesOf(p.root_path);
     return {
       id: p.id,
       slug: p.slug,
       name: p.name,
       rootPath: p.root_path,
       githubRepo: projectRepoOf(p.root_path),
+      ...(remotes.length > 1 ? { githubRemotes: remotes } : {}),
       status: p.status,
       createdAt: p.created_at,
       fileCount: meta?.file_count ?? 0,

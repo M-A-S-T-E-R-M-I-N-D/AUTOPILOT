@@ -22,6 +22,7 @@ import { GitVcs, planGithubPr } from '@autopilot/engine';
 import { openStore, listProjects } from '@autopilot/store';
 import { getGhStatus } from '../connection/gh-probe.js';
 import { realCliExec, type CliExec } from '../connection/cli-probe.js';
+import { readProjectRemotes, sameRepo } from '../flight/project-repo.js';
 import { UPSTREAM_REPO, PRODUCT_VERSION } from '../info.js';
 import { realRunner, type CommandRunner, type CommandResult } from './execute.js';
 
@@ -70,6 +71,19 @@ export function createGithubPrExecuteApi(
     try {
       const project = listProjects(store.db).find((p) => p.id === projectId);
       if (!project) return null;
+
+      // The pull request always goes to `upstreamRepo`, so only a checkout of
+      // that repository may send its branch there. From any other project this
+      // would publish somebody's unrelated work in the wrong place.
+      const remotes = readProjectRemotes(project.root_path);
+      if (!remotes.some((repo) => sameRepo(repo, upstreamRepo))) {
+        return {
+          ok: false,
+          details:
+            `${project.name} is not a checkout of ${upstreamRepo}, so nothing was sent. If it is a fork, ` +
+            `name the original first: git remote add upstream https://github.com/${upstreamRepo}.git`,
+        };
+      }
 
       const status = await getGhStatus(ghExec);
       if (!status.authenticated || !status.login) {

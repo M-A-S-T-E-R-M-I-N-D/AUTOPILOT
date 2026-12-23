@@ -6,6 +6,72 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.60.0] — 2026-12-23
+
+### For people who already use it
+
+- The search index is repaired for large repositories: on this one (about 2,280 files) the page answers after about 2 seconds, not 25.
+- A firing cannot send: the guard refuses `git push` and writing `gh` commands inside a firing. Landing is still your click.
+- No checks is no longer green: a project without checks can fly, but its commits are marked `unchecked` and do not count as done.
+- The review after each commit now runs at medium effort: quicker (187 s to 65 s on one change), and it finds less. `AUTOPILOT_REVIEW_EFFORT=xhigh` brings the deeper one back.
+
+### For a first flight
+
+- The Fly bar says what the flight is doing, and at the end what was made, in which folder, and whether anything tested it.
+- The first Fire no longer points at AUTOPILOT itself.
+- Takeoff stops with a clear message when Claude Code is not signed in; before, the flight started and failed.
+- The sample flies on a computer where git has no name set, and the page opens only when it answers.
+
+### New
+
+- Workshops: a folder whose card names its own check makes things with an outside tool; the page plays the result and you keep it or ask again.
+- Give-back: a flight can work on an open AUTOPILOT issue. It is off until you agree in advance.
+- A documentation site built on your own computer, a new look with flight goggles, and a typeface for Hebrew.
+
+### Known limits
+
+- Only the Claude engine has flown for real; Codex and Gemini are tested on recorded answers only.
+- The picture workshop was tested against a stand-in, never with the real ComfyUI.
+- A workshop's check proves every recipe again, so it gets slower as recipes pile up.
+
+### Also in this release
+
+- fix(dashboard): the launch message leaves when its flight has landed
+- fix(dashboard): the finish line never calls a kept change lost
+- fix(dashboard): an offline GitHub is an outage again, not a missing login
+- fix(onboarding): a stopped index run leaves no text behind
+- fix(dashboard): read git's identity with the engine's pins
+- feat(flight): let the owner choose how hard the commit review thinks
+- feat(dashboard): say what a flight does, and what it made
+- perf(flight): review a commit at medium effort, not at the flight's own
+- fix(flight): refuse takeoff when claude code is not signed in
+- fix(samples): let the first sample fly on a PC where git has no name yet
+- fix(dashboard): open the page only when it answers
+- perf(store): look a batch of files up once, so the first index takes seconds
+- fix(engine): count the refusal of a guard that failed by itself
+- fix(dashboard): a new piece never lands on an old one
+- feat(samples): a workshop that makes pictures with a running ComfyUI
+- feat(dashboard): the page plays what a workshop made, and takes an answer
+- feat(dashboard): a shelf keeps what a workshop made
+- fix(onboarding): nothing but its card judges a workshop, in every path
+- feat(onboarding): a workshop is judged by the check its card names
+- feat(dashboard): the flight's progress is a goggle strap, sewn one firing at a time
+- fix(engine): the outbound guard reads a powershell call as powershell
+- feat(tokens): barlow for the cockpit, barlow condensed for headings, assistant for hebrew
+- fix(samples): a beat recipe cannot name a file outside its folder
+- fix(dashboard): a check gained after onboarding gates the landing too
+- fix(engine): the outbound guard reads powershell, odd heredocs and more launchers
+- feat(samples): a workshop where a flight makes a short beat with suhina
+- fix(dashboard): a published flight plan is what a firing runs
+- fix(dashboard): contribute upstream only from a checkout of autopilot
+- feat(engine): no gate is not green, a commit nothing checked is unchecked
+- feat(engine): a firing cannot send, the guard refuses pushes and writing gh commands
+- feat(tokens): cockpit green, bone and brass for the dark and light themes
+- feat(brand): split-lens flying goggles as the new mark
+- feat(docs): a documentation site for users, built locally from Markdown
+- feat(pool): give-back offers a flight for an agent-ok issue, or flies one on consent
+- fix(guard): prove at takeoff that the CLI obeys the guard, and count every refusal
+
 ## [0.59.1] — 2026-12-22
 
 ### Security

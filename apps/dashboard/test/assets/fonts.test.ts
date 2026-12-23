@@ -2,65 +2,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
-import {
-  FONT_ROUTES,
-  PRELOAD_FONT_PATHS,
-  fontFaceCss,
-  interWoff2,
-  robotoWoff2,
-} from '../../src/assets/fonts.js';
-
-const WOFF2_MAGIC = Buffer.from('wOF2', 'ascii');
-
-describe('interWoff2 / robotoWoff2', () => {
-  it('decodes a real woff2 (magic bytes), memoized across calls', () => {
-    const a = interWoff2();
-    const b = interWoff2();
-    expect(a.subarray(0, 4)).toEqual(WOFF2_MAGIC);
-    expect(a).toBe(b); // memoized, not just equal
-
-    const roboto = robotoWoff2();
-    expect(roboto.subarray(0, 4)).toEqual(WOFF2_MAGIC);
-  });
-
-  it('vendors two distinct font files', () => {
-    expect(interWoff2().equals(robotoWoff2())).toBe(false);
-  });
-});
+import { FONT_ROUTES, PRELOAD_FONT_PATHS, fontFaceCss } from '../../src/assets/fonts.js';
 
 describe('FONT_ROUTES', () => {
-  it('maps every preload path to a woff2 renderer', () => {
-    for (const path of PRELOAD_FONT_PATHS) {
-      expect(FONT_ROUTES[path]).toBeDefined();
-      expect(FONT_ROUTES[path]!().subarray(0, 4)).toEqual(WOFF2_MAGIC);
-    }
+  it('serves five different woff2 files, each decoded once', () => {
+    const files = Object.values(FONT_ROUTES).map((render) => render());
+    expect(new Set(files.map((file) => file.toString('base64'))).size).toBe(5);
+    for (const file of files) expect(file.subarray(0, 4).toString('ascii')).toBe('wOF2');
+    const render = FONT_ROUTES['/fonts/barlow-400.woff2']!;
+    expect(render()).toBe(render());
+  });
+
+  it('serves every preloaded path, and does not preload Hebrew for everybody', () => {
+    for (const path of PRELOAD_FONT_PATHS) expect(FONT_ROUTES[path]).toBeDefined();
+    expect(PRELOAD_FONT_PATHS.join()).not.toContain('assistant');
   });
 });
 
 describe('fontFaceCss', () => {
-  it('declares Inter at every vendored weight, pointing at the self-hosted path', () => {
-    const css = fontFaceCss();
-    for (const weight of [400, 500, 600, 700]) {
-      expect(css).toContain(
-        `font-family: 'Inter';\n  font-style: normal;\n  font-weight: ${weight};`,
-      );
-    }
-    expect(css).toContain('src: url(/fonts/inter.woff2)');
+  const css = fontFaceCss();
+
+  it('names a rule for every served file and no other', () => {
+    const urls = [...css.matchAll(/url\(([^)]+)\)/g)].map((match) => match[1]);
+    expect(urls).toEqual(Object.keys(FONT_ROUTES));
   });
 
-  it('declares Roboto at every vendored weight with font-stretch, pointing at the self-hosted path', () => {
-    const css = fontFaceCss();
-    for (const weight of [400, 500, 700]) {
-      expect(css).toContain(
-        `font-family: 'Roboto';\n  font-style: normal;\n  font-weight: ${weight};\n  font-stretch: 100%;`,
-      );
-    }
-    expect(css).toContain('src: url(/fonts/roboto.woff2)');
+  it('answers for weight 700 with the 600 file, so no browser fakes a bold', () => {
+    expect(css).toMatch(
+      /font-family: 'Barlow';\n {2}font-style: normal;\n {2}font-weight: 600 700;/,
+    );
   });
 
-  it('never references an external Google Fonts host (same-origin only)', () => {
-    const css = fontFaceCss();
-    expect(css).not.toContain('fonts.gstatic.com');
-    expect(css).not.toContain('fonts.googleapis.com');
+  it('gives Hebrew to Assistant alone', () => {
+    const hebrew = css.split('@font-face').filter((rule) => rule.includes('U+0590-05FF'));
+    expect(hebrew).toHaveLength(1);
+    expect(hebrew[0]).toContain("font-family: 'Assistant'");
+  });
+
+  it('can point at another folder, for pages the dashboard does not serve', () => {
+    expect(fontFaceCss('')).toContain('src: url(barlow-400.woff2)');
+  });
+
+  it('never references a font service (same-origin only)', () => {
+    expect(css).not.toMatch(/https?:/);
   });
 });

@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import {
   gatherPreflightFacts,
+  gateLabelsOf,
+  claudeLoginStatus,
   codexLoginStatus,
   geminiAuthConfigured,
   geminiAuthProbeFor,
@@ -42,6 +44,7 @@ describe('gatherPreflightFacts against a real scratch repository', () => {
   // set: no test may ask a real CLI.
   const noCli = {
     cliVersion: () => null,
+    claudeLogin: () => null,
     engineCli: () => ({ found: false, version: null }),
     codexLogin: () => null,
     geminiAuth: () => null,
@@ -75,6 +78,7 @@ describe('gatherPreflightFacts against a real scratch repository', () => {
       staleLocks: [],
       dirtyLanes: [],
       parkedHeads: 0,
+      gate: [],
       cli: { found: true, version: '2.1.273 (Claude Code)' },
       engine: { kind: 'claude' },
       authDescription: 'API key',
@@ -268,6 +272,32 @@ describe('gatherPreflightFacts against a real scratch repository', () => {
     expect(facts.authDescription).toBe('Anthropic API key');
   });
 
+  it('asks Claude Code for its own login only, and only when it is what the flight uses', () => {
+    const asked: NodeJS.ProcessEnv[] = [];
+    const probes = {
+      ...noCli,
+      cliVersion: () => '2.1.353 (Claude Code)',
+      claudeLogin: (env: NodeJS.ProcessEnv) => {
+        asked.push(env);
+        return false;
+      },
+      env: { PATH: '/bin', ANTHROPIC_API_KEY: 'ignored-by-a-subscription-flight' },
+    };
+    expect(gatherPreflightFacts(repo, dbDir, probes).cli.signedIn).toBe(false);
+    // Asked with the environment that a firing gets, so a stray key cannot answer.
+    expect(asked).toEqual([{ PATH: '/bin' }]);
+
+    const unknown = gatherPreflightFacts(repo, dbDir, { ...probes, claudeLogin: () => null });
+    expect(unknown.cli).not.toHaveProperty('signedIn');
+    gatherPreflightFacts(repo, dbDir, { ...probes, cliVersion: () => null });
+    writeFileSync(
+      join(dbDir, 'connection.json'),
+      JSON.stringify({ mode: 'endpoint', baseUrl: 'http://127.0.0.1:11434' }),
+    );
+    gatherPreflightFacts(repo, dbDir, probes);
+    expect(asked).toHaveLength(1);
+  });
+
   it('an explicit authDescription override still wins over connection.json', () => {
     writeFileSync(
       join(dbDir, 'connection.json'),
@@ -315,6 +345,26 @@ describe('gatherPreflightFacts against a real scratch repository', () => {
     expect(canonical(facts.dirtyLanes[0] ?? '')).toBe(canonical(laneDirty));
     expect(facts.targetDirty).toBe(0);
     expect(facts.parkedHeads).toBe(2);
+  });
+});
+
+describe('gateLabelsOf — what would check the work here', () => {
+  it('names the detected commands without the install, or the plan a person published', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ap-gate-labels-'));
+    try {
+      expect(gateLabelsOf(dir)).toEqual([]);
+      writeFileSync(join(dir, 'package.json'), '{"scripts":{"test":"node --test"}}');
+      writeFileSync(join(dir, 'package-lock.json'), '{}');
+      expect(gateLabelsOf(dir)).toEqual(['npm run test']);
+      const plan = {
+        ecosystem: 'js',
+        published: true,
+        lint: { bin: 'npm', args: [], label: 'mine' },
+      };
+      expect(gateLabelsOf(dir, JSON.stringify(plan))).toEqual(['mine']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
   });
 });
 
@@ -546,5 +596,15 @@ describe('distOlderThanSource — content hashes against the build stamp', () =>
     stamp({ [HOT_SOURCES[0]]: sha('fly v1') });
     rmSync(join(root, HOT_SOURCES[0]));
     expect(distOlderThanSource(root)).toBeNull();
+  });
+});
+
+describe('claudeLoginStatus — what `claude auth status` answered', () => {
+  it('reads only a plain yes or no', () => {
+    expect(claudeLoginStatus('{"loggedIn": true, "authMethod": "claude.ai"}')).toBe(true);
+    expect(claudeLoginStatus('{\n  "loggedIn": false,\n  "authMethod": "none"\n}\n')).toBe(false);
+    for (const other of ['', 'error: unknown command', '{}', '{"loggedIn": "no"}', 'null']) {
+      expect(claudeLoginStatus(other)).toBeNull();
+    }
   });
 });

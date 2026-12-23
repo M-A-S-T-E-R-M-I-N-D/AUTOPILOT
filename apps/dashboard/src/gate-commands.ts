@@ -17,6 +17,10 @@ export interface GateShellCommand {
   readonly args: string[];
   readonly label: string;
   readonly parallel?: boolean;
+  /** An install: it prepares the tree and judges nothing. */
+  readonly setup?: boolean;
+  /** See `GateCommand.cannotJudgeExit`: only a workshop's own check has one. */
+  readonly cannotJudgeExit?: number;
 }
 
 // typecheck/lint/format each read the source tree independently and don't
@@ -59,6 +63,10 @@ export function gateCommands(
         args: [...command.args],
         label: command.label,
         ...(PARALLEL_GATE_KINDS.has(kind) ? { parallel: true } : {}),
+        ...(kind === 'install' ? { setup: true } : {}),
+        ...(command.cannotJudgeExit === undefined
+          ? {}
+          : { cannotJudgeExit: command.cannotJudgeExit }),
       });
     }
   }

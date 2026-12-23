@@ -11,6 +11,7 @@ import {
   type GateSpec,
   type Ambiguity,
 } from './types.js';
+import { workshopGate } from './workshop-card.js';
 import {
   jsDetector,
   pythonDetector,
@@ -45,6 +46,15 @@ export function detectGate(
   snap: FsSnapshot,
   detectors: readonly EcosystemDetector[] = DEFAULT_DETECTORS,
 ): GateDetection {
+  // A workshop names its own judge, so nothing else here may be one.
+  const workshop = workshopGate(snap);
+  if (workshop !== null)
+    return {
+      spec: workshop,
+      candidates: [{ spec: workshop, score: 3, tier: 'high', evidence: ['workshop card'] }],
+      ambiguity: 'single',
+    };
+
   const candidates: GateCandidate[] = [];
   for (const detector of detectors) {
     const detection = detector.detect(snap);

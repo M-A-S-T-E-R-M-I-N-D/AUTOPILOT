@@ -3,6 +3,7 @@
 
 import type { GateDetection, GateCommand } from '../gate/types.js';
 import type { FsSnapshot } from '../gate/snapshot.js';
+import { readWorkshop, type WorkshopCard } from '../gate/workshop-card.js';
 import type { FolderTriage, FolderInventoryEntry } from './folder-triage.js';
 import { proposeOrganization } from './organize.js';
 import { detectIssues } from './detect-issues.js';
@@ -95,12 +96,39 @@ function generateFolderSoul(name: string, triage: FolderTriage, snapshot?: FsSna
 }
 
 /**
+ * Starter SOUL for a workshop (gate/workshop-card.ts): a folder that makes
+ * things with an outside tool. The three limits are lines the engine reads
+ * (`packages/engine/src/config.ts`), low on purpose: one recipe is a small job.
+ */
+function generateWorkshopSoul(name: string, card: WorkshopCard | null): string {
+  const tool = card?.tool ?? 'its tool';
+  return [
+    `# SOUL — ${name}`,
+    '',
+    `A workshop: it makes things with ${tool}. It is not a code project.`,
+    '',
+    '## Limits (editable — locked by default)',
+    'Budget: $2',
+    'Turns: 40',
+    'Internet: off',
+    '',
+    '## Operating rules (editable — locked by default)',
+    `- Follow the skill ${card?.name ?? 'under .claude/skills/'}. Make what the task asks for, as one recipe.`,
+    '- Do not change anything under .claude/. Do not add features, tests or documents.',
+    '- The check says "made and in order", never "good". Only the person can say that.',
+    `- "not checked" means that ${tool} did not answer. Say so and end; do not change the recipe for it.`,
+    '- Use only ingredients whose licence is known, and list each one.',
+    '',
+  ].join('\n');
+}
+
+/**
  * Generate a starter SOUL — the project's persona/rules doc, editable later,
  * locked by default (MASTER-PLAN §3). M2 seeds the stack, the detected gate, and
  * the operating rules; conventions are learned as the engine flies. When `triage`
  * names a non-code folder, seeds the TRIAGE-mode variant instead (see
- * {@link generateFolderSoul}). `snapshot` is optional and only used to seed
- * that variant's "Detected issues" section.
+ * {@link generateFolderSoul}), and a workshop its own. `snapshot` is optional: it
+ * tells whether this is a workshop, and seeds the "Detected issues" section.
  */
 export function generateStarterSoul(
   name: string,
@@ -108,6 +136,9 @@ export function generateStarterSoul(
   triage?: FolderTriage,
   snapshot?: FsSnapshot,
 ): string {
+  const workshop = snapshot ? readWorkshop(snapshot) : { kind: 'none' as const };
+  if (workshop.kind !== 'none')
+    return generateWorkshopSoul(name, workshop.kind === 'card' ? workshop.card : null);
   if (triage && triage.kind !== 'code') return generateFolderSoul(name, triage, snapshot);
   const spec = gate.spec;
   const stack =

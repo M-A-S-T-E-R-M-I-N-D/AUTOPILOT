@@ -5,8 +5,7 @@
  * MX (Material eXtended) — AUTOPILOT's own forward evolution of the M3
  * primitives in `./m3.ts` (epic 0005 "Cockpit MX redesign", slice 1: "MX
  * token layer... extending, not replacing, m3.ts"). Landed as new, tested
- * primitives ahead of consumption — the same "reserve now, wire per slice"
- * pattern `./scale.ts`'s `FONT.m3` already established, so this module is
+ * primitives ahead of consumption ("reserve now, wire per slice"), so this module is
  * NOT yet folded into `./css.ts`'s live stylesheet; each cockpit surface
  * adopts it as that surface is redesigned (slices 2-6), the way epic 0005
  * itself sequences the rollout. Four of the epic's six MX bullets land here

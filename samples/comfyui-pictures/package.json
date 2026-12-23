@@ -1,0 +1,9 @@
+{
+  "name": "comfyui-pictures",
+  "version": "0.0.1",
+  "private": true,
+  "description": "AUTOPILOT sample: a workshop that makes pictures with ComfyUI from text recipes.",
+  "scripts": {
+    "test": "node .claude/skills/comfyui-picture/scripts/check.mjs"
+  }
+}

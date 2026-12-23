@@ -119,6 +119,25 @@ export function githubSyncExecuteResult(
   };
 }
 
+/**
+ * Whether a project is a checkout of the repository "Contribute upstream" sends
+ * to, by any of its git remotes. The form is drawn only then: from any other
+ * project it would offer that project's branch to AUTOPILOT. The server asks git
+ * again before it sends. Self-contained: spliced into the client bundle by its
+ * own `.toString()`.
+ */
+export function isCheckoutOf(
+  project: {
+    readonly githubRepo?: string | null;
+    readonly githubRemotes?: readonly string[];
+  },
+  repo: string,
+): boolean {
+  return [project.githubRepo, ...(project.githubRemotes ?? [])].some(
+    (name) => typeof name === 'string' && name.toLowerCase() === repo.toLowerCase(),
+  );
+}
+
 /** The project detail page's "Contribute upstream" form's label text (epic
  *  0006 "GitHub connected mode", slice 5 "contribute upstream" — the fork +
  *  branch-push + `gh pr create` half; the sibling issue-report half's

@@ -28,6 +28,17 @@ describe('readFsSnapshot', () => {
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  it('finds a workshop card in a folder that is skipped elsewhere, and in UTF-16', () => {
+    const skill = join(dir, '.claude', 'skills', 'build');
+    mkdirSync(join(skill, 'scripts'), { recursive: true });
+    writeFileSync(join(skill, 'scripts', 'check.mjs'), '');
+    const text = '---\nmetadata:\n  autopilot-check: scripts/check.mjs\n---\n';
+    writeFileSync(join(skill, 'SKILL.md'), `\uFEFF${text}`, 'utf16le');
+    expect(detectGate(readFsSnapshot(dir)).spec.test?.args).toEqual([
+      '.claude/skills/build/scripts/check.mjs',
+    ]);
+  });
+
   it('walks the tree, ignores node_modules/.git, reads root manifests, and drives detection', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
     writeFileSync(join(dir, 'pnpm-lock.yaml'), '');

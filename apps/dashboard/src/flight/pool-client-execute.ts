@@ -35,7 +35,12 @@ import { openStore, listProjects, type Store } from '@autopilot/store';
 import type { CliExec } from '../connection/cli-probe.js';
 import { ghExec } from './gh-exec.js';
 import { fetchViewerLogin } from './pr-review.js';
-import { projectRepoOf, repoFromIssueUrl, routeClaimToProject } from './project-repo.js';
+import {
+  projectRemotesOf,
+  projectRepoOf,
+  repoFromIssueUrl,
+  routeClaimToProject,
+} from './project-repo.js';
 import {
   fetchPoolIssues,
   planPoolBrowseBatch,
@@ -43,6 +48,7 @@ import {
   queueClaimedPoolIssueTask,
   type PoolBrowseEntry,
   type ClaimAndQueuePoolIssueResult,
+  type ClaimPoolIssueResult,
 } from './pool-client.js';
 
 /** The pool client's browse preview (injected; reads only, shells to `gh
@@ -54,9 +60,15 @@ export type PoolClientPreviewApi = () => Promise<readonly PoolBrowseEntry[]>;
  *  production wiring `main.ts` injects into the server. Fetches the open
  *  pool and the caller's own gh identity in parallel, same shape {@link
  *  claimPoolIssue} composes for the write side. */
-export function createPoolClientPreviewApi(exec: CliExec = ghExec): PoolClientPreviewApi {
+export function createPoolClientPreviewApi(
+  exec: CliExec = ghExec,
+  repo?: string,
+): PoolClientPreviewApi {
   return async () => {
-    const [issues, claimant] = await Promise.all([fetchPoolIssues(exec), fetchViewerLogin(exec)]);
+    const [issues, claimant] = await Promise.all([
+      fetchPoolIssues(exec, repo),
+      fetchViewerLogin(exec),
+    ]);
     return planPoolBrowseBatch(issues, claimant);
   };
 }
@@ -82,6 +94,14 @@ function resolveKnownProjectId(store: Store, projectId: string | undefined): str
   return listProjects(store.db).some((p) => p.id === projectId) ? projectId : undefined;
 }
 
+export interface PoolClientExecuteOptions {
+  /** `owner/repo` whose pool is claimed from; `gh`'s own choice without it. */
+  readonly repo?: string;
+  /** Why this checkout may not claim right now (it runs an old release), or
+   *  null when it may. Asked before anything is written to GitHub. */
+  readonly refusal?: () => Promise<string | null>;
+}
+
 /** Build the pool client execute API against the real store + real `gh` CLI —
  *  the production wiring `main.ts` injects into the server. Opens the store
  *  only when a `projectId` was actually passed, so a plain claim (the common
@@ -89,16 +109,30 @@ function resolveKnownProjectId(store: Store, projectId: string | undefined): str
 export function createPoolClientExecuteApi(
   dbPath: string,
   exec: CliExec = ghExec,
+  options: PoolClientExecuteOptions = {},
 ): PoolClientExecuteApi {
+  const { repo, refusal } = options;
+  const claim = (issueNumber: number): Promise<ClaimPoolIssueResult> =>
+    claimPoolIssue(issueNumber, exec, Date.now, repo === undefined ? {} : { repo });
   return async (issueNumber, projectId) => {
+    const refused = (await refusal?.()) ?? null;
+    if (refused !== null) {
+      return {
+        decision: { decision: 'skip', reasoning: refused },
+        commandResults: [],
+        issue: undefined,
+        taskQueued: false,
+        focused: false,
+      };
+    }
     if (projectId === undefined) {
-      const result = await claimPoolIssue(issueNumber, exec);
+      const result = await claim(issueNumber);
       return { ...result, taskQueued: false, focused: false };
     }
     const store = openStore(dbPath);
     try {
       const knownProjectId = resolveKnownProjectId(store, projectId);
-      const result = await claimPoolIssue(issueNumber, exec);
+      const result = await claim(issueNumber);
       if (knownProjectId === undefined || result.issue === undefined) {
         return { ...result, taskQueued: false, focused: false };
       }
@@ -110,6 +144,7 @@ export function createPoolClientExecuteApi(
       const projects = listProjects(store.db).map((p) => ({
         id: p.id,
         repo: projectRepoOf(p.root_path),
+        remotes: projectRemotesOf(p.root_path),
       }));
       const route = routeClaimToProject(
         repoFromIssueUrl(result.issue.url),

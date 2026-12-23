@@ -6,9 +6,12 @@ import { rmSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import type { GateSpec } from '@autopilot/onboarding';
 import { openStore, migrate, type Store } from '@autopilot/store';
 import {
   createLandingExecuteApi,
+  landingChecksNothing,
+  landingGateSpec,
   createOutOfBandLandGateCheck,
   type E2eLandGuard,
   createRealE2eLandGuard,
@@ -113,6 +116,99 @@ describe('createLandingExecuteApi', () => {
       expect(result?.reason).toBe('merge-failed');
       expect(result?.details).toContain('no discoverable base branch');
       expect(result?.restarting).toBe(false);
+    } finally {
+      cleanupDir(repo);
+      cleanupDir(dbDir);
+    }
+  });
+
+  it('lands a project with no gate on the click, and says that nothing was checked', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ap-dash-land-nogate-'));
+    const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-land-db-'));
+    try {
+      setupBranchedRepo(repo);
+      const dbPath = join(dbDir, 'a.db');
+      const s = openStore(dbPath);
+      migrate(s);
+      project(s, 'p1', repo, null);
+      s.close();
+
+      const result = await createLandingExecuteApi(dbPath)('p1');
+      expect(result?.ok).toBe(true);
+      expect(result?.details).toContain('(nothing checked: this project has no gate command)');
+    } finally {
+      cleanupDir(repo);
+      cleanupDir(dbDir);
+    }
+  });
+
+  it('landingChecksNothing: no plan, a broken one or only an install; not a real command', () => {
+    const install = { bin: 'npm', args: ['ci'], label: 'npm ci' };
+    const empty = mkdtempSync(join(tmpdir(), 'ap-dash-land-empty-'));
+    try {
+      expect(landingChecksNothing(null, empty)).toBe(true);
+      expect(landingChecksNothing('{', empty)).toBe(true);
+      expect(landingChecksNothing(JSON.stringify({ ecosystem: 'js', install }), empty)).toBe(true);
+      expect(landingChecksNothing(NODE_OK, empty)).toBe(false);
+      // The project gained a test after it was onboarded: flights run it by now.
+      writeFileSync(
+        join(empty, 'package.json'),
+        JSON.stringify({ scripts: { test: 'node --test' } }),
+      );
+      expect(landingChecksNothing(null, empty)).toBe(false);
+    } finally {
+      cleanupDir(empty);
+    }
+  });
+
+  it('landingGateSpec: a gate found later replaces an empty one, never a published plan', () => {
+    const command = { bin: 'npm', args: ['test'], label: 'npm test' };
+    const detected = { ecosystem: 'js', test: command, install: command, ciExtras: [] } as GateSpec;
+    const none = { ecosystem: 'unknown' } as GateSpec;
+    expect(landingGateSpec(none, () => detected)).toBe(detected);
+    expect(landingGateSpec(null, () => detected)).toBe(detected);
+    expect(landingGateSpec(none, () => none)).toBe(none);
+    expect(landingGateSpec(none, () => null)).toBe(none);
+    const published = { ...none, published: true, install: command, ciExtras: [] } as GateSpec;
+    expect(landingGateSpec(published, () => detected)).toBe(published);
+  });
+
+  it("landingGateSpec: a workshop lands through its card's check, not a saved script", () => {
+    const command = { bin: 'npm', args: ['test'], label: 'npm test' };
+    const saved = { ecosystem: 'js', test: command } as GateSpec;
+    const card = { ecosystem: 'workshop', test: { ...command, label: 'card' } } as GateSpec;
+    const broken = { ecosystem: 'workshop', problem: 'no check' } as GateSpec;
+    expect(landingGateSpec(saved, () => card)).toBe(card);
+    expect(landingGateSpec(saved, () => broken)).toBe(broken);
+    const published = { ...saved, published: true } as GateSpec;
+    expect(landingGateSpec(published, () => card)?.test).toBe(card.test);
+    const complete = { ...saved, install: command, ciExtras: [] } as GateSpec;
+    expect(landingGateSpec(complete, () => card)).toBe(card);
+  });
+
+  it('refuses a workshop whose card is broken: nothing would check it', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ap-dash-land-card-'));
+    const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-land-db-'));
+    try {
+      setupBranchedRepo(repo);
+      const dbPath = join(dbDir, 'a.db');
+      const s = openStore(dbPath);
+      migrate(s);
+      project(s, 'p1', repo, NODE_OK);
+      s.close();
+      const none = undefined;
+      const broken = () => ({ ecosystem: 'workshop', problem: 'its check does not exist' });
+      const land = createLandingExecuteApi(dbPath, none, none, none, none, none, none, broken);
+      expect(await land('p1')).toMatchObject({
+        ok: false,
+        details: expect.stringContaining('its check does not exist'),
+      });
+      expect(gitSync(repo, ['log', 'main', '--oneline'])).not.toContain('feat: second');
+      // The saved plan outlives a card that is broken for a while.
+      const after = openStore(dbPath);
+      const saved = after.db.prepare('SELECT gate_config AS plan FROM projects').get();
+      after.close();
+      expect(saved).toEqual({ plan: NODE_OK });
     } finally {
       cleanupDir(repo);
       cleanupDir(dbDir);
@@ -1504,7 +1600,7 @@ describe('gate parity — a stored spec that predates ciExtras is refreshed at l
     expect(kept.install).toEqual(own);
   });
 
-  it('runs the freshly detected ci:* extras in the landing gate, and persists them — detected once, never again', async () => {
+  it('runs the freshly detected ci:* extras in the landing gate, and persists them once', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'ap-dash-land-parity-'));
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-land-db-'));
     try {
@@ -1548,9 +1644,10 @@ describe('gate parity — a stored spec that predates ciExtras is refreshed at l
       s2.close();
       expect(JSON.parse(row.gate_config).ciExtras?.[0]?.label).toBe('ci:boom');
 
-      // Second landing: the stored spec now carries ciExtras — no re-detection.
-      await api('p1');
-      expect(detector).toHaveBeenCalledTimes(1);
+      // The second landing looks again, because a workshop card may have been
+      // added since, but it keeps the complete spec that is stored.
+      detector.mockReturnValue({ ecosystem: 'node', ciExtras: [] } as never);
+      expect((await api('p1'))?.gate?.checks?.map((c) => c.label)).toContain('ci:boom');
     } finally {
       cleanupDir(repo);
       cleanupDir(dbDir);

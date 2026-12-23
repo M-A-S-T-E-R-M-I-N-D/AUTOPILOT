@@ -11,6 +11,9 @@ export type GateKind = (typeof GATE_KINDS)[number];
 export const KNOWN_ECOSYSTEMS = ['js', 'python', 'go', 'rust', 'static-site'] as const;
 export type EcosystemId = string;
 
+/** A folder that makes things with an outside tool (workshop-card.ts). */
+export const WORKSHOP_ECOSYSTEM: EcosystemId = 'workshop';
+
 /** The no-match sentinel. */
 export const UNKNOWN_ECOSYSTEM: EcosystemId = 'unknown';
 
@@ -22,6 +25,9 @@ export interface GateCommand {
   readonly bin: string;
   readonly args: readonly string[];
   readonly label: string;
+  /** The exit code with which this command says that it could not judge. Only a
+   *  workshop's own check has one: from any other tool the code is a red. */
+  readonly cannotJudgeExit?: number;
 }
 
 /** The detected commands for a single ecosystem. Optional keys are ABSENT when
@@ -67,6 +73,10 @@ export type MutableGateCommands = { -readonly [K in keyof GateCommands]: GateCom
 /** The headline output: a GateSpec {typecheck?, test?, build?, lint?, ecosystem}. */
 export interface GateSpec extends GateCommands {
   readonly ecosystem: EcosystemId;
+  /** Set when a person edited and published this plan. A detector never sets it. */
+  readonly published?: true;
+  /** Why a workshop has no command: its card is broken (workshop-card.ts). */
+  readonly problem?: string;
 }
 
 export const CONFIDENCE_TIERS = ['high', 'medium', 'low'] as const;

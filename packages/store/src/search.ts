@@ -24,7 +24,22 @@ export interface SearchHit {
   readonly snippet: string;
 }
 
+/** One file's text, ready to be searched. */
+export interface SearchDocument {
+  readonly path: string;
+  readonly content: string;
+  readonly language: string;
+}
+
+/** What one write changes: files to (re)index and files to drop. */
+export interface SearchChanges {
+  readonly upserts: readonly SearchDocument[];
+  readonly removed: readonly string[];
+}
+
 export interface SearchStorePort {
+  /** Apply many changes in one transaction. Idempotent per path. */
+  syncDocuments(projectId: string, changes: SearchChanges): void;
   /** Index (or re-index) one file's content for a project. Idempotent per path. */
   indexDocument(projectId: string, path: string, content: string, language: string): void;
   /** Drop one file from the index (e.g. it was deleted from the repo). */
@@ -78,25 +93,35 @@ interface RawHit {
 export class SqliteSearchStore implements SearchStorePort {
   constructor(private readonly store: Store) {}
 
-  indexDocument(projectId: string, path: string, content: string, language: string): void {
-    // FTS5 has no UPSERT; delete-by-key then insert keeps one row per (project, path).
+  /**
+   * FTS5 has no UPSERT and no index on `path`: a `WHERE path = ?` reads the whole
+   * table. So the rows are looked up once for the batch and deleted by rowid; one
+   * lookup per file made the first start on a 2,278-file repository take 24 s.
+   */
+  syncDocuments(projectId: string, changes: SearchChanges): void {
+    const { upserts, removed } = changes;
+    if (upserts.length === 0 && removed.length === 0) return;
+    const touched = new Set([...upserts.map((doc) => doc.path), ...removed]);
     const tx = this.store.db.transaction(() => {
-      this.store.db
-        .prepare('DELETE FROM project_search WHERE project_id = ? AND path = ?')
-        .run(projectId, path);
-      this.store.db
-        .prepare(
-          'INSERT INTO project_search (project_id, path, content, language) VALUES (?, ?, ?, ?)',
-        )
-        .run(projectId, path, content, language);
+      const rows = this.store.db
+        .prepare('SELECT rowid, path FROM project_search WHERE project_id = ?')
+        .all(projectId) as { rowid: number; path: string }[];
+      const drop = this.store.db.prepare('DELETE FROM project_search WHERE rowid = ?');
+      for (const row of rows) if (touched.has(row.path)) drop.run(row.rowid);
+      const insert = this.store.db.prepare(
+        'INSERT INTO project_search (project_id, path, content, language) VALUES (?, ?, ?, ?)',
+      );
+      for (const doc of upserts) insert.run(projectId, doc.path, doc.content, doc.language);
     });
     tx();
   }
 
+  indexDocument(projectId: string, path: string, content: string, language: string): void {
+    this.syncDocuments(projectId, { upserts: [{ path, content, language }], removed: [] });
+  }
+
   removeDocument(projectId: string, path: string): void {
-    this.store.db
-      .prepare('DELETE FROM project_search WHERE project_id = ? AND path = ?')
-      .run(projectId, path);
+    this.syncDocuments(projectId, { upserts: [], removed: [path] });
   }
 
   removeProject(projectId: string): void {

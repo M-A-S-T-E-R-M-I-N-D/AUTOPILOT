@@ -51,11 +51,11 @@ full inventory kept public and regenerated in
 
 ## The letters themselves
 
-- **[Inter](https://rsms.me/inter/)** by **Rasmus Andersson** and **[Roboto](https://fonts.google.com/specimen/Roboto)**
-  by **Christian Robertson** (both SIL OFL-1.1 — license included at [`LICENSES/OFL-1.1.txt`](LICENSES/OFL-1.1.txt),
-  each family's upstream notice beside its font data in `apps/dashboard/src/assets/`) — the only two typefaces the
-  dashboard ships, self-hosted as woff2 so no visitor is ever tracked by a font CDN. Every word you read in
-  AUTOPILOT is their craft.
+- **[Barlow](https://github.com/jpt/barlow)** and Barlow Condensed by **Jeremy Tribby**, and
+  **[Assistant](https://github.com/hafontia/Assistant)** by **Ben Nathan** for Hebrew (all SIL OFL-1.1 — license
+  included at [`LICENSES/OFL-1.1.txt`](LICENSES/OFL-1.1.txt), each family's upstream notice beside its font data in
+  `apps/dashboard/src/assets/`) — the only typefaces the dashboard ships, self-hosted as woff2 so no visitor is ever
+  tracked by a font CDN. Every word you read in AUTOPILOT is their craft.
 
 ## The icons
 

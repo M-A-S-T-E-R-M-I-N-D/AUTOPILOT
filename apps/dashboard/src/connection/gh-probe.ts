@@ -48,3 +48,15 @@ export async function getGhStatus(exec: CliExec): Promise<GhStatus> {
     return { present: false, version: null, authenticated: false, login: null };
   }
 }
+
+/**
+ * Whether a failed `gh` read can be an outage at all: someone signed in here once.
+ * `gh auth status` asks GitHub, so without a network it calls everyone signed out;
+ * the account name in gh's own settings needs no network, and is not a secret.
+ */
+export async function isGhConnected(exec: CliExec): Promise<boolean> {
+  const status = await getGhStatus(exec);
+  if (!status.present || status.authenticated) return status.present;
+  const user = await exec('gh', ['config', 'get', '-h', 'github.com', 'user']).catch(() => null);
+  return user !== null && user.code === 0 && user.stdout.trim() !== '';
+}

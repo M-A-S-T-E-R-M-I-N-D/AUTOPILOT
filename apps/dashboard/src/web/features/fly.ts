@@ -35,6 +35,7 @@ import {
   withFlySettings,
 } from '../flights.js';
 import { flightProgressOf, sessionFlightDataFor } from '../flight-progress.js';
+import { flightNowKey, lastFlightResult } from '../flight-result.js';
 import { rememberedHistory } from '../search-history.js';
 
 /** The Fly bar client — vanilla, external (keeps CSP script-src 'self'). */
@@ -767,6 +768,27 @@ ${flightProgressOf.toString()}
   // longer drift apart. averageFiringDurationMs is injected, same reason
   // fmtCost/fmtDuration are above.
 ${sessionFlightDataFor.toString()}
+  // What it does now, and what it left behind (web/flight-result.ts).
+${flightNowKey.toString()}
+${lastFlightResult.toString()}
+  var RESULT_SHOWN_MS = 24 * 3600 * 1000;
+  var resultEl = document.getElementById('fly-result');
+  var wasFlying = false;
+  function renderFlightResult(running) {
+    // "flying …" is what the launch answered. After the landing it is not true any
+    // more, and it stood in bold under the line that says "Finished".
+    if (wasFlying && !running && lastKind === 'ok') setMsg();
+    wasFlying = running;
+    if (!resultEl) return;
+    var projects = (lastFleetState && lastFleetState.projects) || [];
+    var result = running ? null : lastFlightResult(projects, Date.now(), RESULT_SHOWN_MS);
+    var time = result ? new Date(result.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+    var resultKey = result ? result.key : '';
+    var text = result ? tr(resultKey, { time: time, made: result.made, folder: result.folder, name: result.name }) : '';
+    // Guarded: runs every poll tick.
+    if (resultEl.textContent !== text) resultEl.textContent = text;
+    if (resultEl.hidden !== !text) resultEl.hidden = !text;
+  }
   // The TOTAL flight-level progress bar (the other half of web-msnt5ccp-9bx2ix
   // — per-firing progress lives on the live worker card). At most one flight
   // runs at a time (FlightRunner), so the flying project in the shared fleet
@@ -801,7 +823,8 @@ ${sessionFlightDataFor.toString()}
       return;
     }
 
-    var label = tr('flightProgressLabel', { elapsed: fmtElapsed(s.startedAt), progress: progress.progressBit, pct: progress.pct, eta: progress.etaBit });
+    var nowKey = flightNowKey(projects, s.startedAt);
+    var label = tr('flightProgressLabel', { elapsed: fmtElapsed(s.startedAt), now: tr(nowKey), progress: progress.progressBit, pct: progress.pct, eta: progress.etaBit });
     if (progressLabelEl.hidden) progressLabelEl.hidden = false;
     if (progressLabelEl.textContent !== label) progressLabelEl.textContent = label;
     if (progressBarEl.hidden) progressBarEl.hidden = false;
@@ -810,6 +833,15 @@ ${sessionFlightDataFor.toString()}
     setTip(progressBarEl, 'flyProgressTip');
     var progressScale = 'scaleX(' + progress.pct / 100 + ')';
     if (progressFillEl.style.transform !== progressScale) progressFillEl.style.transform = progressScale;
+    // The strap (layout-css.ts): one part per firing, while they can be told apart.
+    var parts = !s.totalBudgetUsd && s.firings <= 40 ? String(s.firings) : '';
+    var flown = String(sessionData.sessionFirings.length);
+    if ((progressBarEl.getAttribute('data-firings') || '') !== parts) {
+      if (parts) progressBarEl.setAttribute('data-firings', parts);
+      else progressBarEl.removeAttribute('data-firings');
+      progressBarEl.style.setProperty('--firings', parts || '1');
+    }
+    if (progressBarEl.style.getPropertyValue('--flown') !== flown) progressBarEl.style.setProperty('--flown', flown);
   }
   function hideTotalProgress() {
     if (!progressLabelEl.hidden) progressLabelEl.hidden = true;
@@ -1003,6 +1035,7 @@ ${sessionFlightDataFor.toString()}
       } else {
         renderTotalProgress(null, false);
       }
+      renderFlightResult(status.runningFlights.length > 0);
       return;
     }
     var running = !!(s && s.running);
@@ -1045,6 +1078,7 @@ ${sessionFlightDataFor.toString()}
       if (statusEl.className !== flyStatusClass) statusEl.className = flyStatusClass;
     }
     renderTotalProgress(s, running);
+    if (s) renderFlightResult(running);
   }
   // #fly-go's markup carries data-i18n="flyIt" (shell.ts) and translateDom()
   // re-sweeps the whole document after every fleet patch — so every label
@@ -1080,8 +1114,10 @@ ${sessionFlightDataFor.toString()}
       .then(function (s) {
         if (!s) return; // endpoint absent — keep the bar hidden
         bar.hidden = false;
-        // Prefill with the dashboard's own folder so "the current folder" is one click.
-        if (folderEl && !folderEl.value && s.defaultFolder) folderEl.value = s.defaultFolder;
+        // Prefill the dashboard's own folder, unless that is AUTOPILOT itself and
+        // nobody flew it from here: a newcomer's first Fire went to the tool.
+        var isChosen = !s.defaultFolderIsTool || loadFlyFolderHistory().indexOf(s.defaultFolder) >= 0;
+        if (folderEl && !folderEl.value && s.defaultFolder && isChosen) folderEl.value = s.defaultFolder;
         // Restore that folder's remembered settings too — covers the very
         // first paint, not just a later folder switch (the 'change' listener
         // above only fires on operator interaction).

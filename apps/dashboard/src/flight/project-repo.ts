@@ -17,7 +17,7 @@
  * say why; several (two clones of one repo) → the operator picks, but only
  * among those.
  *
- * Pure except {@link projectRepoOf}, which asks git.
+ * Pure except {@link projectRepoOf} and {@link projectRemotesOf}, which ask git.
  */
 import { execFileSync } from 'node:child_process';
 import { ENGINE_GIT_PINS } from '@autopilot/engine';
@@ -61,6 +61,10 @@ export interface ProjectRepoFact {
   readonly id: string;
   /** `owner/repo` the project's origin points at, or null when it has none. */
   readonly repo: string | null;
+  /** Every GitHub repository its remotes name. A fork's checkout has the fork
+   *  as `origin` and the repository it came from as another remote (GitHub
+   *  CLI adds it as `upstream`), and it is a checkout of both. */
+  readonly remotes?: readonly string[];
 }
 
 export type ClaimRoute =
@@ -84,7 +88,9 @@ export function routeClaimToProject(
   projects: readonly ProjectRepoFact[],
   requested?: string,
 ): ClaimRoute {
-  const connected = projects.filter((p) => sameRepo(p.repo, issueRepo)).map((p) => p.id);
+  const connected = projects
+    .filter((p) => [p.repo, ...(p.remotes ?? [])].some((repo) => sameRepo(repo, issueRepo)))
+    .map((p) => p.id);
   if (requested !== undefined && requested !== '') {
     if (connected.includes(requested)) return { ok: true, projectId: requested };
     return {
@@ -114,6 +120,41 @@ export function routeClaimToProject(
 
 const REPO_CACHE_TTL_MS = 5 * 60_000;
 const repoCache = new Map<string, { readonly repo: string | null; readonly at: number }>();
+const remotesCache = new Map<string, { readonly repos: readonly string[]; readonly at: number }>();
+
+/** `git -C <rootPath> remote …`, or null when git answers with an error. */
+function readRemotes(rootPath: string, args: readonly string[]): string | null {
+  try {
+    return execFileSync('git', [...ENGINE_GIT_PINS, '-C', rootPath, 'remote', ...args], {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Every GitHub repository named by the remotes of `rootPath`, each once, asked
+ *  of git now: for a write, where a five-minute-old answer is not enough. */
+export function readProjectRemotes(rootPath: string): readonly string[] {
+  const lines = (readRemotes(rootPath, ['-v']) ?? '').split('\n');
+  const named = lines
+    .map((line) => repoFromRemoteUrl(line.split(/\s+/)[1]))
+    .filter((repo): repo is string => repo !== null);
+  return named.filter((repo, i) => named.findIndex((r) => sameRepo(r, repo)) === i);
+}
+
+/** {@link readProjectRemotes}, cached like {@link projectRepoOf}. Empty when it
+ *  is not a git repository. */
+export function projectRemotesOf(rootPath: string, now: number = Date.now()): readonly string[] {
+  const cached = remotesCache.get(rootPath);
+  if (cached !== undefined && now - cached.at < REPO_CACHE_TTL_MS) return cached.repos;
+  const repos = readProjectRemotes(rootPath);
+  remotesCache.set(rootPath, { repos, at: now });
+  return repos;
+}
 
 /**
  * The `owner/repo` a project folder's `origin` points at, asked of git and
@@ -125,22 +166,7 @@ const repoCache = new Map<string, { readonly repo: string | null; readonly at: n
 export function projectRepoOf(rootPath: string, now: number = Date.now()): string | null {
   const cached = repoCache.get(rootPath);
   if (cached !== undefined && now - cached.at < REPO_CACHE_TTL_MS) return cached.repo;
-  let repo: string | null;
-  try {
-    const url = execFileSync(
-      'git',
-      [...ENGINE_GIT_PINS, '-C', rootPath, 'remote', 'get-url', 'origin'],
-      {
-        encoding: 'utf8',
-        windowsHide: true,
-        timeout: 3000,
-        stdio: ['ignore', 'pipe', 'ignore'],
-      },
-    );
-    repo = repoFromRemoteUrl(url);
-  } catch {
-    repo = null;
-  }
+  const repo = repoFromRemoteUrl(readRemotes(rootPath, ['get-url', 'origin']));
   repoCache.set(rootPath, { repo, at: now });
   return repo;
 }

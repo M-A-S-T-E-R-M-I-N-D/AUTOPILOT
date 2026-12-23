@@ -79,6 +79,12 @@ export interface EngineConfig {
    * none, and the record then names none either.
    */
   readonly engine?: string;
+  /**
+   * A quota-dead attempt is not refired on the fallback model. The refire is a
+   * new session with a full budget of its own, so a flight held to one total
+   * (a GIVE-BACK contribution) would pay for both. Unset, it is refired.
+   */
+  readonly noQuotaRefire?: boolean;
 }
 
 /** Tools a flying autopilot may use (ported from the proven v2.4 args). */

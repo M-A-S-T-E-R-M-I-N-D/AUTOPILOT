@@ -1,14 +1,13 @@
 <!-- SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="AUTOPILOT — aviator goggles mark, founder signature edition">
-  <defs><radialGradient id="founder-lens-gradient-dark" cx="35%" cy="35%" r="75%">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AUTOPILOT — aviator goggles mark, founder signature edition">
+  <defs><radialGradient id="founder-lens-gradient-dark" gradientUnits="userSpaceOnUse" cx="40" cy="22" r="21">
     <stop offset="0%" stop-color="#ffffff" />
     <stop offset="100%" stop-color="#25baf2" />
   </radialGradient></defs>
-  <rect width="32" height="32" rx="7.04" fill="#0a0d12" />
-  <circle cx="10" cy="17" r="5.5" fill="#f0f2f5" /><circle cx="22" cy="17" r="5.5" fill="#f0f2f5" />
-  <circle cx="10" cy="17" r="3.4" fill="url(#founder-lens-gradient-dark)" /><circle cx="22" cy="17" r="3.4" fill="url(#founder-lens-gradient-dark)" />
-  <line x1="7.48" y1="15.91" x2="10.34" y2="15.91" stroke="#ffffff" stroke-width="0.5" stroke-linecap="round" /><line x1="8.20" y1="14.68" x2="9.63" y2="17.15" stroke="#ffffff" stroke-width="0.5" stroke-linecap="round" /><line x1="9.63" y1="14.68" x2="8.20" y2="17.15" stroke="#ffffff" stroke-width="0.5" stroke-linecap="round" /><line x1="19.48" y1="15.91" x2="22.34" y2="15.91" stroke="#ffffff" stroke-width="0.5" stroke-linecap="round" /><line x1="20.20" y1="14.68" x2="21.63" y2="17.15" stroke="#ffffff" stroke-width="0.5" stroke-linecap="round" /><line x1="21.63" y1="14.68" x2="20.20" y2="17.15" stroke="#ffffff" stroke-width="0.5" stroke-linecap="round" />
-  <line x1="15" y1="17" x2="17" y2="17" stroke="#f0f2f5" stroke-width="1.6" stroke-linecap="round" />
-  <line x1="5.2" y1="14.3" x2="2" y2="10.5" stroke="#f0f2f5" stroke-width="3.2" stroke-linecap="round" /><line x1="26.8" y1="14.3" x2="30" y2="10.5" stroke="#f0f2f5" stroke-width="3.2" stroke-linecap="round" />
+  <rect width="64" height="64" rx="14.08" fill="#1c2a23" />
+  <g><path d="M32 22.5 Q35.5 17 43 16.4 L50 16.4 Q57.6 16.8 59.6 23 L64 23 L64 36 L59.8 36 Q57 49.6 45.5 49.6 Q36.6 49.6 33.8 38.4 Q33 36 32 36 Z" fill="#f0f1e6" /><path d="M37.6 27.4 Q38.2 21.8 44 21.6 L48.6 21.6 L46.4 44.3 Q38.4 44.6 37.6 31.6 Z" fill="url(#founder-lens-gradient-dark)" /><path d="M51 21.8 Q55.6 22.6 55.4 29.4 Q55 41.4 48.8 43.8 Z" fill="url(#founder-lens-gradient-dark)" /></g>
+  <g transform="matrix(-1 0 0 1 64 0)"><path d="M32 22.5 Q35.5 17 43 16.4 L50 16.4 Q57.6 16.8 59.6 23 L64 23 L64 36 L59.8 36 Q57 49.6 45.5 49.6 Q36.6 49.6 33.8 38.4 Q33 36 32 36 Z" fill="#f0f1e6" /><path d="M37.6 27.4 Q38.2 21.8 44 21.6 L48.6 21.6 L46.4 44.3 Q38.4 44.6 37.6 31.6 Z" fill="url(#founder-lens-gradient-dark)" /><path d="M51 21.8 Q55.6 22.6 55.4 29.4 Q55 41.4 48.8 43.8 Z" fill="url(#founder-lens-gradient-dark)" /></g>
+  <line x1="40.40" y1="31.00" x2="46.00" y2="31.00" stroke="#ffffff" stroke-width="1" stroke-linecap="round" /><line x1="41.80" y1="28.58" x2="44.60" y2="33.42" stroke="#ffffff" stroke-width="1" stroke-linecap="round" /><line x1="44.60" y1="28.58" x2="41.80" y2="33.42" stroke="#ffffff" stroke-width="1" stroke-linecap="round" />
+  <line x1="18.00" y1="31.00" x2="23.60" y2="31.00" stroke="#ffffff" stroke-width="1" stroke-linecap="round" /><line x1="19.40" y1="28.58" x2="22.20" y2="33.42" stroke="#ffffff" stroke-width="1" stroke-linecap="round" /><line x1="22.20" y1="28.58" x2="19.40" y2="33.42" stroke="#ffffff" stroke-width="1" stroke-linecap="round" />
 </svg>

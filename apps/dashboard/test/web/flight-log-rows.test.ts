@@ -145,6 +145,7 @@ describe('flightDetailLine', () => {
   });
 
   it('names the crashed check for an unverified firing with a failedCheck', () => {
+    expect(flightDetailLine({ turns: 7 }, 'unchecked', fmtCost)).toContain('nothing checked it');
     const line = flightDetailLine({ turns: 7, failedCheck: 'build' }, 'unverified', fmtCost);
     expect(line).toBe(
       'unverified · 7 turns · $0.00 · build crashed before it could judge the work — commit left in place',

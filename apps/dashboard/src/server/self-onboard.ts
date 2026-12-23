@@ -31,6 +31,8 @@ import {
   SqliteIndexStore,
   SqliteProjectStore,
   readFsSnapshot,
+  readWorkshop,
+  workshopFirstTask,
 } from '@autopilot/onboarding';
 
 export interface SelfOnboardResult {
@@ -78,6 +80,9 @@ export async function ensureSelfOnboarded(
       gateConfig: JSON.stringify(gate.spec),
       backlogPath: detectBacklogPath(snapshot),
     });
+    // A workshop starts with something to make; a flight seeds only a project
+    // that it registers itself.
+    projects.seedBoard(projectId, workshopFirstTask(readWorkshop(snapshot)));
 
     await refreshProjectIndex(
       new FsFileSource(root),

@@ -123,9 +123,14 @@ import {
   createReportFromHereExecuteApi,
 } from '../flight/report-from-here-execute.js';
 import { createPublicityPreviewApi } from '../flight/publicity.js';
-import { evaluatePreflight } from '../flight/preflight.js';
+import { evaluatePreflight, preflightRefusal, type PreflightReport } from '../flight/preflight.js';
 import { gatherPreflightFacts } from '../flight/preflight-facts.js';
-import { firingEngineEnv, firingEngineRequestFromEnv } from '../flight/firing-engine.js';
+import { storedGateOf } from '../flight/flight-gate.js';
+import {
+  firingEngineEnv,
+  firingEngineRequestFromEnv,
+  type FiringEngineRoute,
+} from '../flight/firing-engine.js';
 import { createContributorIssueListPreviewApi } from '../flight/contributor-issue-list.js';
 import { createSocialIdentityApi } from '../flight/social-pass.js';
 import { createCollaborationApi } from '../flight/collaboration.js';
@@ -138,7 +143,12 @@ import { gitReaderFor, readVersionDiff, readVersions } from '../read/versions.js
 import { gitRunnerFor, restoreVersion } from '../flight/version-restore.js';
 import { projectRepoOf } from '../flight/project-repo.js';
 import { createDonationsPreviewApi } from '../flight/donations.js';
-import { createUpdateCheckApi, createUpdateExecuteApi } from '../flight/update-check.js';
+import {
+  createUpdateCheckApi,
+  createUpdateExecuteApi,
+  releaseRemoteFor,
+} from '../flight/update-check.js';
+import { createGiveBackApi } from '../flight/give-back-execute.js';
 import { isAnyFlightLockLive } from '../flight/lock.js';
 import { spawn, execFile, execFileSync } from 'node:child_process';
 import { createControlExecuteApi } from '../flight/control-execute.js';
@@ -195,7 +205,15 @@ import {
 import { realCliExec, makeCliExec } from '../connection/cli-probe.js';
 import { launchClaudeLogin } from '../connection/login.js';
 import { launchGhAuth } from '../connection/gh-login.js';
-import { planSampleProject } from '../flight/sample-project.js';
+import {
+  planSampleProject,
+  sampleIdentityCommands,
+  SAMPLE_IDENTITY,
+} from '../flight/sample-project.js';
+import { bundledWorkshops } from '../flight/sample-workshops.js';
+import { readShelf, shelfFile } from '../flight/shelf.js';
+import { answerPiece } from '../flight/shelf-firing.js';
+import { isOnPath } from '../flight/workshop-facts.js';
 import {
   readContributions,
   ISSUE_SEARCH_ARGS,
@@ -203,7 +221,7 @@ import {
   NO_CONTRIBUTIONS,
 } from '../flight/contributions.js';
 import { claudeAuthProbe } from '../connection/verify.js';
-import { getGhStatus } from '../connection/gh-probe.js';
+import { getGhStatus, isGhConnected } from '../connection/gh-probe.js';
 import { createLtsStatusApi } from '../connection/gh-lts.js';
 import { PRODUCT_VERSION, UPSTREAM_REPO } from '../info.js';
 import {
@@ -268,6 +286,14 @@ const flightLogPathFor = (folder: string, instanceId?: string): string =>
 // so an auto-remediation firing is indistinguishable from an operator-
 // launched one once it's running.
 const spawnFlightReal = createSpawnFlight(flyEntry, flightLogPathFor);
+const preflightOf = (folder: string, engine?: FiringEngineRoute): PreflightReport =>
+  evaluatePreflight(
+    gatherPreflightFacts(folder, dirname(dbPath), {
+      savedGate: storedGateOf(dbPath, folder),
+      repoRoot: resolve(dirname(flyEntry), '..', '..', '..'),
+      ...(engine !== undefined ? { env: { ...process.env, ...firingEngineEnv(engine) } } : {}),
+    }),
+  );
 const flightRegistry = new FlightRunnerRegistry(
   {
     // Detached + unref'd (flight/spawn-flight.ts, FLIGHT PROCESS DECOUPLING,
@@ -275,7 +301,19 @@ const flightRegistry = new FlightRunnerRegistry(
     // must outlive this server — a crash, an operator stop, or
     // landing/self-restart.ts's own process.exit() after a self-landed rebuild
     // must never take it down too.
-    spawnFlight: spawnFlightReal,
+    // GIVE-BACK (epic 0007 slice 9) hears every flight land, after the runner
+    // has gone idle and the queue has had its turn.
+    spawnFlight: (folder, ...rest) => {
+      const child = spawnFlightReal(folder, ...rest);
+      return {
+        ...child,
+        onExit: (cb) =>
+          child.onExit((code) => {
+            cb(code);
+            void giveBack.onFlightEnd(folder, code);
+          }),
+      };
+    },
     folderExists: existsSync,
     // A relative name (e.g. "AUTOPILOT") resolves against the dashboard's folder,
     // and an absolute path passes through — so the "folder not found" message is
@@ -286,13 +324,7 @@ const flightRegistry = new FlightRunnerRegistry(
     // against the engine sources beside it; a packaged install without
     // sources simply reports nothing there. A launch that chose its own
     // engine (epic 0036) is judged on that engine, the env its child gets.
-    preflight: (folder, _instanceId, engine) =>
-      evaluatePreflight(
-        gatherPreflightFacts(folder, dirname(dbPath), {
-          repoRoot: resolve(dirname(flyEntry), '..', '..', '..'),
-          ...(engine !== undefined ? { env: { ...process.env, ...firingEngineEnv(engine) } } : {}),
-        }),
-      ),
+    preflight: (folder, _instanceId, engine) => preflightOf(folder, engine),
     // A launch that chose no engine flies on this process's AUTOPILOT_ENGINE,
     // so its fly-bar row names that one. A setting the flight would refuse
     // names none: the preflight has already refused that launch.
@@ -518,7 +550,57 @@ const otlpConfigured = otlpConfigFromEnv(process.env) !== null;
 
 // Read the store fresh per request so a project onboarded AFTER the dashboard
 // started shows up live (the file may not even exist yet at boot).
-const flightApi = createFlightApi(flightRegistry);
+const flightApi = createFlightApi(flightRegistry, resolve(dirname(flyEntry), '..', '..', '..'));
+
+// A fork's own origin carries no new releases, so both the check and the
+// update ask the repository the releases come from.
+const releaseRemote = releaseRemoteFor(projectRepoOf(process.cwd()), UPSTREAM_REPO);
+const updateCheck = createUpdateCheckApi(
+  process.cwd(),
+  PRODUCT_VERSION,
+  undefined,
+  undefined,
+  undefined,
+  releaseRemote,
+);
+
+// GIVE-BACK (epic 0007 slice 9): off until the operator turns it on. The
+// choice lives beside the store, in the git-ignored workspace folder.
+let giveBackLaunches = 0; // its own share of restartGuard.launches
+const giveBack = createGiveBackApi({
+  dbPath,
+  settingsPath: join(dirname(dbPath), 'contribute.json'),
+  upstreamRepo: UPSTREAM_REPO,
+  updateCheck,
+  startFlight: (input) => flightApi.start(input),
+  preflightRefusal: (folder) => {
+    const report = preflightOf(folder);
+    return report.go ? null : preflightRefusal(report);
+  },
+  isPaused: (folder) => isProjectPausedInStore(dbPath, folder),
+  isAnythingFlying: () =>
+    restartGuard.pending ||
+    restartGuard.launches > giveBackLaunches ||
+    flightRegistry.statusAll().some((s) => s.running || s.queued),
+  isCheckoutBusy: (project) => {
+    const landing = landingJobs.stateOf(project.id);
+    return (
+      isAnyFlightLockLive(dirname(dbPath), project.root_path) ||
+      (landing !== null && landing.phase !== 'finished')
+    );
+  },
+  holdRestart: async (launch) => {
+    restartGuard.launches += 1;
+    giveBackLaunches += 1;
+    try {
+      return await launch();
+    } finally {
+      restartGuard.launches -= 1;
+      giveBackLaunches -= 1;
+    }
+  },
+  log: (line) => process.stdout.write(`${line}\n`),
+});
 
 // DURABLE LANDING JOBS (operator directive 2026-08-30, see landing/job.ts):
 // the LAND button's whole story — live gate step, the self-healing wait for a
@@ -584,6 +666,11 @@ function cpuTicks(): { busy: number; total: number } {
   return { busy, total };
 }
 
+/** What "Make something" can copy, looked up afresh: a tool may just have been
+ *  installed. */
+const offeredWorkshops = () =>
+  bundledWorkshops(join(process.cwd(), 'samples'), (name) => isOnPath(name, process.env));
+
 /** Whole-machine CPU load (0-100) from a two-sample os.cpus() delta —
  *  cross-platform (Windows has no loadavg), no child process to spawn. */
 async function measureCpuLoadPct(sampleMs = 150): Promise<number> {
@@ -597,8 +684,10 @@ async function measureCpuLoadPct(sampleMs = 150): Promise<number> {
 
 // The two claimable-work reads the Pool and Good-first panels already make;
 // the 🍀 roll reuses the same instances for its fit shortlist (issue #44).
-const poolClientPreview = createPoolClientPreviewApi();
-const contributorIssueListPreview = createContributorIssueListPreviewApi();
+// Both name AUTOPILOT's own repository: from a fork's checkout, `gh` alone
+// may answer with the fork's empty issue list.
+const poolClientPreview = createPoolClientPreviewApi(undefined, UPSTREAM_REPO);
+const contributorIssueListPreview = createContributorIssueListPreviewApi(undefined, UPSTREAM_REPO);
 
 /** WHAT to fly (issue #44): pool + good-first issues, each with its board
  *  task's cost history, scored against the operator's locale, stated
@@ -827,7 +916,10 @@ const server = createServer({
     );
     return {
       plans: planPrReviewBatch(assessed),
-      ...(report.fetchFailed ? { fetchFailed: true as const } : {}),
+      // Without a GitHub login there is no list to lose: say nothing, not "outage".
+      ...(report.fetchFailed && (await isGhConnected(realCliExec))
+        ? { fetchFailed: true as const }
+        : {}),
     };
   },
   prReviewExecute: createPrReviewExecuteApi(),
@@ -914,7 +1006,22 @@ const server = createServer({
   // now also queue a local board task on an operator-chosen project (the
   // "fly locally" leg's HTTP half), so execute is handed `dbPath`.
   poolClient: poolClientPreview,
-  poolClientExecute: createPoolClientExecuteApi(dbPath),
+  poolClientExecute: createPoolClientExecuteApi(dbPath, undefined, {
+    repo: UPSTREAM_REPO,
+    // Work claimed on an old release is often already done on the new one.
+    refusal: async () => {
+      const { updateAvailable, current, latest } = await updateCheck();
+      return updateAvailable
+        ? `this checkout runs v${current} and v${latest} is out — update first, then claim`
+        : null;
+    },
+  }),
+  giveBack,
+  shelf: {
+    list: (projectId) => readShelf(dirname(dbPath), projectId),
+    file: (projectId, id, name) => shelfFile(dirname(dbPath), projectId, id, name),
+    answer: (asked) => answerPiece(dbPath, asked, Date.now()),
+  },
   // CONTRIBUTOR JOURNEY (board web-mtt3hery-l8v0lf), slice 1 of 4 — a
   // visitor's live good-first-issue/help-wanted pick list, project-agnostic
   // like the pool browse above.
@@ -986,19 +1093,24 @@ const server = createServer({
   // — reads docs/donations.json once that file exists; degrades to an empty
   // list (masthead heart + panel stay hidden) until it does.
   donations: createDonationsPreviewApi(),
-  updateCheck: createUpdateCheckApi(process.cwd(), PRODUCT_VERSION),
-  updateExecute: createUpdateExecuteApi(process.cwd(), {
-    isFlightLive: () => isAnyFlightLockLive(dirname(dbPath), process.cwd()),
-    // Detached control-CLI restart: rebuilds, stops this process, starts the
-    // new build — fired only after pull+install already succeeded.
-    restart: () => {
-      spawn(
-        process.execPath,
-        [join(process.cwd(), 'apps', 'dashboard', 'dist', 'control', 'cli.js'), 'restart'],
-        { cwd: process.cwd(), detached: true, stdio: 'ignore', windowsHide: true },
-      ).unref();
+  updateCheck,
+  updateExecute: createUpdateExecuteApi(
+    process.cwd(),
+    {
+      isFlightLive: () => isAnyFlightLockLive(dirname(dbPath), process.cwd()),
+      // Detached control-CLI restart: rebuilds, stops this process, starts the
+      // new build — fired only after pull+install already succeeded.
+      restart: () => {
+        spawn(
+          process.execPath,
+          [join(process.cwd(), 'apps', 'dashboard', 'dist', 'control', 'cli.js'), 'restart'],
+          { cwd: process.cwd(), detached: true, stdio: 'ignore', windowsHide: true },
+        ).unref();
+      },
     },
-  }),
+    undefined,
+    releaseRemote,
+  ),
   // ARCHITECT chat v2 slice 1 (docs/epics/0011-architect-chat-v2.md) — the
   // in-process control-tool dispatcher; no UI consumer yet (slices 2-3).
   controlExecute: createControlExecuteApi(dbPath),
@@ -1162,8 +1274,10 @@ const server = createServer({
         return NO_CONTRIBUTIONS;
       }
     },
+    workshops: offeredWorkshops,
     addSample: async (sample) => {
-      const plan = planSampleProject(sample, process.cwd(), homedir(), existsSync);
+      const workshops = offeredWorkshops().map((offer) => offer.sample);
+      const plan = planSampleProject(sample, process.cwd(), homedir(), existsSync, workshops);
       if (!plan.ok) {
         // A copy that is already there is not a failure — it is the answer:
         // the panel prefills the Fly bar with it.
@@ -1178,6 +1292,24 @@ const server = createServer({
           cwd: plan.target,
           windowsHide: true,
         });
+        const configured = (key: string): string | null => {
+          try {
+            return execFileSync('git', [...ENGINE_GIT_PINS, 'config', key], {
+              cwd: plan.target,
+              windowsHide: true,
+              encoding: 'utf8',
+            });
+          } catch {
+            return null; // `git config` exits 1 for a key that is not set
+          }
+        };
+        const identity = { name: configured('user.name'), email: configured('user.email') };
+        for (const args of sampleIdentityCommands(identity)) {
+          execFileSync('git', [...ENGINE_GIT_PINS, ...args], {
+            cwd: plan.target,
+            windowsHide: true,
+          });
+        }
         execFileSync('git', [...ENGINE_GIT_PINS, 'add', '-A'], {
           cwd: plan.target,
           windowsHide: true,
@@ -1187,10 +1319,10 @@ const server = createServer({
           windowsHide: true,
           env: {
             ...process.env,
-            GIT_AUTHOR_NAME: 'AUTOPILOT onboarding',
-            GIT_AUTHOR_EMAIL: 'onboarding@localhost',
-            GIT_COMMITTER_NAME: 'AUTOPILOT onboarding',
-            GIT_COMMITTER_EMAIL: 'onboarding@localhost',
+            GIT_AUTHOR_NAME: SAMPLE_IDENTITY.name,
+            GIT_AUTHOR_EMAIL: SAMPLE_IDENTITY.email,
+            GIT_COMMITTER_NAME: SAMPLE_IDENTITY.name,
+            GIT_COMMITTER_EMAIL: SAMPLE_IDENTITY.email,
           },
         });
         const registered = await ensureSelfOnboarded(dbPath, plan.target);

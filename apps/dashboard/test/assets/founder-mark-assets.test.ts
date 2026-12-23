@@ -24,8 +24,7 @@ describe('founder-mark static export', () => {
   it('docs/brand/goggles-mark-founder.svg matches the live gogglesMarkSvg({ edition: "founder" }) output', () => {
     const onDisk = readFileSync(join(REPO_ROOT, 'docs/brand/goggles-mark-founder.svg'), 'utf8');
     const expected =
-      SPDX_HEADER +
-      gogglesMarkSvg({ theme: 'dark', edition: 'founder', variant: 'plain', background: true });
+      SPDX_HEADER + gogglesMarkSvg({ theme: 'dark', edition: 'founder', background: true });
     expect(onDisk).toBe(expected);
   });
 

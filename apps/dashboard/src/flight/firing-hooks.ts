@@ -73,6 +73,31 @@ function openTaskById(store: Store, projectId: string, id: string): OpenTask | u
 }
 
 /**
+ * A task finished in a project with no gate (NO GATE IS NOT GREEN,
+ * 2026-12-23). Nothing checked the commit, so the task is not closed; left
+ * queued, the next firing would pay to do it again. It is deferred, out of
+ * every pick, until the operator looks at the commit and rules on it. A slice
+ * stays open: there is more of it to do. A firing that wrote no METRICS line
+ * named no task, so the one it was given counts.
+ */
+function setAsideUncheckedTask(
+  store: Store,
+  projectId: string,
+  outcome: FiringOutcome,
+  claimedTaskId: string | null,
+): void {
+  const { item, completion, iterMetrics } = outcome.record;
+  const isGuess = !item || item === 'inferred' || iterMetrics === 'inferred';
+  const id = isGuess ? (claimedTaskId ?? item) : item;
+  const task = id ? openTaskById(store, projectId, id) : undefined;
+  if (!task || isHumanClosedTask(task) || !taskShouldClose(completion)) return;
+  if (!setTaskStatus(store, task.id, 'deferred', Date.now())) return;
+  out(
+    `  ⚠ nothing checked this commit, so its task is set aside for you: ${task.id} — ${task.title}`,
+  );
+}
+
+/**
  * Close the loop the instant a firing ships: a firing that completed a board
  * task self-reports the task id as its METRICS "item"; if THAT firing is
  * gate-verified shipped, mark the task done right now — not after the whole
@@ -126,8 +151,13 @@ export async function markTaskDoneIfShipped(
   projectId: string,
   outcome: FiringOutcome,
   vcs: GitVcs,
+  claimedTaskId: string | null = null,
 ): Promise<string | undefined> {
   const { shipped, item, completion, sha } = outcome.record;
+  if (outcome.record.gateResult === 'unchecked') {
+    setAsideUncheckedTask(store, projectId, outcome, claimedTaskId);
+    return undefined;
+  }
   if (!shipped || !item) return undefined;
   const task = openTaskById(store, projectId, item);
   if (!task) return undefined;

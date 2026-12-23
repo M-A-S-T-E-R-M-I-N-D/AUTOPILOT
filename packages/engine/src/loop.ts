@@ -47,6 +47,9 @@ export interface LoopDeps {
    * Omitted (or equal to `config.primaryModel`) is a no-op — every existing
    * caller is unaffected. `effort` works the same way for the CLI's
    * `--effort`, so one routing arm can fly a model below the flight's level.
+   *
+   * `null` means there is nothing this flight may work on: the loop ends as on
+   * STOP, before any model is called.
    */
   readonly buildPrompt: (
     firing: number,
@@ -57,7 +60,7 @@ export interface LoopDeps {
     primaryModel?: string;
     maxBudgetUsd?: number;
     effort?: string;
-  }>;
+  } | null>;
   /** STOP-aware sleep (chunked so a long hibernate still honors STOP quickly). */
   readonly sleep: (minutes: number) => Promise<void>;
   /**
@@ -188,6 +191,7 @@ export async function runLoop(
     const firing = await deps.nextFiring();
     const retro = firing % config.retroEvery === 0;
     const prompt = await deps.buildPrompt(firing, retro);
+    if (prompt === null) return { firings: iterations, stoppedBy: 'stop' };
 
     // MODEL ROUTING v1: swap in this firing's routed model, keeping
     // `primaryModel` and `resilience.primaryModel` in lockstep — `firing.ts`
@@ -267,9 +271,7 @@ export async function runLoop(
     // the boundary is visible in the flight log, not silent (board
     // web-msnqqjmd-9bx0wd) — only when >0, to keep a clean firing quiet.
     if (outcome.guardDenials > 0) {
-      deps.log(
-        `guard denied ${outcome.guardDenials} tool call(s) this firing (containment / read-hygiene)`,
-      );
+      deps.log(`guard denied ${outcome.guardDenials} tool call(s) this firing`);
     }
     // A record the store refused is the one trace of this firing that would
     // otherwise vanish — runFiring reports it rather than throwing.

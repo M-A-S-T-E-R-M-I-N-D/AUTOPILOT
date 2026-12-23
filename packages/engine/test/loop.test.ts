@@ -415,6 +415,17 @@ describe('runLoop', () => {
     expect(summary).toEqual({ firings: 1, stoppedBy: 'max-iterations' });
   });
 
+  it('ends without calling a model when buildPrompt has nothing to fly', async () => {
+    const h = harness([outcome()]);
+    const summary = await runLoop(
+      { ...h.deps, buildPrompt: () => Promise.resolve(null) },
+      DEFAULT_ENGINE_CONFIG,
+      { maxIterations: 3 },
+    );
+    expect(summary).toEqual({ firings: 0, stoppedBy: 'stop' });
+    expect(h.firingInputs).toEqual([]);
+  });
+
   describe('MODEL ROUTING v1 (per-firing primaryModel override)', () => {
     it('uses the flight-wide config unchanged when buildPrompt omits a primaryModel', async () => {
       const h = harness([outcome()]);

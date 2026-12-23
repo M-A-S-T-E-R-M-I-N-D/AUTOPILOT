@@ -180,6 +180,14 @@ export function budgetMultiplierForModel(model: string): number {
   return 1;
 }
 
+/** The cap for one firing on `model`: scaled by its price, unless `isFixed`.
+ *  A contribution flight's cap is the amount the operator consented to, so a
+ *  dearer model has to fit inside it instead of raising it. */
+export function firingBudgetForModel(baseUsd: number, model: string, isFixed: boolean): number {
+  if (isFixed) return baseUsd;
+  return Math.round(baseUsd * budgetMultiplierForModel(model) * 100) / 100;
+}
+
 /**
  * The model FAMILY a concrete model id belongs to — `claude-fable-5` and
  * `fable` are one family, `claude-opus-4-8` and `opus` another. Used to

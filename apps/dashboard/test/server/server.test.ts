@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import { createServer, type ServerDeps } from '../../src/server/server.js';
 import { request as httpRequest, type Server } from 'node:http';
@@ -88,6 +88,21 @@ describe('createServer (live loopback)', () => {
       body: '{}',
     });
     expect(res.status).not.toBe(403);
+  });
+
+  it('refuses another page that tries to turn give-back on, whatever content type it names', async () => {
+    const configure = vi.fn();
+    const base = await start({ giveBack: { configure } as never });
+    for (const path of ['/api/give-back', '/api/give-back/fly', '/api/fly', '/api/task']) {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'content-type': 'text/plain;application/json' },
+        body: '{"mode":"auto","consent":true}',
+      });
+      expect(res.status, path).toBe(403);
+      expect(await res.text()).toBe('forbidden origin');
+    }
+    expect(configure).not.toHaveBeenCalled();
   });
 
   it('allows a request whose Host header is loopback by name', async () => {
@@ -4623,6 +4638,7 @@ describe('createServer (live loopback)', () => {
         'p1',
         {
           ecosystem: 'js',
+          published: true,
           test: {
             bin: 'pnpm',
             args: ['run', 'test', '--', '--coverage'],

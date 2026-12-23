@@ -58,11 +58,10 @@ export function guardDenialChipMeta(guardDenials: number): AnomalyChipMeta {
   return {
     label: guardDenials + ' blocked',
     tip:
-      'The containment/read-hygiene guard denied ' +
+      'The guard denied ' +
       guardDenials +
-      ' tool call(s) during this firing — it tried to step outside its boundary and was stopped.',
-    ariaLabel:
-      'guard blocked ' + guardDenials + ' tool call(s) this firing (containment / read-hygiene)',
+      ' tool call(s) during this firing. Each was stopped before it ran.',
+    ariaLabel: 'guard blocked ' + guardDenials + ' tool call(s) this firing',
   };
 }
 

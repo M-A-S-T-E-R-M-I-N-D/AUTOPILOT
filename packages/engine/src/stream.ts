@@ -252,17 +252,36 @@ export function isResultEvent(event: Record<string, unknown>): boolean {
 }
 
 /**
- * The exact prefixes `guard.ts`'s `evaluateHookInput` puts on every deny
- * reason it hands back to the model (`CONTAINMENT: …` for the Bash/path
- * checks, `READ HYGIENE: …` for the generated/vendored-output check) — see
- * `packages/engine/src/guard.ts`'s two `deny(...)` call sites. Matched here,
- * not guessed: a PreToolUse deny is "shown to Claude" as that tool's own
- * `tool_result`, per Claude Code's hooks reference, so the reason text is
- * already flowing through this same wire format with no hook-side change
- * needed — the "guard-denial chip" gap (board web-msnqqjmd-9bx0wd) is a
- * parsing gap on an existing signal, not a missing one.
+ * Every prefix the guard puts on a deny reason, and the kind each one is
+ * recorded as (`guard.ts`'s `deny(...)` call sites and its pre-commit sibling
+ * scan). A PreToolUse deny comes back as that tool's own errored
+ * `tool_result`, so the reason text is already on this wire. Until 2026-12-22
+ * only the first two were read, and every other refusal went uncounted.
  */
-const GUARD_DENIAL_PREFIXES = ['CONTAINMENT:', 'READ HYGIENE:'];
+const GUARD_DENIAL_PREFIXES = [
+  ['CONTAINMENT:', 'containment'],
+  ['READ HYGIENE:', 'read-hygiene'],
+  ['SSRF GUARD:', 'ssrf'],
+  ['DCO TRAILER:', 'dco-trailer'],
+  ['AI CO-AUTHOR:', 'ai-co-author'],
+  ['OUTBOUND:', 'outbound'],
+  ['PRE-COMMIT SIBLING SCAN:', 'sibling-scan'],
+  ['GUARD FAILED, so this call is refused:', 'guard-failed'],
+] as const;
+
+/** Every kind a `guard-denial` row can carry. `guard-failed` is a guard that
+ *  could not judge: it caught its own error and refused, or it crashed or timed
+ *  out and `onFailure: "block"` stopped the call. */
+export const GUARD_DENIAL_KINDS = GUARD_DENIAL_PREFIXES.map(([, kind]) => kind);
+
+export type GuardDenialKind = (typeof GUARD_DENIAL_KINDS)[number];
+
+/** What Claude Code writes in front of some hook refusals. Measured on 2.1.355
+ *  (2026-12-22): a denied Bash call carried it, a denied Read did not. */
+const HOOK_ERROR_PREFIX = /^PreToolUse(?::\w+)? hook error: /;
+
+/** The CLI's own words when a hook command failed and `onFailure` blocked. */
+const BLOCKED_ON_FAILURE = 'blocking because onFailure is "block"';
 
 /** A `tool_result` content field is either a plain string or an array of
  *  content blocks (Anthropic API's documented tool-result shape) — joins the
@@ -274,10 +293,6 @@ function toolResultText(content: unknown): string | null {
   return textExcerpt(content);
 }
 
-function isGuardDenialText(text: string): boolean {
-  return GUARD_DENIAL_PREFIXES.some((prefix) => text.startsWith(prefix));
-}
-
 /**
  * One structured guard denial parsed off the wire (GUARD-DENIAL telemetry,
  * board web-msr0ug27-hj1w27) — exactly the events-row payload shape the
@@ -286,8 +301,8 @@ function isGuardDenialText(text: string): boolean {
  * the stream belongs to.
  */
 export interface GuardDenialDetail {
-  /** Which guard said no: `guard.ts`'s CONTAINMENT or READ HYGIENE deny path. */
-  readonly kind: 'containment' | 'read-hygiene';
+  /** Which of the guard's checks said no (see {@link GUARD_DENIAL_KINDS}). */
+  readonly kind: GuardDenialKind;
   /**
    * The denial's specific reason/target — the deny text with `guard.ts`'s
    * fixed boilerplate (prefix, "confined to <root> — " lead-in, closing
@@ -306,15 +321,18 @@ export interface GuardDenialDetail {
 const CONTAINMENT_LEAD_IN = ' — ';
 const CONTAINMENT_SUFFIX = ' Work only inside the target repository.';
 const READ_HYGIENE_SUFFIX = ' Consult the repo source or official docs.';
+const DENIAL_SUFFIX: Partial<Record<GuardDenialKind, string>> = {
+  containment: CONTAINMENT_SUFFIX,
+  'read-hygiene': READ_HYGIENE_SUFFIX,
+};
 const MAX_DENIAL_TARGET_CHARS = 300;
 
 /** Strip one guard deny text down to its reason/target portion (defensive:
  *  an unexpected shape degrades to the prefix-stripped whole text, never ''). */
-function denialTarget(kind: GuardDenialDetail['kind'], text: string): string {
-  let rest =
-    kind === 'containment' ? text.slice('CONTAINMENT:'.length) : text.slice('READ HYGIENE:'.length);
-  const suffix = kind === 'containment' ? CONTAINMENT_SUFFIX : READ_HYGIENE_SUFFIX;
-  if (rest.endsWith(suffix)) rest = rest.slice(0, -suffix.length);
+function denialTarget(kind: GuardDenialKind, prefix: string, text: string): string {
+  let rest = text.slice(prefix.length);
+  const suffix = DENIAL_SUFFIX[kind];
+  if (suffix !== undefined && rest.endsWith(suffix)) rest = rest.slice(0, -suffix.length);
   if (kind === 'containment') {
     // Drop the "this flight is confined to <root>" lead-in when present — the
     // first em-dash separator is guard.ts's own (the lead-in itself is fixed
@@ -333,9 +351,18 @@ function denialTarget(kind: GuardDenialDetail['kind'], text: string): string {
  * events (`gemini-cli.ts`), whose BeforeTool hook hands back the same text.
  */
 export function guardDenialFromText(text: string): GuardDenialDetail | null {
-  if (!isGuardDenialText(text)) return null;
-  const kind = text.startsWith('CONTAINMENT:') ? 'containment' : 'read-hygiene';
-  return { kind, target: denialTarget(kind, text) };
+  const reason = text.replace(HOOK_ERROR_PREFIX, '');
+  const match = GUARD_DENIAL_PREFIXES.find(([prefix]) => reason.startsWith(prefix));
+  if (match !== undefined) {
+    const [prefix, kind] = match;
+    return { kind, target: denialTarget(kind, prefix, reason) };
+  }
+  // A target repo's own hooks fail in the same words, so only ours counts.
+  const guardFailed =
+    reason !== text && reason.includes('guard-hook.js') && reason.includes(BLOCKED_ON_FAILURE);
+  return guardFailed
+    ? { kind: 'guard-failed', target: reason.slice(0, MAX_DENIAL_TARGET_CHARS) }
+    : null;
 }
 
 /**

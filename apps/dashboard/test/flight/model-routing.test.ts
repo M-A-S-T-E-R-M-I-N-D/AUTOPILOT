@@ -6,6 +6,7 @@ import {
   isModelSubstitution,
   modelFamily,
   budgetMultiplierForModel,
+  firingBudgetForModel,
   classifyTaskModelTier,
   resolvePrimaryModelForTier,
   escalationBucket,
@@ -244,6 +245,20 @@ describe('effort per tier: default-tier Opus 5.5 at medium against the flight ef
     expect(effortForRoute('mechanical', 'opus', arm)).toBeUndefined();
     for (const model of ['sonnet', 'fable', 'haiku', 'claude-sonnet-5']) {
       expect(effortForRoute('default', model, arm)).toBeUndefined();
+    }
+  });
+});
+
+describe('firingBudgetForModel', () => {
+  it('scales an ordinary firing with the price of its model', () => {
+    expect(firingBudgetForModel(3, 'opus', false)).toBe(5.1);
+    expect(firingBudgetForModel(3, 'fable', false)).toBe(10.5);
+    expect(firingBudgetForModel(3, 'sonnet', false)).toBe(3);
+  });
+
+  it('never raises, or lowers, a cap the operator consented to', () => {
+    for (const model of ['opus', 'fable', 'haiku', 'sonnet']) {
+      expect(firingBudgetForModel(3, model, true)).toBe(3);
     }
   });
 });

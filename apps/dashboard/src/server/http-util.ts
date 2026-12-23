@@ -10,6 +10,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { StringDecoder } from 'node:string_decoder';
+import type { RateLimiter } from './rate-limit.js';
 
 export const MAX_BODY_BYTES = 64 * 1024;
 
@@ -61,4 +62,37 @@ export function readBody(req: IncomingMessage, limit: number): Promise<string> {
     req.on('end', () => resolve(data + decoder.end()));
     req.on('error', reject);
   });
+}
+
+/** The posted JSON, or undefined once a refusal has been sent. */
+export async function readJsonPost(
+  req: IncomingMessage,
+  send: (status: number, body: unknown) => void,
+  limiter: RateLimiter,
+  what: string,
+): Promise<{ readonly body: unknown } | undefined> {
+  // The media type exactly: a browser sends "text/plain;application/json" to
+  // another site without asking first.
+  const mediaType = String(req.headers['content-type'] ?? '').split(';')[0] ?? '';
+  if (mediaType.trim().toLowerCase() !== 'application/json') {
+    send(415, { error: 'Content-Type must be application/json' });
+    return undefined;
+  }
+  if (!limiter.allow(clientKey(req), Date.now())) {
+    send(429, { error: `Too many ${what} requests — try again shortly.` });
+    return undefined;
+  }
+  let raw: string;
+  try {
+    raw = await readBody(req, MAX_BODY_BYTES);
+  } catch {
+    send(413, { error: 'request body too large' });
+    return undefined;
+  }
+  try {
+    return { body: JSON.parse(raw) as unknown };
+  } catch {
+    send(400, { error: 'invalid JSON' });
+    return undefined;
+  }
 }

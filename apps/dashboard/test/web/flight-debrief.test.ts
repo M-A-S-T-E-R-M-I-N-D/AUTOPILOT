@@ -25,7 +25,7 @@ const DEBRIEF_TEXT: Record<string, string> = {
   flightDebriefTotalSpendTip: 'Total spend across this flight',
   flightDebriefTotalSpendUnpricedTip: 'Spend of the firings that reported a price',
   flightDebriefTotalDurationTip: 'Total wall-clock time across this flight',
-  flightDebriefGuardDenialTip: 'PreToolUse containment/read-hygiene hits this flight',
+  flightDebriefGuardDenialTip: 'Tool calls the guard blocked this flight',
   flightDebriefRemediationTip: 'Mechanical RemediatingGate auto-fixes this flight',
 };
 

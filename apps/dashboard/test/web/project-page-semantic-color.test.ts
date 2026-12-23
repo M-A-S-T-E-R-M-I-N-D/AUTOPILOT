@@ -58,7 +58,7 @@ describe('flight-log verdict chips map outcomes onto the semantic tokens (COCKPI
   });
 
   it('attention verdicts read amber', () => {
-    expect(ruleFor(css, '.flight-unverified, .flight-checkpointed')).toContain(
+    expect(ruleFor(css, '.flight-unverified, .flight-unchecked, .flight-checkpointed')).toContain(
       'var(--color-sev-medium)',
     );
   });

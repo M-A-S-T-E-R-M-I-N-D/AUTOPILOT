@@ -19,6 +19,13 @@ describe('gateCommands', () => {
     expect(gateCommands(spec({}))).toEqual([]);
   });
 
+  it('keeps the exit code with which a workshop check says it could not judge', () => {
+    const test = { bin: 'node', args: ['check.mjs'], label: 'check', cannotJudgeExit: 75 };
+    expect(gateCommands(spec({ test }))[0]?.cannotJudgeExit).toBe(75);
+    const { cannotJudgeExit: _none, ...plain } = test;
+    expect(gateCommands(spec({ test: plain }))[0]).not.toHaveProperty('cannotJudgeExit');
+  });
+
   it('runs the install leg FIRST and sequentially, before any leg that reads node_modules', () => {
     const spec: GateSpec = {
       ecosystem: 'js',
@@ -30,6 +37,8 @@ describe('gateCommands', () => {
     expect(commands.map((c) => c.label)).toEqual(['pnpm install', 'typecheck', 'test']);
     expect(commands[0]?.parallel).toBeUndefined();
     expect(PARALLEL_GATE_KINDS.has('install')).toBe(false);
+    // It prepares the tree and judges nothing (NO GATE IS NOT GREEN).
+    expect(commands.map((c) => c.setup === true)).toEqual([true, false, false]);
   });
 
   it('maps configured kinds in gate order: typecheck, lint, format, test, build', () => {
