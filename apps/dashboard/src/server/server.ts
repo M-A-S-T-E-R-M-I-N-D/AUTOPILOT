@@ -13,6 +13,7 @@ import { securityHeaders, isAllowedHost, isCrossSiteWrite } from './security.js'
 import { createRateLimiter, type RateLimiter } from './rate-limit.js';
 import {
   handleOnboardingSample,
+  handleOnboardingWorkshops,
   handleOnboardingContributions,
   SAMPLE_RATE_LIMIT,
   SAMPLE_RATE_WINDOW_MS,
@@ -45,6 +46,21 @@ import { MILESTONE_TAG_PATTERN } from '@autopilot/engine';
 import type { SpanGraphLens, SpanGraphMode } from '../read/pipeline-graph.js';
 import type { GraphLayoutMode } from '../read/pipeline-layout.js';
 import { clientKey, sendJson, readBody, MAX_BODY_BYTES } from './http-util.js';
+import {
+  GIVE_BACK_RATE_LIMIT,
+  GIVE_BACK_RATE_WINDOW_MS,
+  handleGiveBack,
+  handleGiveBackFly,
+} from './give-back.js';
+import type { GiveBackApi } from '../flight/give-back-execute.js';
+import {
+  handleShelf,
+  handleShelfFile,
+  handleShelfVerdict,
+  SHELF_RATE_LIMIT,
+  SHELF_RATE_WINDOW_MS,
+  type ShelfApi,
+} from './shelf-route.js';
 import {
   handleAsk,
   handleAskStream,
@@ -167,6 +183,7 @@ import type { LandingJobState } from '../landing/job.js';
 import type { ReleaseExecuteResult } from '../release/execute.js';
 import type { GateSpec } from '@autopilot/onboarding';
 import { validateGateSpec } from '../plan-guard.js';
+import { asPublished } from '../flight/flight-gate.js';
 import { isMaturityChoice, type MaturityChoice } from '../release/maturity.js';
 import {
   isUpdateStrategy,
@@ -405,6 +422,8 @@ export interface FlightApi {
   pause(folder?: string, instanceId?: string): PauseFlightResult;
   /** The folder to prefill the flight bar with (the dashboard's own cwd). */
   defaultFolder?(): string;
+  /** True when it is AUTOPILOT's own checkout: a new operator did not choose it. */
+  defaultFolderIsTool?(): boolean;
   /** Every folder with something live to report right now (running, or idle
    *  but paused) — optional so a single-flight implementation keeps working
    *  unchanged; a multi-flight registry wires it for the GET response. */
@@ -962,6 +981,11 @@ export interface ServerDeps extends RouteDeps {
    *  open issues and claim one for the caller's own gh identity. */
   readonly poolClient?: PoolClientApi;
   readonly poolClientExecute?: PoolClientExecuteApi;
+  /** GIVE-BACK (epic 0007 slice 9): the operator's choice to fly for
+   *  AUTOPILOT itself, and the flights it starts — `flight/give-back-execute.ts`. */
+  readonly giveBack?: GiveBackApi;
+  /** What workshops made, and the person's answer to it — `flight/shelf.ts`. */
+  readonly shelf?: ShelfApi;
   /** CONTRIBUTOR JOURNEY (board web-mtt3hery-l8v0lf) slice 1 of 4: a
    *  visitor's live good-first-issue/help-wanted pick list. */
   readonly contributorIssueList?: ContributorIssueListPreviewApi;
@@ -1192,6 +1216,7 @@ async function handleFly(
     // rather than fake an array, so an older FlightApi shape stays honest.
     const extra = {
       ...(api.defaultFolder ? { defaultFolder: api.defaultFolder() } : {}),
+      ...(api.defaultFolderIsTool?.() ? { defaultFolderIsTool: true } : {}),
       ...(api.statusAll ? { flights: api.statusAll() } : {}),
       maxTurnsPerFiring: FLY_MAX_TURNS,
       minBudgetUsd: MIN_BUDGET_USD,
@@ -1692,7 +1717,7 @@ async function handlePlanPublish(
     send(400, { ok: false, error: validated.error });
     return;
   }
-  const ok = api.publish(project, validated.spec);
+  const ok = api.publish(project, asPublished(validated.spec));
   send(ok ? 200 : 404, ok ? { ok: true } : { ok: false, error: 'unknown project' });
 }
 
@@ -4123,6 +4148,7 @@ export function createServer(deps: ServerDeps = {}): Server {
   // dodge the cap by alternating between them.
   const flyLimiter = createRateLimiter(FLY_RATE_LIMIT, FLY_RATE_WINDOW_MS);
   const sampleLimiter = createRateLimiter(SAMPLE_RATE_LIMIT, SAMPLE_RATE_WINDOW_MS);
+  const shelfLimiter = createRateLimiter(SHELF_RATE_LIMIT, SHELF_RATE_WINDOW_MS);
   const landingLimiter = createRateLimiter(LANDING_RATE_LIMIT, LANDING_RATE_WINDOW_MS);
   const releaseLimiter = createRateLimiter(RELEASE_RATE_LIMIT, RELEASE_RATE_WINDOW_MS);
   const versionRestoreLimiter = createRateLimiter(
@@ -4131,6 +4157,7 @@ export function createServer(deps: ServerDeps = {}): Server {
   );
   const prReviewLimiter = createRateLimiter(PR_REVIEW_RATE_LIMIT, PR_REVIEW_RATE_WINDOW_MS);
   const poolClientLimiter = createRateLimiter(POOL_CLIENT_RATE_LIMIT, POOL_CLIENT_RATE_WINDOW_MS);
+  const giveBackLimiter = createRateLimiter(GIVE_BACK_RATE_LIMIT, GIVE_BACK_RATE_WINDOW_MS);
   const issueTriageLimiter = createRateLimiter(
     ISSUE_TRIAGE_RATE_LIMIT,
     ISSUE_TRIAGE_RATE_WINDOW_MS,
@@ -4475,6 +4502,31 @@ export function createServer(deps: ServerDeps = {}): Server {
       return;
     }
 
+    if (path === '/api/shelf') {
+      handleShelf(req, res, deps.shelf, headers);
+      return;
+    }
+
+    if (path === '/api/shelf/file') {
+      handleShelfFile(req, res, deps.shelf, headers);
+      return;
+    }
+
+    if (path === '/api/shelf/verdict') {
+      void handleShelfVerdict(req, res, deps.shelf, headers, shelfLimiter);
+      return;
+    }
+
+    if (path === '/api/give-back') {
+      void handleGiveBack(req, res, deps.giveBack, headers, giveBackLimiter);
+      return;
+    }
+
+    if (path === '/api/give-back/fly') {
+      void handleGiveBackFly(req, res, deps.giveBack, headers, giveBackLimiter);
+      return;
+    }
+
     if (path === '/api/contributor-issues') {
       void handleContributorIssueList(req, res, deps.contributorIssueList, headers);
       return;
@@ -4762,6 +4814,11 @@ export function createServer(deps: ServerDeps = {}): Server {
 
     if (path === '/api/onboarding/contributions') {
       void handleOnboardingContributions(req, res, deps.onboarding, headers);
+      return;
+    }
+
+    if (path === '/api/onboarding/workshops') {
+      handleOnboardingWorkshops(req, res, deps.onboarding, headers);
       return;
     }
 

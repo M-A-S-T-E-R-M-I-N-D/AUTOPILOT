@@ -11,6 +11,8 @@ script and verified by CI — edit the source, not the file.
 
 ## Start here
 
+- [site/README.md](site/README.md) — the short pages for users (first flight, the guard, models and cost), built locally with
+  `pnpm docs:site`.
 - [RUNBOOK.md](RUNBOOK.md) — every known failure mode and its recovery: the stale-4317-server ritual, kill
   procedures, SQLite/WAL corruption and snapshot restore, the flight instance lock, containment-breach response.
 - [RELEASING.md](RELEASING.md) — versioning policy, the release ritual, milestone tags, pre-release maturity.
@@ -68,9 +70,9 @@ script and verified by CI — edit the source, not the file.
 - [BADGE.md](BADGE.md) — the built-with-AUTOPILOT badge for flown projects.
 - [PUBLICITY-DRAFTS.md](PUBLICITY-DRAFTS.md) — awesome-list submission drafts, written for the operator to
   review and submit by hand. Nothing in it has been sent.
-- [BRAND.md](BRAND.md) — the goggles mark: construction, variants, theme-bound hex, don'ts.
+- [BRAND.md](BRAND.md) — the goggles mark: its two drawings, colours, rules, and how the pictures are made.
 - [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md) — the licenses of what the product ships: every npm package,
-  plus the Lucide icons ([ISC](../LICENSES/ISC.txt)) and the Inter and Roboto typefaces
+  plus the Lucide icons ([ISC](../LICENSES/ISC.txt)) and the Barlow and Assistant typefaces
   ([OFL-1.1](../LICENSES/OFL-1.1.txt)) copied into the tree. The people behind them: [THANKS.md](../THANKS.md).
 - [MODEL-CARD.md](MODEL-CARD.md) — the engine's model card and evaluation card, versioned per engine version.
 

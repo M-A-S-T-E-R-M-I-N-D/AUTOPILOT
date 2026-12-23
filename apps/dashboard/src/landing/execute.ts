@@ -24,6 +24,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { openStore, listProjects, type Store } from '@autopilot/store';
 import {
+  checksNothing,
+  NOTHING_CHECKED_DETAILS,
   GateRunner,
   GitVcs,
   addDetachedWorktree,
@@ -32,10 +34,16 @@ import {
   type GateProgressEvent,
   type LandingExecuteResult,
 } from '@autopilot/engine';
-import { detectGate, readFsSnapshot, type GateSpec } from '@autopilot/onboarding';
+import {
+  detectGate,
+  readFsSnapshot,
+  WORKSHOP_ECOSYSTEM,
+  type GateSpec,
+} from '@autopilot/onboarding';
 import type { SelfRestartTrigger } from './self-restart.js';
 import { fileURLToPath } from 'node:url';
 import { landingCodeIsStale, staleCodeNote } from './freshness.js';
+import { workshopPlan } from '../flight/flight-gate.js';
 import { samePath } from '../paths.js';
 import { gateCommands } from '../gate-commands.js';
 import { ciWorkflowStatus, createGhRun, type GhRun } from '../control/ci-status.js';
@@ -54,9 +62,8 @@ export type { LandingExecuteResult } from '@autopilot/engine';
 
 /** `gate_config` stores `JSON.stringify(GateSpec)` (onboard.ts) — a flat
  *  object, not wrapped. Malformed/missing JSON degrades to "no gate
- *  commands" rather than throwing — GateRunner already treats an empty
- *  command list as a vacuous pass, so a project onboarded before gate
- *  detection existed still lands (just without gate protection). */
+ *  commands" rather than throwing. Such a project still lands on the
+ *  operator's click, and the result says that nothing was checked. */
 function parseGateSpec(gateConfig: string | null): GateSpec | null {
   if (!gateConfig) return null;
   try {
@@ -65,6 +72,38 @@ function parseGateSpec(gateConfig: string | null): GateSpec | null {
   } catch {
     return null;
   }
+}
+
+function specChecksNothing(spec: GateSpec | null): boolean {
+  return spec === null || checksNothing(gateCommands(spec, { includeCiExtras: true }));
+}
+
+/** The gate a landing runs. The saved one, with what it is too old to know. A
+ *  project that had no check when it was onboarded may have gained one since:
+ *  its flights run that check, so its landing does too. A plan that a person
+ *  published stays as it is, an empty one included. */
+export function landingGateSpec(
+  stored: GateSpec | null,
+  detect: () => GateSpec | null,
+): GateSpec | null {
+  const detected = detect();
+  if (detected === null) return stored;
+  // A workshop's card is its only judge. What was saved before the card could be
+  // read is a command that the work itself can change.
+  if (detected.ecosystem === WORKSHOP_ECOSYSTEM)
+    return stored?.published === true ? workshopPlan(stored, detected) : detected;
+  const isEmpty = stored?.published !== true && specChecksNothing(stored);
+  if (!isEmpty && !gateSpecNeedsRefresh(stored)) return stored;
+  if (isEmpty) return specChecksNothing(detected) ? stored : detected;
+  return stored === null ? null : mergeDetectedCiExtras(stored, detected);
+}
+
+/** Whether a landing of this project would check nothing at all. `watch` asks
+ *  before it lands: with no operator in that loop, unchecked work would reach
+ *  the base branch, and its remote, with nobody having looked. */
+export function landingChecksNothing(gateConfig: string | null, rootPath: string): boolean {
+  const spec = landingGateSpec(parseGateSpec(gateConfig), () => detectGateSpec(rootPath));
+  return specChecksNothing(spec);
 }
 
 /**
@@ -579,21 +618,19 @@ export function createLandingExecuteApi(
         });
       }
 
-      let spec = parseGateSpec(project.gate_config);
-      if (spec !== null && gateSpecNeedsRefresh(spec)) {
-        const detected = detectGateFor(project.root_path);
-        if (detected !== null) {
-          spec = mergeDetectedCiExtras(spec, detected);
-          // Persist so the LANDING preview, the out-of-band check and the
-          // next landing all see the same command list — best-effort, the
-          // landing in hand runs the refreshed spec regardless.
-          try {
-            store.db
-              .prepare('UPDATE projects SET gate_config = ?, updated_at = ? WHERE id = ?')
-              .run(JSON.stringify(spec), Date.now(), projectId);
-          } catch {
-            /* the refreshed spec still gates this landing */
-          }
+      const stored = parseGateSpec(project.gate_config);
+      const spec = landingGateSpec(stored, () => detectGateFor(project.root_path));
+      // A broken card stops this landing, but what a person published outlives it.
+      if (spec !== stored && spec?.problem === undefined) {
+        // Persist so the LANDING preview, the out-of-band check and the
+        // next landing all see the same command list — best-effort, the
+        // landing in hand runs the refreshed spec regardless.
+        try {
+          store.db
+            .prepare('UPDATE projects SET gate_config = ?, updated_at = ? WHERE id = ?')
+            .run(JSON.stringify(spec), Date.now(), projectId);
+        } catch {
+          /* the refreshed spec still gates this landing */
         }
       }
       const gate = new GateRunner({
@@ -607,11 +644,23 @@ export function createLandingExecuteApi(
           ? { onProgress: (event: GateProgressEvent) => onGateProgress(projectId, event) }
           : {}),
       });
-      const landed = await executeLanding(gate, vcs, base);
+      const landed: LandingExecuteResult =
+        spec?.problem === undefined
+          ? await executeLanding(gate, vcs, base)
+          : {
+              ok: false,
+              reason: 'gate-red',
+              details: `nothing can check this workshop: ${spec.problem}`,
+            };
       // Gap C (INSTRUCTIONS 2026-09-18): the stale-build note becomes part of
       // the details HERE, before the `landed` audit row below is written, so
       // the row and the reply the caller sees never disagree about the text.
-      const result = { ...landed, details: landed.details + staleCodeNote(staleCode()) };
+      const unchecked =
+        landed.ok && landed.gate?.nothingChecked === true ? ` (${NOTHING_CHECKED_DETAILS})` : '';
+      const result = {
+        ...landed,
+        details: landed.details + unchecked + staleCodeNote(staleCode()),
+      };
       /** The push leg's own outcome — see the block below. `undefined`
        *  when the land never got as far as merging. */
       let push: LandingPushResult | undefined;

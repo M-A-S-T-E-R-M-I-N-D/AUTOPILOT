@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect, vi } from 'vitest';
-import { getGhStatus, parseGhAuthStatus } from '../../src/connection/gh-probe.js';
+import { getGhStatus, isGhConnected, parseGhAuthStatus } from '../../src/connection/gh-probe.js';
 import type { CliExec } from '../../src/connection/cli-probe.js';
 
 describe('parseGhAuthStatus', () => {
@@ -97,5 +97,25 @@ describe('getGhStatus', () => {
       authenticated: false,
       login: null,
     });
+  });
+});
+
+describe('isGhConnected', () => {
+  const exec =
+    (version: number, auth: number, user = ''): CliExec =>
+    async (_bin, args) => {
+      if (args[0] === '--version') return { code: version, stdout: 'gh 2.86.0' };
+      if (args[0] === 'config') return { code: user === '' ? 1 : 0, stdout: user };
+      return { code: auth, stdout: '' };
+    };
+
+  it('is true only for a gh that is installed and signed in', async () => {
+    expect(await isGhConnected(exec(0, 0))).toBe(true);
+    expect(await isGhConnected(exec(0, 1))).toBe(false);
+    expect(await isGhConnected(exec(1, 1))).toBe(false);
+  });
+
+  it('stays true without a network, when gh cannot ask GitHub about a login it holds', async () => {
+    expect(await isGhConnected(exec(0, 1, 'octocat\n'))).toBe(true);
   });
 });

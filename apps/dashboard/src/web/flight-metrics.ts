@@ -29,6 +29,8 @@ export function flightVerdictOf(f: FlightVerdictEntry): string {
   if (f.shipped) return 'shipped';
   if (f.gateResult === 'reverted') return 'reverted';
   if (f.gateResult === 'unverifiable') return 'unverified';
+  // The project has no gate: the commit stands and nothing judged it.
+  if (f.gateResult === 'unchecked') return 'unchecked';
   // A checkpointed firing died mid-unit but ITS WIP WAS PACKED into a real
   // commit (ZERO-WORK-LOSS) — distinct from turn-capped/errored, which mean
   // nothing landed at all. Collapsing it into 'turn-capped' is what produced

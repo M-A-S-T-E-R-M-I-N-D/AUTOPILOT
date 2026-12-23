@@ -76,8 +76,16 @@ describe('planted Claude Code settings (fly.ts census, THREAT-MODEL T16)', () =>
   it('every Claude Code session the flight starts in its root goes through the watch', () => {
     // The firing's own model, whatever the engine, and the commit reviewer's.
     expect(flySource).toMatch(
-      /model: withSettingsWatch\(\n\s*nonClaudeModel \?\?\n\s*new StreamingClaudeCliModel\(\{\n\s*repo: flightRoot,/,
+      /nonClaudeModel\(onActivity\) \?\?\n\s*new StreamingClaudeCliModel\(\{\n\s*repo: flightRoot,/,
     );
+    expect(flySource).toContain(
+      'model: withSettingsWatch(flightModel(recordActivity), claudeSettingsChanged),',
+    );
+    // The takeoff proof's two test calls run in the same root (guard-proof.ts).
+    expect(flySource).toMatch(
+      /const model = withSettingsWatch\(\n\s*flightModel\(\(activity\) => activities\.push\(activity\)\),\n\s*claudeSettingsChanged,/,
+    );
+    expect(flySource.match(/\bflightModel\(/g)).toHaveLength(2);
     expect(flySource).toMatch(
       /model: withSettingsWatch\(\n\s*new ClaudeCliModel\(\{\n\s*repo: flightRoot,[\s\S]*?\}\),\n\s*claudeSettingsChanged,\n\s*\),/,
     );

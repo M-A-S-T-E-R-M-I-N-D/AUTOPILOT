@@ -11,6 +11,7 @@
  * only reachable through a live HTTP server.
  */
 
+import { relative } from 'node:path';
 import type { FlightRunnerRegistry } from './registry.js';
 import {
   IDLE_STATUS,
@@ -27,14 +28,17 @@ export interface FlightApi {
   stop(folder?: string, instanceId?: string): StopFlightResult;
   pause(folder?: string, instanceId?: string): PauseFlightResult;
   defaultFolder(): string;
+  /** True when that folder is AUTOPILOT's own checkout, not a project of the operator's. */
+  defaultFolderIsTool(): boolean;
   statusAll(): readonly FlightStatus[];
 }
 
 /** Wraps `registry` for `server.ts`. `folder ?? runningFolder()` preserves
  *  the legacy single-flight fly bar's behavior (it sends no folder at all):
  *  fall back to whichever folder is actually running. `instanceId` now rides
- *  along unconditionally instead of being dropped on the floor. */
-export function createFlightApi(registry: FlightRunnerRegistry): FlightApi {
+ *  along unconditionally instead of being dropped on the floor. `toolRoot` is
+ *  the checkout this dashboard was built in. */
+export function createFlightApi(registry: FlightRunnerRegistry, toolRoot?: string): FlightApi {
   const runningFolder = (): string => registry.statusAll().find((s) => s.running)?.folder ?? '';
 
   return {
@@ -43,6 +47,7 @@ export function createFlightApi(registry: FlightRunnerRegistry): FlightApi {
     stop: (folder, instanceId) => registry.stop(folder ?? runningFolder(), instanceId),
     pause: (folder, instanceId) => registry.pause(folder ?? runningFolder(), instanceId),
     defaultFolder: () => process.cwd(),
+    defaultFolderIsTool: () => toolRoot !== undefined && relative(toolRoot, process.cwd()) === '',
     statusAll: () => registry.statusAll(),
   };
 }

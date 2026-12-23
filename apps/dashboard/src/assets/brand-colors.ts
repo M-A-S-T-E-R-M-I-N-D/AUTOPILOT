@@ -2,19 +2,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The dark-theme brand hex trio, shared by `brandmark.ts` (raster favicon
- * pipeline) and `goggles-mark.ts` (vector mark) so both read as one family
- * from a single source instead of two hand-copied literals drifting apart.
- * A standalone leaf module (no imports) — `brandmark.ts` and
- * `goggles-mark.ts` both depend on it, so it must not depend on either, or
- * the two would import each other through it.
- *
- * Fixed hex, not the live OKLCH token pipeline (`packages/tokens/src/themes.ts`):
- * a static brand mark doesn't re-theme with the page, the same reasoning
- * `docs/BRAND.md` documents for the vector mark. Each hex is the sRGB
- * conversion of the matching MX token, computed once by hand.
+ * The mark's fixed colours. A file on GitHub or a browser tab cannot follow the
+ * dashboard's theme, so these are plain hex values. This module imports
+ * nothing, because both the SVG and the PNG side of the mark depend on it.
  */
-export const BG_HEX = '#0a0d12';
-export const FG_HEX = '#25baf2';
-/** Bridge/strap stroke color — the goggles mark's frame, dark theme. */
-export const FRAME_HEX = '#f0f2f5';
+
+export interface MarkPalette {
+  /** The tile behind the mark. */
+  readonly tile: string;
+  readonly frame: string;
+  readonly glass: string;
+}
+
+export type MarkTheme = 'dark' | 'light';
+
+/** Painted cockpit metal, bone, and glass with a yellow-green tint. */
+export const MARK_PALETTE: Readonly<Record<MarkTheme, MarkPalette>> = {
+  dark: { tile: '#1c2a23', frame: '#f0f1e6', glass: '#c9d65b' },
+  light: { tile: '#dce4d8', frame: '#17211b', glass: '#a9b62e' },
+};
+
+/** The founder edition keeps its own blue-white mirrored glass. */
+export const FOUNDER_GLASS: Readonly<Record<MarkTheme, string>> = {
+  dark: '#25baf2',
+  light: '#0063d7',
+};

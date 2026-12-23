@@ -220,6 +220,11 @@ export function parsePoolComments(raw: unknown): readonly IssueCommentLike[] {
   return out;
 }
 
+/** The `--repo` flag naming `repo`, or nothing for `gh`'s own choice. */
+function repoFlag(repo: string | undefined): readonly string[] {
+  return repo === undefined ? [] : ['--repo', repo];
+}
+
 /**
  * Lists every open issue carrying a `pool: <dimension>` label (up to
  * `MAX_ISSUE_LIST`) via `gh issue list --state open --json
@@ -236,11 +241,14 @@ export function parsePoolComments(raw: unknown): readonly IssueCommentLike[] {
  * valid outcome, and a flaky `gh` call shouldn't crash the browse. A
  * non-object row (a `null`) and entries missing a numeric `number`, string
  * `title`, or string `url` are dropped rather than passed through malformed.
+ * `repo` (`owner/repo`) names the repository to read; without it `gh` acts on
+ * the working directory's own, which for a fork's checkout may be the fork.
  */
-export async function fetchPoolIssues(exec: CliExec): Promise<PoolIssue[]> {
+export async function fetchPoolIssues(exec: CliExec, repo?: string): Promise<PoolIssue[]> {
   const { code, stdout } = await exec('gh', [
     'issue',
     'list',
+    ...repoFlag(repo),
     '--state',
     'open',
     '--limit',
@@ -440,6 +448,8 @@ export function planClaimPoolIssueCommands(
   issue: PoolIssue,
   claimant: string,
   decision: PoolClaimDecision,
+  repo?: string,
+  note?: string,
 ): readonly PoolClaimCommand[] {
   if (decision.decision === 'skip') return [];
 
@@ -456,13 +466,14 @@ export function planClaimPoolIssueCommands(
           '--body',
           `Releasing @${release.login}'s claim — quiet for ${release.quietDays} days, past the ` +
             `${CLAIM_WINDOW_DAYS}-day window. The issue is back in the pool; re-claim any time.`,
+          ...repoFlag(repo),
         ],
         details: `releasing @${release.login}'s stale claim on #${issue.number} (quiet ${release.quietDays}d)`,
       });
       if (release.assigned) {
         commands.push({
           command: 'gh',
-          args: ['issue', 'edit', issueRef, '--remove-assignee', release.login],
+          args: ['issue', 'edit', issueRef, '--remove-assignee', release.login, ...repoFlag(repo)],
           details: `unassigning @${release.login} from #${issue.number}`,
         });
       }
@@ -477,19 +488,20 @@ export function planClaimPoolIssueCommands(
         'compares them and the stronger one merges, or the two are combined.'
       : `Claimed by ${claimant} via the pool client.\n\n` +
         `The claim holds while it moves: a progress note or a PR within every ${CLAIM_WINDOW_DAYS} ` +
-        `days keeps it; ${CLAIM_WINDOW_DAYS} quiet days release it back to the pool.`;
+        `days keeps it; ${CLAIM_WINDOW_DAYS} quiet days release it back to the pool.` +
+        (note === undefined ? '' : `\n\n${note}`);
   // COMMENT FIRST, THEN ASSIGN: GitHub only lets a repo assign someone who
   // already has a footprint on the issue, so for an outside contributor the
   // assign only succeeds once their comment is up. The old order (assign,
   // then comment) is how gabibi555's claim on #27 lost its assignee.
   commands.push({
     command: 'gh',
-    args: ['issue', 'comment', issueRef, '--body', body],
+    args: ['issue', 'comment', issueRef, '--body', body, ...repoFlag(repo)],
     details: `posting the claim as a comment on #${issue.number}`,
   });
   commands.push({
     command: 'gh',
-    args: ['issue', 'edit', issueRef, '--add-assignee', claimant],
+    args: ['issue', 'edit', issueRef, '--add-assignee', claimant, ...repoFlag(repo)],
     details: `assigning #${issue.number} to ${claimant}`,
   });
   return commands;
@@ -535,6 +547,16 @@ export interface ClaimPoolIssueResult {
   readonly issue: PoolIssue | undefined;
 }
 
+export interface ClaimPoolIssueOptions {
+  /** `owner/repo` whose pool is claimed from; `gh`'s own choice without it. */
+  readonly repo?: string;
+  /** Skip an issue someone else holds instead of contesting it. A contest is
+   *  a person's deliberate choice, made after the panel's warning. */
+  readonly onlyFree?: boolean;
+  /** A closing paragraph for the claim comment, such as who is behind it. */
+  readonly note?: string;
+}
+
 /**
  * The claim action as one composed pass: {@link fetchPoolIssues} the open
  * pool and {@link fetchViewerLogin} the caller's own gh identity in
@@ -553,8 +575,13 @@ export async function claimPoolIssue(
   issueNumber: number,
   exec: CliExec,
   now: () => number = Date.now,
+  options: ClaimPoolIssueOptions = {},
 ): Promise<ClaimPoolIssueResult> {
-  const [issues, claimant] = await Promise.all([fetchPoolIssues(exec), fetchViewerLogin(exec)]);
+  const { repo, onlyFree = false } = options;
+  const [issues, claimant] = await Promise.all([
+    fetchPoolIssues(exec, repo),
+    fetchViewerLogin(exec),
+  ]);
   const issue = issues.find((entry) => entry.number === issueNumber);
 
   if (issue === undefined || claimant === undefined) {
@@ -568,8 +595,12 @@ export async function claimPoolIssue(
     return { decision, commandResults: [], issue };
   }
 
-  const decision = planClaimPoolIssue(issue, claimant, now());
-  const commands = planClaimPoolIssueCommands(issue, claimant, decision);
+  const planned = planClaimPoolIssue(issue, claimant, now());
+  const decision: PoolClaimDecision =
+    onlyFree && planned.decision === 'contest'
+      ? { decision: 'skip', reasoning: planned.reasoning }
+      : planned;
+  const commands = planClaimPoolIssueCommands(issue, claimant, decision, repo, options.note);
   const commandResults = await executeClaimPoolIssueCommands(commands, exec);
   return { decision, commandResults, issue };
 }

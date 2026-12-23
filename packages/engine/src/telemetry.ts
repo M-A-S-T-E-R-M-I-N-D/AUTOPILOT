@@ -420,10 +420,11 @@ export interface EnvelopeFacts {
  * is the third gate verdict (distinct from a real 'reverted' failure): the gate
  * itself crashed (missing dep/OOM/tool error) before it could judge the work, so
  * the commit is left in place rather than reverted — a crash is not proof the
- * work is bad.
+ * work is bad. 'unchecked' is a commit in a project with no gate command: it
+ * stays, and it never counts as shipped, because nothing judged it.
  */
 export type GateResultKind =
-  'passed' | 'reverted' | 'no-commit' | 'checkpointed' | 'skipped' | 'unverifiable';
+  'passed' | 'reverted' | 'no-commit' | 'checkpointed' | 'skipped' | 'unverifiable' | 'unchecked';
 
 /** One gate command's outcome (GATE TRANSPARENCY) — which check, pass/fail, how long. */
 export interface GateCheckResult {

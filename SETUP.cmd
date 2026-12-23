@@ -10,7 +10,7 @@ where node >nul 2>nul
 if errorlevel 1 (
   echo.
   echo   Node.js was not found on PATH.
-  echo   AUTOPILOT needs Node.js 22.12 or newer: https://nodejs.org/
+  echo   AUTOPILOT needs Node.js 22.23.2 or newer: https://nodejs.org/
   echo   Install it, then double-click SETUP.cmd again.
   echo.
   pause

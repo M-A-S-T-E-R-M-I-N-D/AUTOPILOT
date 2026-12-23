@@ -20,6 +20,7 @@ import { renderShell, clientJs } from '../../src/web/shell.js';
 const PROJECT = {
   id: 'p1',
   slug: 'alpha',
+  githubRepo: 'M-A-S-T-E-R-M-I-N-D/AUTOPILOT',
   name: 'Alpha',
   status: 'idle',
   createdAt: 1,
@@ -60,12 +61,13 @@ const STATE = {
   empty: false,
 };
 
-function boot(): void {
+function boot(project: object = PROJECT): void {
   document.open();
   document.write(renderShell('p1'));
   document.close();
   globalThis.fetch = vi.fn(
-    async () => ({ ok: true, json: async () => STATE }) as unknown as Response,
+    async () =>
+      ({ ok: true, json: async () => ({ ...STATE, projects: [project] }) }) as unknown as Response,
   );
   new Function(clientJs())();
 }
@@ -90,6 +92,14 @@ describe('the "Contribute upstream" PR form is a closed-by-default disclosure', 
     expect(summary?.querySelector('svg.icon-git-pull-request')).not.toBeNull();
     expect(summary?.querySelector('[data-i18n="githubPrSummary"]')?.tagName).toBe('SPAN');
     expect(summary?.textContent).toBe(STRINGS.en.githubPrSummary);
+  });
+
+  it('is not drawn for a project that is no checkout of AUTOPILOT', async () => {
+    boot({ ...PROJECT, githubRepo: 'octocat/other-project' });
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(document.querySelector('[data-github-sync]')).not.toBeNull();
+    expect(document.querySelector('.github-pr')).toBeNull();
   });
 
   it('still nests the title input, details textarea, and submit button inside .github-pr', async () => {

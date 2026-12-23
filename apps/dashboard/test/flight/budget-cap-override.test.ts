@@ -29,14 +29,32 @@ describe('fly.ts wires the "Budget: $N" SOUL line', () => {
 
   it('hands the one number to the engine cap, the routed-budget lockstep and the total-spend stop', () => {
     expect(flySource).toMatch(/maxBudgetUsd: firingBudgetUsd,\n\s+maxTurns,\n/);
-    expect(flySource).toContain('firingBudgetUsd * budgetMultiplierForModel(routedModel)');
+    expect(flySource).toContain(
+      'maxBudgetUsd: firingBudgetForModel(firingBudgetUsd, routedModel, isContribution)',
+    );
     expect(flySource).toContain(
       'totalBudgetExhausted(spentSoFar, totalBudgetUsd, firingBudgetUsd)',
     );
     // The fleet-wide figure reaches a firing only through that one number.
     expect(flySource).not.toContain('maxBudgetUsd: budgetUsd');
-    expect(flySource).not.toContain('budgetUsd * budgetMultiplierForModel');
+    expect(flySource).not.toContain('firingBudgetForModel(budgetUsd');
     expect(flySource).not.toContain('totalBudgetExhausted(spentSoFar, totalBudgetUsd, budgetUsd)');
+  });
+
+  it('holds a contribution to one session under its cap, on its own issue', () => {
+    expect(flySource).toContain('...(isContribution ? { noQuotaRefire: true } : {})');
+    expect(flySource).toMatch(
+      /onFiringComplete: async \(outcome\) => \{\r?\n\s+hasContributionFlown = isContribution;/,
+    );
+    expect(flySource).toMatch(/if \(hasContributionFlown\) \{[^}]+return true;/);
+    expect(flySource).toContain('isStrictScopeSpent(readTakeable().unheld, fleetTaskScope)');
+    expect(flySource).toContain('if (isContribution && claimedTaskId === null) return null;');
+    // Model calls the cap does not count, and GitHub posts the consent does not name.
+    expect(flySource).toContain('isContribution ? null : resolveCommitReviewModel(process.env)');
+    expect(flySource).toMatch(
+      /SyncWorktreeEscalationHook = async \(conflicts\) => \{(?:\s*\/\/[^\n]*\n)*\s*if \(isContribution\) \{\s*return \{ ok: false/,
+    );
+    expect(flySource).toContain('if (!isContribution) await runStaleClaimSweep(');
   });
 
   it('tells the flight log when a project’s SOUL tightened the fleet’s figure', () => {

@@ -12,6 +12,7 @@
 
 import { describe, it, expect } from 'vitest';
 import {
+  isCheckoutOf,
   cardRemoveTip,
   cardRemoveAriaLabel,
   startOverTip,
@@ -208,5 +209,19 @@ describe('githubPrExecuteResult', () => {
       className: 'github-pr-result github-pr-result-fail',
       text: '✗ failed to open pull request.',
     });
+  });
+});
+
+describe('isCheckoutOf', () => {
+  it('knows a checkout by its origin or by any other remote, whatever the case', () => {
+    expect(isCheckoutOf({ githubRepo: 'Acme/App' }, 'acme/app')).toBe(true);
+    const fork = { githubRepo: 'me/app', githubRemotes: ['me/app', 'acme/app'] };
+    expect(isCheckoutOf(fork, 'acme/app')).toBe(true);
+  });
+
+  it('says no for another project, and for one with no remote', () => {
+    expect(isCheckoutOf({ githubRepo: 'acme/other' }, 'acme/app')).toBe(false);
+    expect(isCheckoutOf({ githubRepo: null }, 'acme/app')).toBe(false);
+    expect(isCheckoutOf({}, 'acme/app')).toBe(false);
   });
 });

@@ -13,6 +13,7 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   handleOnboardingSample,
   handleOnboardingContributions,
+  handleOnboardingWorkshops,
   type OnboardingApi,
   type SampleAddResult,
 } from '../../src/server/onboarding-route.js';
@@ -75,7 +76,7 @@ describe('handleOnboardingSample', () => {
   });
 
   it('returns 405 for a non-POST method', async () => {
-    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn() };
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops: vi.fn() };
     const res = fakeResponse();
     await handleOnboardingSample(
       fakeRequest({ method: 'GET' }) as never,
@@ -89,7 +90,7 @@ describe('handleOnboardingSample', () => {
   });
 
   it('returns 415 for a non-JSON Content-Type', async () => {
-    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn() };
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops: vi.fn() };
     const res = fakeResponse();
     await handleOnboardingSample(
       fakeRequest({ method: 'POST', contentType: 'text/plain' }) as never,
@@ -103,7 +104,7 @@ describe('handleOnboardingSample', () => {
   });
 
   it('returns 429 when the rate limit is exceeded, without calling the api', async () => {
-    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn() };
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops: vi.fn() };
     const res = fakeResponse();
     await handleOnboardingSample(
       fakeRequest({ method: 'POST', contentType: 'application/json' }) as never,
@@ -117,7 +118,7 @@ describe('handleOnboardingSample', () => {
   });
 
   it('returns 413 when the body exceeds the size limit', async () => {
-    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn() };
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops: vi.fn() };
     const req = fakeRequest({ method: 'POST', contentType: 'application/json' });
     const res = fakeResponse();
     const pending = handleOnboardingSample(req as never, res as never, api, {}, fakeLimiter(true));
@@ -129,7 +130,7 @@ describe('handleOnboardingSample', () => {
   });
 
   it('returns 400 on malformed JSON', async () => {
-    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn() };
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops: vi.fn() };
     const req = fakeRequest({ method: 'POST', contentType: 'application/json' });
     const res = fakeResponse();
     await postJson(req, res, api, fakeLimiter(true), '{not json');
@@ -142,6 +143,7 @@ describe('handleOnboardingSample', () => {
     const result: SampleAddResult = { ok: true, folder: '/tmp/x', projectId: 'p1', message: 'ok' };
     const api: OnboardingApi = {
       addSample: vi.fn().mockResolvedValue(result),
+      workshops: vi.fn(),
       contributions: vi.fn(),
     };
     const req = fakeRequest({ method: 'POST', contentType: 'application/json' });
@@ -155,6 +157,7 @@ describe('handleOnboardingSample', () => {
   it('defaults a missing sample field to an empty string', async () => {
     const api: OnboardingApi = {
       addSample: vi.fn().mockResolvedValue({ ok: false, message: 'no sample' }),
+      workshops: vi.fn(),
       contributions: vi.fn(),
     };
     const req = fakeRequest({ method: 'POST', contentType: 'application/json' });
@@ -178,7 +181,7 @@ describe('handleOnboardingContributions', () => {
   });
 
   it('returns 405 for a non-GET method (read-only endpoint)', async () => {
-    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn() };
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops: vi.fn() };
     const res = fakeResponse();
     await handleOnboardingContributions(
       fakeRequest({ method: 'POST' }) as never,
@@ -194,6 +197,7 @@ describe('handleOnboardingContributions', () => {
     const counts = { hasIssue: true, hasPr: true, hasMergedPr: false };
     const api: OnboardingApi = {
       addSample: vi.fn(),
+      workshops: vi.fn(),
       contributions: vi.fn().mockResolvedValue(counts),
     };
     const res = fakeResponse();
@@ -210,6 +214,7 @@ describe('handleOnboardingContributions', () => {
   it('degrades to NO_CONTRIBUTIONS with a 200, never a 500, when the read throws', async () => {
     const api: OnboardingApi = {
       addSample: vi.fn(),
+      workshops: vi.fn(),
       contributions: vi.fn().mockRejectedValue(new Error('gh unavailable')),
     };
     const res = fakeResponse();
@@ -221,5 +226,22 @@ describe('handleOnboardingContributions', () => {
     );
     expect(res.writeHead).toHaveBeenCalledWith(200, expect.any(Object));
     expect(readBody(res)).toEqual(NO_CONTRIBUTIONS);
+  });
+});
+
+describe('handleOnboardingWorkshops', () => {
+  const ask = (method: string, api?: OnboardingApi) => {
+    const res = fakeResponse();
+    handleOnboardingWorkshops(fakeRequest({ method }) as never, res as never, api, {});
+    return { status: res.writeHead.mock.calls[0]?.[0] as number, body: readBody(res) };
+  };
+
+  it('lists what the api found, on GET alone', () => {
+    const workshops = vi.fn().mockReturnValue([{ sample: 'beats' }]);
+    const api: OnboardingApi = { addSample: vi.fn(), contributions: vi.fn(), workshops };
+    expect(ask('GET', api)).toEqual({ status: 200, body: { workshops: [{ sample: 'beats' }] } });
+    expect(ask('POST', api).status).toBe(405);
+    expect(ask('GET').status).toBe(404);
+    expect(workshops).toHaveBeenCalledTimes(1);
   });
 });

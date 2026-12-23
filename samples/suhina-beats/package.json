@@ -1,0 +1,9 @@
+{
+  "name": "suhina-beats",
+  "version": "0.0.1",
+  "private": true,
+  "description": "AUTOPILOT sample: a workshop that makes short beats with Suhina from text recipes.",
+  "scripts": {
+    "test": "node .claude/skills/suhina-beat/scripts/check.mjs"
+  }
+}

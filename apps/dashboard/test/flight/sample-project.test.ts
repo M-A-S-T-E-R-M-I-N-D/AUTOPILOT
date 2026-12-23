@@ -14,6 +14,7 @@ import {
   SAMPLE_PARENT_DIR,
   isOnboardingSample,
   planSampleProject,
+  sampleIdentityCommands,
 } from '../../src/flight/sample-project.js';
 
 const ENGINE = join('/repos', 'AUTOPILOT');
@@ -44,6 +45,13 @@ describe('planSampleProject', () => {
     expect(plan.commitSubject).toContain('calculator');
   });
 
+  it('copies a workshop that was found, and only then', () => {
+    const plan = (workshops: readonly string[]) =>
+      planSampleProject('tiny-beats', ENGINE, HOME, (p) => p.startsWith(ENGINE), workshops);
+    expect(plan(['tiny-beats'])).toMatchObject({ ok: true, sample: 'tiny-beats' });
+    expect(plan([])).toMatchObject({ ok: false, reason: 'unknown-sample' });
+  });
+
   it('refuses an unknown sample without touching a path', () => {
     const plan = planSampleProject('../../../etc/passwd', ENGINE, HOME, () => true);
     expect(plan).toMatchObject({ ok: false, reason: 'unknown-sample' });
@@ -65,5 +73,22 @@ describe('planSampleProject', () => {
     expect(plan).toMatchObject({ ok: false, reason: 'already-there', target });
     if (plan.ok) return;
     expect(plan.details).toContain('ready to fly');
+  });
+});
+
+describe('sampleIdentityCommands', () => {
+  it('gives the copy an identity of its own when Git has none, never a global one', () => {
+    const commands = sampleIdentityCommands({ name: null, email: ' \n' });
+    expect(commands).toEqual([
+      ['config', '--local', 'user.name', 'AUTOPILOT onboarding'],
+      ['config', '--local', 'user.email', 'onboarding@localhost'],
+    ]);
+  });
+
+  it('keeps what the operator has set', () => {
+    expect(sampleIdentityCommands({ name: 'A\n', email: null })).toEqual([
+      ['config', '--local', 'user.email', 'onboarding@localhost'],
+    ]);
+    expect(sampleIdentityCommands({ name: 'A', email: 'a@example.com' })).toEqual([]);
   });
 });

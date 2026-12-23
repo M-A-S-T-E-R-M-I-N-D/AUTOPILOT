@@ -25,6 +25,9 @@ import {
   tierOverride,
 } from './flight/model-scoreboard.js';
 import { ROUND_START_SLACK_MS, endRound, gitIn } from './flight/round-evaluation.js';
+import { shelfSourceOf, shelveFiring } from './flight/shelf-firing.js';
+import { workshopCheck } from './flight/preflight.js';
+import { gatherWorkshopFact } from './flight/workshop-facts.js';
 import { closeLandedStrandTasks, strandTaskBody, strandTaskTitle } from './flight/strand-tasks.js';
 import {
   openStore,
@@ -54,6 +57,7 @@ import {
   GitVcs,
   SqliteFiringStore,
   SystemClock,
+  type ModelPort,
   StreamingClaudeCliModel,
   DEFAULT_CLI_TIMEOUT_MS,
   DEFAULT_CLI_IDLE_TIMEOUT_MS,
@@ -114,6 +118,7 @@ import {
   summarizeMergeEscalationOutcome,
   ClaudeCliModel,
   ModelCommitReviewer,
+  resolveCommitReviewEffort,
   resolveCommitReviewModel,
   TOOL_LESS_ALLOWED_TOOLS,
   TOOL_LESS_DISALLOWED_TOOLS,
@@ -148,6 +153,7 @@ import {
   type GateSpec,
 } from '@autopilot/onboarding';
 import { gateCommands, perFiringGateCommands } from './gate-commands.js';
+import { flightGateSpec, storedGateOf } from './flight/flight-gate.js';
 import { gateConvergedBranch } from './flight/convergence-gate.js';
 import {
   FRESH_LANE,
@@ -222,6 +228,7 @@ import {
   classifyTaskModelTier,
   resolvePrimaryModelForTier,
   budgetMultiplierForModel,
+  firingBudgetForModel,
   effortForRoute,
 } from './flight/model-routing.js';
 import { otlpConfigFromEnv } from './flight/otlp.js';
@@ -249,9 +256,17 @@ import {
   liveFlightLockPids,
 } from './flight/lock.js';
 import { verifyGuardSettings } from './flight/guard-verify.js';
+import {
+  GUARD_PROOF_CAPS,
+  guardProofModel,
+  proveGuard,
+  withGuardProbeFile,
+} from './flight/guard-proof.js';
 import { deriveWorktreePlan } from './flight/worktree.js';
 import {
   claimableCandidates,
+  isStrictScope,
+  isStrictScopeSpent,
   parseTaskScope,
   scopeFilterCandidates,
 } from './flight/scope-partition.js';
@@ -351,6 +366,15 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  // The takeoff check says the same, but a flight from the command line or from
+  // `watch` does not pass through it.
+  const workshop = gatherWorkshopFact(target, process.env);
+  const workshopReady = workshop === undefined ? undefined : workshopCheck(workshop);
+  if (workshopReady?.ok === false) {
+    out(`refusing to take off: ${workshopReady.detail}`);
+    process.exitCode = 1;
+    return;
+  }
 
   // FLY GITHUB (epic 0016 slice 4/6, board web-mtpzzxn4-69csqx): the
   // standalone target is decided before anything below can touch the code
@@ -428,7 +452,9 @@ async function main(): Promise<void> {
   // unqueued beside four slotted lanes — the heaviest lane, in the round whose
   // first-wave typecheck/format took four to nine minutes. It does carry the
   // launcher's partitioned task scope, like every lane.
-  const inFleet = instanceId !== undefined || fleetTaskScope !== null;
+  // A strict scope is one contribution flown alone (GIVE-BACK), not a slice.
+  const isContribution = isStrictScope(fleetTaskScope);
+  const inFleet = instanceId !== undefined || (fleetTaskScope !== null && !isContribution);
   const gateSemaphore = inFleet
     ? new FileGateSemaphore({ dir: dirname(dbPath), slots: fleetGateSlotsFromEnv(process.env) })
     : undefined;
@@ -522,7 +548,16 @@ async function main(): Promise<void> {
     out(`Onboarding ${target} (backup → detect gate → index)…`);
     const result = await onboard(onboardDeps, { root: target });
     const projectId = result.projectId;
+    // The person's own published plan, or what was detected just now. A
+    // contribution is judged by AUTOPILOT's whole gate, however this checkout's
+    // plan was narrowed: its reviewers count on that.
+    const flightGate = isContribution
+      ? result.gate.spec
+      : flightGateSpec(storedGateOf(dbPath, target), result.gate.spec);
     claimSweepProjectId = projectId;
+    // A workshop's made files go to the shelf after each green firing.
+    const shelfSource = shelfSourceOf(target);
+    let firingBeganAt = Date.now();
     // Starting a flight always clears any stale pause request — a Pause click
     // whose hold already landed (project sitting on 'paused') must not
     // immediately re-pause the very next flight against the same project.
@@ -882,16 +917,18 @@ async function main(): Promise<void> {
     // test suite, so its green really covers every commit it would publish.
     const buildGateSpec = (): GateSpec => {
       const scheduled = perFiringGateSpec(
-        result.gate.spec,
+        flightGate,
         firingStats(store.db, projectId).firings,
         inFleet,
       );
-      return !laneHead.verified && result.gate.spec.test
-        ? { ...scheduled, test: result.gate.spec.test }
+      return !laneHead.verified && flightGate.test
+        ? { ...scheduled, test: flightGate.test }
         : scheduled;
     };
     const commands = perFiringGateCommands(buildGateSpec());
-    out(`Gate: ${commands.map((c) => c.label).join(' · ') || '(none detected)'}`);
+    out(
+      `Gate: ${commands.map((c) => c.label).join(' · ') || '(none: nothing will check the work)'}`,
+    );
 
     // CONVERGENCE GATE telemetry (board web-mtbeu5d3-n09acx "CONVERGENCE FULL
     // GATE") — best-effort, same contract as every other events-table insert
@@ -1024,7 +1061,7 @@ async function main(): Promise<void> {
     // sync-back below runs the FULL detected gate.
     const typecheckConvergedGate: GatePort = {
       run: () => {
-        const typecheck = result.gate.spec.typecheck;
+        const typecheck = flightGate.typecheck;
         if (!typecheck?.bin) return Promise.resolve({ ok: true, checks: [] });
         return new GateRunner({
           // In THIS lane's worktree, never the live checkout — see
@@ -1049,7 +1086,7 @@ async function main(): Promise<void> {
           // convergence call site, so it opts into the CI-only extras
           // (`ciExtras`) too — the one point where cadence pressure doesn't
           // apply (see the FULL gate comment above).
-          commands: gateCommands(fullGateSpec(result.gate.spec), { includeCiExtras: true }),
+          commands: gateCommands(fullGateSpec(flightGate), { includeCiExtras: true }),
           timeoutMs: FLIGHT_GATE_STEP_TIMEOUT_MS,
           ...(fullGateSemaphore ? { semaphore: fullGateSemaphore } : {}),
         }).run(),
@@ -1095,7 +1132,9 @@ async function main(): Promise<void> {
         recordGreen: recordConvergenceGreen,
         recordUnverifiable: recordConvergenceUnverifiable,
       });
-    if (fleetTaskScope !== null) {
+    if (isContribution) {
+      out('Contribution flight: limited to its own issue, and lands once it cannot go on.');
+    } else if (fleetTaskScope !== null) {
       out(
         `Fleet scope: ${fleetTaskScope.size} partitioned task(s) assigned to this instance ` +
           `(partition-then-pull — falls back to the open board once exhausted).`,
@@ -1119,6 +1158,8 @@ async function main(): Promise<void> {
       subscriptionPriceUsd: subscriptionPriceUsdFromEnv(process.env),
       usagePoolDirs: usagePoolDirsFromEnv(process.env),
       instanceId: instanceId ?? null,
+      // A contribution's consented cap covers one session and its extension.
+      ...(isContribution ? { noQuotaRefire: true } : {}),
     };
 
     // Record each tool the agent uses (live activity timeline) into the events log,
@@ -1297,6 +1338,22 @@ async function main(): Promise<void> {
     // flight goes (onFiringComplete, below) — the same number the dashboard's
     // firingStats() sums, just scoped to this flight instead of project lifetime.
     let spentSoFar = 0;
+    // A contribution is ONE firing, also when the quota killed it: the loop
+    // would wait such a firing out and fly it again on a fresh budget.
+    let hasContributionFlown = false;
+    // What this lane could claim right now, and what a live sibling's declared
+    // intent holds back from it.
+    const readTakeable = () => {
+      const open = recentTasks(store.db, projectId).filter(
+        (t) => t.status === 'queued' || t.status === 'in_progress',
+      );
+      const siblingIntents = readSiblingIntentClaims(target, worktreeRoot).filter((c) =>
+        isFlightOwnerAlive(dirname(dbPath), target, flightBranchLane(c.branch)),
+      );
+      const claimable = claimableCandidates(open, instanceKey, benchedTasks);
+      const unheld = withoutSiblingHeldTasks(claimable, instanceKey, siblingIntents);
+      return { claimable, unheld, siblingIntents };
+    };
     // Graceful PAUSE (web-msnt50au-vcrgrp): the dashboard's Pause control sets
     // pause_requested on THIS project's row from a separate process (the server),
     // so it's re-read from the store — not cached — at every checkpoint. Checked
@@ -1323,6 +1380,14 @@ async function main(): Promise<void> {
       if (pauseRequested()) {
         out('  ⏸ pause requested — holding after this firing (Resume to continue).');
         paused = true;
+        return true;
+      }
+      if (hasContributionFlown) {
+        out('  ⏹ a contribution is one firing — landing.');
+        return true;
+      }
+      if (isContribution && isStrictScopeSpent(readTakeable().unheld, fleetTaskScope)) {
+        out('  ⏹ this contribution’s issue is not free to work on — landing.');
         return true;
       }
       return false;
@@ -1480,7 +1545,7 @@ async function main(): Promise<void> {
       // stop request ends the wait, not the verdict (2026-10-02).
       pause: () => sleepUnlessStopped(LOADED_GATE_RETRY_PAUSE_MS, shouldStop),
     });
-    const formatFix = deriveFormatFixCommand(result.gate.spec.format);
+    const formatFix = deriveFormatFixCommand(flightGate.format);
     const gate = formatFix
       ? new RemediatingGate({
           inner: innerGate,
@@ -1562,11 +1627,14 @@ async function main(): Promise<void> {
     };
     // Commit-time independent review (BACKLOG-999 C5): one tool-less call on a
     // cheap model per gate-passed firing, non-blocking — see commit-review.ts.
-    const reviewModel = resolveCommitReviewModel(process.env);
+    // A contribution goes without it: the call is outside the consented cap,
+    // and its pull request is reviewed upstream.
+    const reviewModel = isContribution ? null : resolveCommitReviewModel(process.env);
+    const reviewEffort = resolveCommitReviewEffort(process.env);
     out(
       reviewModel === null
-        ? 'Commit review: off (AUTOPILOT_REVIEW_MODEL=off)'
-        : `Commit review: ${reviewModel}, non-blocking (AUTOPILOT_REVIEW_MODEL)`,
+        ? `Commit review: off (${isContribution ? 'a contribution is reviewed upstream' : 'AUTOPILOT_REVIEW_MODEL=off'})`
+        : `Commit review: ${reviewModel} at ${reviewEffort} effort, non-blocking (AUTOPILOT_REVIEW_MODEL, AUTOPILOT_REVIEW_EFFORT)`,
     );
     const reviewer =
       reviewModel === null
@@ -1580,6 +1648,7 @@ async function main(): Promise<void> {
                 config: {
                   ...DEFAULT_ENGINE_CONFIG,
                   primaryModel: reviewModel,
+                  effort: reviewEffort,
                   maxTurns: 2,
                   maxBudgetUsd: 0.5,
                   allowedTools: TOOL_LESS_ALLOWED_TOOLS,
@@ -1613,12 +1682,12 @@ async function main(): Promise<void> {
       }
       return geminiGuardSettingsPath;
     };
-    const nonClaudeModel =
+    const nonClaudeModel = (onActivity: (activity: Activity) => void): ModelPort | null =>
       engineRoute.engine === 'codex'
         ? new CodexCliModel({
             repo: flightRoot,
             guardHookCommand: guardHookCommand(flightRoot, guardScriptPath),
-            onActivity: recordActivity,
+            onActivity,
             onWebSearch: recordWebSearch,
             pidRegistry,
             ...cliCaps,
@@ -1628,37 +1697,72 @@ async function main(): Promise<void> {
               repo: flightRoot,
               guardSettingsPath: verifiedGeminiGuard(),
               trustWorkspace: true,
-              onActivity: recordActivity,
+              onActivity,
               onWebSearch: recordWebSearch,
               pidRegistry,
               ...cliCaps,
             })
           : null;
+    // One model for the proof and for the firings, so what is proven is what flies.
+    const flightModel = (onActivity: (activity: Activity) => void): ModelPort =>
+      nonClaudeModel(onActivity) ??
+      new StreamingClaudeCliModel({
+        repo: flightRoot,
+        config,
+        auth,
+        onActivity,
+        onWebSearch: recordWebSearch,
+        settingsPath: guardSettingsPath,
+        // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
+        // invocation's child pid so a future startup's sweepStale can
+        // still reap it if THIS flight process dies first.
+        pidRegistry,
+        // THIRD CAP (wall clock), launcher-tunable — see budget.ts's
+        // cliTimeoutMsFromEnv; omitted key keeps the driver's own default.
+        ...(cliTimeoutMs !== undefined ? { timeoutMs: cliTimeoutMs } : {}),
+        ...(cliIdleTimeoutMs !== undefined ? { idleTimeoutMs: cliIdleTimeoutMs } : {}),
+      });
+
+    // GUARD PROOF (flight/guard-proof.ts): the file checks above show the
+    // guard is written and present, never that this CLI obeys it. Two harmless
+    // forbidden calls through the flight's own model settle that before any
+    // firing: not denied, or not provable, means no flight.
+    const guardProofModelName =
+      engineRoute.engine === 'claude'
+        ? guardProofModel(auth.mode, config.primaryModel)
+        : firingConfig.primaryModel;
+    const guardProof = await withGuardProbeFile((probePath) =>
+      proveGuard(
+        probePath,
+        async (prompt) => {
+          const activities: Activity[] = [];
+          const model = withSettingsWatch(
+            flightModel((activity) => activities.push(activity)),
+            claudeSettingsChanged,
+          );
+          const response = await model.invoke(
+            guardProofModelName,
+            prompt,
+            undefined,
+            GUARD_PROOF_CAPS,
+          );
+          return { response, activities };
+        },
+        // Codex has no file-reading tool: its shell is the only way out.
+        engineRoute.engine === 'codex' ? ['shell'] : undefined,
+      ),
+    );
+    if (!guardProof.ok) {
+      refuseUnguarded(guardProof.reason);
+      return;
+    }
+    out('Containment guard: proven, this CLI denied the forbidden test calls.');
     const loop: LoopDeps = {
       firing: {
         // Every attempt of a firing (the quota fallback and the finish-line
         // extension too) starts a new session, so each one asks first
         // (THREAT-MODEL T16).
-        model: withSettingsWatch(
-          nonClaudeModel ??
-            new StreamingClaudeCliModel({
-              repo: flightRoot,
-              config,
-              auth,
-              onActivity: recordActivity,
-              onWebSearch: recordWebSearch,
-              settingsPath: guardSettingsPath,
-              // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
-              // invocation's child pid so a future startup's sweepStale can
-              // still reap it if THIS flight process dies first.
-              pidRegistry,
-              // THIRD CAP (wall clock), launcher-tunable — see budget.ts's
-              // cliTimeoutMsFromEnv; omitted key keeps the driver's own default.
-              ...(cliTimeoutMs !== undefined ? { timeoutMs: cliTimeoutMs } : {}),
-              ...(cliIdleTimeoutMs !== undefined ? { idleTimeoutMs: cliIdleTimeoutMs } : {}),
-            }),
-          claudeSettingsChanged,
-        ),
+        model: withSettingsWatch(flightModel(recordActivity), claudeSettingsChanged),
         vcs,
         gate: feedbackGate,
         store: sink,
@@ -1676,6 +1780,7 @@ async function main(): Promise<void> {
       scanUsagePool: () =>
         Promise.resolve(scanUsagePoolListPriceUsd(config.usagePoolDirs, Date.now()).totalUsd),
       buildPrompt: async (firing, retro) => {
+        firingBeganAt = Date.now();
         currentFiring = firing;
         // The assign→fly loop: hand the OPEN board to every firing, re-read fresh
         // so a task added from the dashboard mid-flight is seen by the next firing.
@@ -1689,16 +1794,13 @@ async function main(): Promise<void> {
         // rendering the board, so a sibling instance's very next read excludes
         // it; released in onFiringComplete if this firing didn't actually ship
         // it (freeing it back to the fleet instead of stranding it).
-        const openBefore = recentTasks(store.db, projectId).filter(
-          (t) => t.status === 'queued' || t.status === 'in_progress',
-        );
         // FLEET SCOPE PARTITIONER (spec-scoped decomposition, EVALUATION-
         // 2026-08-20-sota lever 5): when the launcher partitioned the board,
         // this instance picks ONLY from its disjoint scope while any scope
         // task is still open — the cohesion grouping that stops two siblings
         // converging on the same area. Scope exhausted → ordinary pull
         // (partition-then-pull; a fast instance never idles). No scope env →
-        // scopedCandidates IS openBefore, byte-for-byte the old behavior.
+        // scopedCandidates IS every takeable task, the old behavior.
         // Run-3 death-loop guard: a task that burned 2 consecutive no-ship
         // firings THIS flight goes to the bench — stop re-claiming and
         // re-dying on it; the next flight (or a sibling) can try fresh.
@@ -1712,11 +1814,7 @@ async function main(): Promise<void> {
         // sibling that deviated to an unclaimed one left it free to claim —
         // epic 0019 S4 was built twice that way. A parked lane's checkpoint
         // intent claims nothing, as its digest line already says.
-        const siblingIntents = readSiblingIntentClaims(target, worktreeRoot).filter((c) =>
-          isFlightOwnerAlive(dirname(dbPath), target, flightBranchLane(c.branch)),
-        );
-        const claimable = claimableCandidates(openBefore, instanceKey, benchedTasks);
-        const unheld = withoutSiblingHeldTasks(claimable, instanceKey, siblingIntents);
+        const { claimable, unheld, siblingIntents } = readTakeable();
         for (const t of claimable.filter((c) => !unheld.includes(c))) {
           const holder = siblingIntentNaming(t, siblingIntents);
           out(`  ⚑ left ${t.id}: sibling ${holder?.branch ?? '?'}'s intent names it`);
@@ -1738,6 +1836,9 @@ async function main(): Promise<void> {
             ? `  ⚑ claimed ${claimedTaskId}: ${topAvailable.title.slice(0, 120)}`
             : '  ⚑ claimed nothing: no open task this lane may take',
         );
+        // With no claim the prompt would send the agent to the repo's own
+        // backlog, on the contribution's budget.
+        if (isContribution && claimedTaskId === null) return null;
         // SLICE-RELAY DUP fix 1 (RESEARCH-LIBRARY): a board claim is a CODE
         // event, not an agent-initiated one, so the prompt's "declare before
         // starting" doctrine never actually fires for it — the incident that
@@ -1750,7 +1851,7 @@ async function main(): Promise<void> {
           if (primaryPath !== null)
             writeDeclaredIntent(worktreeRoot, primaryPath, topAvailable.title);
         }
-        // Re-read (rather than reuse `openBefore`) so a task a SIBLING instance
+        // Re-read (rather than reuse the snapshot above) so a task a SIBLING instance
         // just claimed out from under this snapshot — or the one THIS instance
         // just claimed above — is reflected accurately, not the pre-claim state.
         // The same scope filter applies to the RENDERED board: while this
@@ -1795,7 +1896,8 @@ async function main(): Promise<void> {
         // I) — a dropped note is shown once here, turned into a queued task
         // the NEXT firing's board read will see, and archived so it is never
         // triaged twice.
-        const inboxEntries = readInboxEntries(target);
+        // The operator's own notes stay out of a prompt working a public issue.
+        const inboxEntries = isContribution ? [] : readInboxEntries(target);
         triageInboxEntries(store, projectId, target, inboxEntries);
         // MODEL ROUTING v1 (web-msvz7n8o-nynbbs): classify the task THIS
         // firing actually claimed (not just any board task) into a tier —
@@ -1905,11 +2007,8 @@ async function main(): Promise<void> {
           // Routed-budget lockstep (run-3): an escalated model on a
           // sonnet-sized budget dies mid-firing — scale this firing's cap
           // with the routed model's price.
-          ...(routedModel !== undefined && budgetMultiplierForModel(routedModel) !== 1
-            ? {
-                maxBudgetUsd:
-                  Math.round(firingBudgetUsd * budgetMultiplierForModel(routedModel) * 100) / 100,
-              }
+          ...(routedModel !== undefined
+            ? { maxBudgetUsd: firingBudgetForModel(firingBudgetUsd, routedModel, isContribution) }
             : {}),
         };
       },
@@ -1922,6 +2021,19 @@ async function main(): Promise<void> {
       nextPaceMin: () => pacer.nextPaceMin(),
       log: (message) => out(`  ${message}`),
       onFiringComplete: async (outcome) => {
+        hasContributionFlown = isContribution;
+        if (shelfSource !== undefined) {
+          const said = shelveFiring({
+            store,
+            stateDir: dirname(dbPath),
+            projectId,
+            root: flightRoot,
+            source: shelfSource,
+            record: outcome.record,
+            since: firingBeganAt,
+          });
+          if (said !== undefined) out(`  ♪ ${said}`);
+        }
         spentSoFar += outcome.record.costUsd ?? 0;
         // SAFETY-II NEAR-MISS RITUAL: this firing's own weak signals, folded
         // into the flight-level accumulators declared above.
@@ -2018,7 +2130,7 @@ async function main(): Promise<void> {
             }
           }
         }
-        const demotion = await markTaskDoneIfShipped(store, projectId, outcome, vcs);
+        const demotion = await markTaskDoneIfShipped(store, projectId, outcome, vcs, claimedTaskId);
         if (demotion !== undefined) lastFailureFeedback = demotion;
         // MID-FLIGHT STRAGGLER RECONCILE (board ap-mt3d6qvs-2): markTaskDoneIfShipped
         // above only closes THIS firing's own claimed task — a task a SIBLING flight
@@ -2075,7 +2187,7 @@ async function main(): Promise<void> {
         if (lastFiringEscalated) {
           if (outcome.record.shipped) {
             escalatedFailStreak = 0;
-          } else {
+          } else if (outcome.record.gateResult !== 'unchecked') {
             escalatedFailStreak += 1;
             if (escalatedFailStreak >= 2 && !escalationTripped) {
               escalationTripped = true;
@@ -2088,7 +2200,7 @@ async function main(): Promise<void> {
         if (claimedTaskId) {
           if (outcome.record.shipped) {
             noShipStreak.delete(claimedTaskId);
-          } else {
+          } else if (outcome.record.gateResult !== 'unchecked') {
             const strikes = (noShipStreak.get(claimedTaskId) ?? 0) + 1;
             noShipStreak.set(claimedTaskId, strikes);
             if (strikes >= 2) {
@@ -2295,9 +2407,12 @@ async function main(): Promise<void> {
       settingsChanged: claudeSettingsChanged,
     };
 
-    // Takeoff sort — the flight's FIRST act, never fatal to it.
+    // Takeoff sort — the flight's FIRST act, never fatal to it. A contribution
+    // skips it here and after landing: it has one task, and a consented cap.
     try {
-      await runBoardTriage(boardTriageDeps, 'takeoff — fresh sort before the first firing');
+      if (!isContribution) {
+        await runBoardTriage(boardTriageDeps, 'takeoff — fresh sort before the first firing');
+      }
     } catch {
       out('  ⇅ takeoff triage skipped (model call failed)');
     }
@@ -2364,10 +2479,12 @@ async function main(): Promise<void> {
     // call; applied via the SAME reorderTasks the operator's ↑/↓ use, so the
     // operator can always override. Proposals awaiting approval are untouched.
     try {
-      await runBoardTriage(
-        boardTriageDeps,
-        `this flight ran ${flightFiringStats.c} firing(s), ${flightFiringStats.s} shipped`,
-      );
+      if (!isContribution) {
+        await runBoardTriage(
+          boardTriageDeps,
+          `this flight ran ${flightFiringStats.c} firing(s), ${flightFiringStats.s} shipped`,
+        );
+      }
     } catch {
       out('  ⇅ board triage skipped (model call failed)');
     }
@@ -2461,6 +2578,11 @@ async function main(): Promise<void> {
       // A conflict rungs 1-3 can't settle gets one agent-resolved,
       // gate-validated attempt before it strands as an inbox task.
       const escalate: SyncWorktreeEscalationHook = async (conflicts) => {
+        // A contribution's cap has no room for the resolution agent: a conflict
+        // parks its work on the lane's branch instead.
+        if (isContribution) {
+          return { ok: false, details: 'a contribution pays for no merge-escalation agent' };
+        }
         out(
           '  🤖 sync-back conflict survived union/rerere/fast-forward — trying the merge-escalation agent (rung 4)…',
         );
@@ -2761,7 +2883,9 @@ async function main(): Promise<void> {
 
     await runClosedTaskAuditSweep(store, projectId, vcs, now);
 
-    await runStaleClaimSweep(now, undefined, target);
+    // It can post on GitHub in the operator's name, which a contribution's
+    // consent does not cover.
+    if (!isContribution) await runStaleClaimSweep(now, undefined, target);
 
     // SOCIAL FLIGHT weave-in, end phase — the start phase's twin (see above).
     await flySocialPass('end');

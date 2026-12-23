@@ -9,6 +9,7 @@
  * eyeball the flight log.
  */
 
+import type { GuardDenialKind } from '@autopilot/engine';
 import type { FlightEntry } from './fleet.js';
 import { nearMissClassLabel, type NearMissClass } from '../flight/near-miss.js';
 
@@ -290,7 +291,7 @@ function nearMissRecurring(items: readonly RecurringNearMissLike[]): Anomaly[] {
  *  web-msr0ug27-hj1w27) — the parsed `{kind, target}` payload of a
  *  `guard-denial` event fly.ts persists per denial, newest first. */
 export interface GuardDenialLike {
-  readonly kind: 'containment' | 'read-hygiene';
+  readonly kind: GuardDenialKind;
   readonly target: string;
 }
 

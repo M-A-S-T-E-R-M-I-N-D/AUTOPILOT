@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { openStore, migrate, type Store } from '@autopilot/store';
+import { UPSTREAM_REPO } from '../../src/info.js';
 import { createGithubPrExecuteApi } from '../../src/github/pr-execute.js';
 import type { CommandResult } from '../../src/github/execute.js';
 import type { CliRun } from '../../src/connection/cli-probe.js';
@@ -21,6 +22,12 @@ function initRepo(repo: string): void {
   gitSync(repo, ['config', 'user.name', 'Test']);
   gitSync(repo, ['config', 'commit.gpgsign', 'false']);
   gitSync(repo, ['commit', '--allow-empty', '-q', '-m', 'seed']);
+}
+
+/** A fork's checkout: its own fork as origin, the original as `upstream`. */
+function addUpstream(repo: string, upstream = UPSTREAM_REPO): void {
+  gitSync(repo, ['remote', 'add', 'origin', 'https://github.com/octocat/autopilot.git']);
+  gitSync(repo, ['remote', 'add', 'upstream', `https://github.com/${upstream}.git`]);
 }
 
 function project(s: Store, id: string, slug: string, rootPath: string): void {
@@ -73,6 +80,7 @@ describe('createGithubPrExecuteApi', () => {
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-db-'));
     try {
       initRepo(repo);
+      addUpstream(repo, 'mastermind/autopilot');
       const dbPath = join(dbDir, 'a.db');
       const s = openStore(dbPath);
       migrate(s);
@@ -145,6 +153,7 @@ describe('createGithubPrExecuteApi', () => {
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-db-'));
     try {
       initRepo(repo);
+      addUpstream(repo);
       const dbPath = join(dbDir, 'a.db');
       const s = openStore(dbPath);
       migrate(s);
@@ -169,11 +178,41 @@ describe('createGithubPrExecuteApi', () => {
     }
   });
 
+  it('refuses any project that is not a checkout of the target, before anything is sent', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-foreign-'));
+    const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-db-'));
+    try {
+      initRepo(repo);
+      gitSync(repo, ['remote', 'add', 'origin', 'https://github.com/octocat/other-project.git']);
+      const dbPath = join(dbDir, 'a.db');
+      const s = openStore(dbPath);
+      migrate(s);
+      project(s, 'p1', 'my-project', repo);
+      s.close();
+
+      const result = await createGithubPrExecuteApi(
+        dbPath,
+        async () => {
+          throw new Error('runCommand must not be called for a foreign project');
+        },
+        authedExec,
+      )('p1', 'a fix', 'body');
+
+      expect(result?.ok).toBe(false);
+      expect(result?.details).toContain(`p1 is not a checkout of ${UPSTREAM_REPO}`);
+      expect(result?.details).toContain('nothing was sent');
+    } finally {
+      cleanupDir(repo);
+      cleanupDir(dbDir);
+    }
+  });
+
   it('stops at the first failed step and never attempts the next one', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-forkfail-'));
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-db-'));
     try {
       initRepo(repo);
+      addUpstream(repo);
       const dbPath = join(dbDir, 'a.db');
       const s = openStore(dbPath);
       migrate(s);
@@ -204,6 +243,7 @@ describe('createGithubPrExecuteApi', () => {
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-db-'));
     try {
       initRepo(repo);
+      addUpstream(repo, 'mastermind/autopilot');
       const dbPath = join(dbDir, 'a.db');
       const s = openStore(dbPath);
       migrate(s);
@@ -239,6 +279,7 @@ describe('createGithubPrExecuteApi', () => {
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-ghpr-db-'));
     try {
       initRepo(repo);
+      addUpstream(repo);
       const dbPath = join(dbDir, 'a.db');
       const s = openStore(dbPath);
       migrate(s);

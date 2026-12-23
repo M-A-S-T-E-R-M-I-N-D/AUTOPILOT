@@ -28,6 +28,25 @@ describe('readFsSnapshot', () => {
 
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+  it('finds a workshop card in a folder that is skipped elsewhere, and in UTF-16', () => {
+    const skill = join(dir, '.claude', 'skills', 'build');
+    mkdirSync(join(skill, 'scripts'), { recursive: true });
+    writeFileSync(join(skill, 'scripts', 'check.mjs'), '');
+    const text = '---\nmetadata:\n  autopilot-check: scripts/check.mjs\n---\n';
+    writeFileSync(join(skill, 'SKILL.md'), `\uFEFF${text}`, 'utf16le');
+    expect(detectGate(readFsSnapshot(dir)).spec.test?.args).toEqual([
+      '.claude/skills/build/scripts/check.mjs',
+    ]);
+  });
+
+  it('reads UTF-16 only when both bytes of its mark are there', () => {
+    writeFileSync(join(dir, 'go.mod'), Buffer.from([0xff, 0x41, 0x42, 0x43]));
+    writeFileSync(join(dir, 'setup.cfg'), Buffer.from([0x41, 0xfe, 0x42, 0x43]));
+    const snap = readFsSnapshot(dir);
+    expect(snap.read('go.mod')).toBe('\uFFFDABC');
+    expect(snap.read('setup.cfg')).toBe('A\uFFFDBC');
+  });
+
   it('walks the tree, ignores node_modules/.git, reads root manifests, and drives detection', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
     writeFileSync(join(dir, 'pnpm-lock.yaml'), '');

@@ -1,9 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="AUTOPILOT — aviator goggles mark">
-  <circle cx="10" cy="17" r="5.5" fill="#f0f2f5" /><circle cx="22" cy="17" r="5.5" fill="#f0f2f5" />
-  <circle cx="10" cy="17" r="3.4" fill="#25baf2" /><circle cx="22" cy="17" r="3.4" fill="#25baf2" />
-  <line x1="15" y1="17" x2="17" y2="17" stroke="#f0f2f5" stroke-width="1.6" stroke-linecap="round" />
-  <line x1="5.2" y1="14.3" x2="2" y2="10.5" stroke="#f0f2f5" stroke-width="3.2" stroke-linecap="round" /><line x1="26.8" y1="14.3" x2="30" y2="10.5" stroke="#f0f2f5" stroke-width="3.2" stroke-linecap="round" />
-  <circle cx="10" cy="17" r="4.45" fill="none" stroke="#0a0d12" stroke-width="0.6" /><circle cx="22" cy="17" r="4.45" fill="none" stroke="#0a0d12" stroke-width="0.6" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AUTOPILOT — aviator goggles mark">
+  <g><path d="M32 22.5 Q35.5 17 43 16.4 L50 16.4 Q57.6 16.8 59.6 23 L64 23 L64 36 L59.8 36 Q57 49.6 45.5 49.6 Q36.6 49.6 33.8 38.4 Q33 36 32 36 Z" fill="#f0f1e6" /><path d="M37.6 27.4 Q38.2 21.8 44 21.6 L48.6 21.6 L46.4 44.3 Q38.4 44.6 37.6 31.6 Z" fill="#c9d65b" /><path d="M51 21.8 Q55.6 22.6 55.4 29.4 Q55 41.4 48.8 43.8 Z" fill="#c9d65b" /></g>
+  <g transform="matrix(-1 0 0 1 64 0)"><path d="M32 22.5 Q35.5 17 43 16.4 L50 16.4 Q57.6 16.8 59.6 23 L64 23 L64 36 L59.8 36 Q57 49.6 45.5 49.6 Q36.6 49.6 33.8 38.4 Q33 36 32 36 Z" fill="#f0f1e6" /><path d="M37.6 27.4 Q38.2 21.8 44 21.6 L48.6 21.6 L46.4 44.3 Q38.4 44.6 37.6 31.6 Z" fill="#c9d65b" /><path d="M51 21.8 Q55.6 22.6 55.4 29.4 Q55 41.4 48.8 43.8 Z" fill="#c9d65b" /></g>
 </svg>

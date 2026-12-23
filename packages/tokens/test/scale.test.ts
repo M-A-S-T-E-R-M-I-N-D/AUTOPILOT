@@ -104,15 +104,15 @@ describe('BREAKPOINT', () => {
 });
 
 describe('FONT', () => {
-  it('ships sans, mono, and the M3 typeface stacks with a shared fallback tail', () => {
-    expect(Object.keys(FONT)).toEqual(['sans', 'mono', 'm3']);
-    expect(FONT.sans).toContain('"Inter"');
+  it('ships display, sans and mono stacks with a shared fallback tail', () => {
+    expect(Object.keys(FONT)).toEqual(['display', 'sans', 'mono']);
+    expect(FONT.sans).toContain('"Barlow", "Assistant"');
     expect(FONT.mono).toContain('monospace');
-    expect(FONT.m3).toContain('"Roboto"');
+    expect(FONT.display).toContain('"Barlow Condensed", "Assistant"');
     // both self-hosted stacks fall back to the same system-ui chain (see scale.ts's
     // FONT comment: the prior system stack stays as the fetch/parse-window fallback)
     expect(FONT.sans).toContain('system-ui, -apple-system, "Segoe UI", sans-serif');
-    expect(FONT.m3).toContain('system-ui, -apple-system, "Segoe UI", sans-serif');
+    expect(FONT.display).toContain('system-ui, -apple-system, "Segoe UI", sans-serif');
   });
 });
 

@@ -226,7 +226,7 @@ export async function runFiring(
     });
   }
 
-  if (quotaHit) {
+  if (quotaHit && config.noQuotaRefire !== true) {
     modelTry = config.fallbackModel;
     attempts = 2;
     quotaFallback = true;
@@ -367,7 +367,12 @@ export async function runFiring(
         }`;
       }
     }
-    if (effectiveOk) {
+    if (effectiveOk && gate.nothingChecked === true) {
+      // NO GATE IS NOT GREEN (2026-12-23): the commit stays, since nothing
+      // says it is bad, but it is recorded as unchecked and never as shipped.
+      gateResult = 'unchecked';
+      gateError ??= gate.details ?? 'nothing checked';
+    } else if (effectiveOk) {
       gateResult = 'passed';
     } else if (gate.crashed) {
       // The gate crashed before it could judge the work (missing dep/OOM/tool
@@ -470,11 +475,12 @@ export async function runFiring(
     gateResult === 'passed' ? await deps.vcs.changedFiles(headBefore, headAfter) : [];
 
   // ---- commit-time independent review (docs/BACKLOG-999.md C5) ----
-  // Gate-passed work only: reverted work is gone, and unverified work has a
-  // bigger problem than a reviewer can name. Non-blocking — the verdict above
+  // Work the gate let stand: reverted work is gone, and unverified work has a
+  // bigger problem than a reviewer can name. Unchecked work needs this look
+  // most, for no other one follows it. Non-blocking — the verdict above
   // is already final; the findings only ride along on the record.
   const review: CommitReview | null =
-    gateResult === 'passed' && deps.reviewer
+    (gateResult === 'passed' || gateResult === 'unchecked') && deps.reviewer
       ? await runCommitReview(deps.reviewer, {
           headBefore,
           headAfter,
@@ -592,6 +598,18 @@ export function finishLineCaps(config: EngineConfig): { maxTurns: number; maxBud
       Math.round(config.maxBudgetUsd * FINISH_LINE_SHARE * 100) / 100,
     ),
   };
+}
+
+/** The session budget that keeps a firing within `totalUsd` even when its
+ *  finish-line extension runs too. For a cap somebody consented to, where
+ *  "slightly more" is still more. Meant for totals of $2 and up: below that
+ *  the extension's own floor leaves the session next to nothing. */
+export function sessionBudgetWithin(totalUsd: number): number {
+  const session = Math.min(
+    totalUsd / (1 + FINISH_LINE_SHARE),
+    totalUsd - FINISH_LINE_MIN_BUDGET_USD,
+  );
+  return Math.max(0, Math.floor(session * 100) / 100);
 }
 
 /**

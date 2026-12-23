@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
   parseStreamLine,
@@ -13,6 +14,7 @@ import {
   INITIAL_ORIENT_SPAN,
   guardDenialsFromEvent,
   guardDenialDetailsFromEvent,
+  guardDenialFromText,
   sessionIdFromEvent,
   webSearchesFromEvent,
   WEB_SEARCH_AUDIT_MAX_CHARS,
@@ -839,6 +841,66 @@ describe('guardDenialsFromEvent', () => {
         content: [toolResult({ content: 'CONTAINMENT: blocked.' })],
       }),
     ).toBe(1);
+  });
+});
+
+describe('guardDenialFromText: every refusal the guard can write', () => {
+  const WRAP = 'PreToolUse:Bash hook error: ';
+
+  it.each([
+    [
+      'CONTAINMENT: this flight is confined to /repo — no. Work only inside the target repository.',
+      'containment',
+      'no.',
+    ],
+    [
+      'READ HYGIENE: vendored. Consult the repo source or official docs.',
+      'read-hygiene',
+      'vendored.',
+    ],
+    ['SSRF GUARD: loopback address.', 'ssrf', 'loopback address.'],
+    // Only two kinds have a suffix to drop; the word itself is not one.
+    ['SSRF GUARD: the port is undefined', 'ssrf', 'the port is undefined'],
+    ['DCO TRAILER: use --signoff', 'dco-trailer', 'use --signoff'],
+    ['AI CO-AUTHOR: a model is no co-author', 'ai-co-author', 'a model is no co-author'],
+    ['OUTBOUND: `git push` is refused', 'outbound', '`git push` is refused'],
+    ['PRE-COMMIT SIBLING SCAN: a.ts is claimed', 'sibling-scan', 'a.ts is claimed'],
+    ['GUARD FAILED, so this call is refused: bad JSON', 'guard-failed', 'bad JSON'],
+  ])('reads %s, bare and behind the CLI hook-error prefix', (text, kind, target) => {
+    expect(guardDenialFromText(text)).toEqual({ kind, target });
+    expect(guardDenialFromText(WRAP + text)).toEqual({ kind, target });
+    expect(guardDenialFromText(`PreToolUse hook error: ${text}`)).toEqual({ kind, target });
+  });
+
+  it('knows the opening of every deny the guard sources write', () => {
+    const sources = ['guard.ts', 'guard-hook.ts'].map((file) =>
+      readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'),
+    );
+    const openings = sources.flatMap((source) =>
+      [...source.matchAll(/\b(?:deny|buildDenyDecision)\(\s*(?:\/\/[^\n]*\n\s*)*`([^`$]+)/g)].map(
+        (match) => match[1] as string,
+      ),
+    );
+    expect(openings.length).toBeGreaterThanOrEqual(8);
+    expect(openings.filter((text) => guardDenialFromText(text) === null)).toEqual([]);
+  });
+
+  it('reads a guard that failed and was blocked by onFailure as its own kind', () => {
+    const reason =
+      '[node "/x/dist/guard-hook.js" "/repo"]: timed out; blocking because onFailure is "block"';
+    expect(guardDenialFromText(WRAP + reason)).toEqual({ kind: 'guard-failed', target: reason });
+    const long = `${reason} ${'x'.repeat(400)}`;
+    expect(guardDenialFromText(WRAP + long)?.target).toBe(long.slice(0, 300));
+  });
+
+  it('does not count another hook, another event, or a prefix in the middle of a text', () => {
+    const other = '[node "/x/other.js"]: timed out; blocking because onFailure is "block"';
+    expect(guardDenialFromText(WRAP + other)).toBeNull();
+    expect(guardDenialFromText(`${WRAP}[node "/x/guard-hook.js"]: exited 1`)).toBeNull();
+    expect(guardDenialFromText('PostToolUse:Bash hook error: CONTAINMENT: x')).toBeNull();
+    expect(guardDenialFromText(`echo ${WRAP}CONTAINMENT: x`)).toBeNull();
+    expect(guardDenialFromText('grep said CONTAINMENT: x')).toBeNull();
+    expect(guardDenialFromText('guard-hook.js: blocking because onFailure is "block"')).toBeNull();
   });
 });
 

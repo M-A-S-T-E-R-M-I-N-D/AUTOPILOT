@@ -195,4 +195,62 @@ describe('refreshProjectIndex + full-text content index (M4 RAG)', () => {
     expect(search.search(pid, 'needle')).toHaveLength(0);
     expect(search.documentCount(pid)).toBe(2);
   });
+
+  it('lets other work run between slices, so a server that indexes can still answer', async () => {
+    const body = 'x'.repeat(MAX_INDEXED_BYTES - 100);
+    for (let i = 0; i < 5; i += 1) writeFileSync(join(dir, `big-${i}.ts`), body);
+    let turns = 0;
+    let running = true;
+    const tick = (): void => {
+      if (!running) return;
+      turns += 1;
+      setImmediate(tick);
+    };
+    setImmediate(tick);
+    await refresh();
+    running = false;
+    expect(turns).toBeGreaterThan(1);
+    expect(search.documentCount(pid)).toBe(7);
+  });
+
+  it('finishes the search text next time when it was cut in the middle', async () => {
+    const broken = {
+      removeProject: () => undefined,
+      syncDocuments: () => {
+        throw new Error('the process was stopped');
+      },
+    };
+    const files = new FsFileSource(dir);
+    const index = new SqliteIndexStore(store);
+    await expect(refreshProjectIndex(files, index, pid, broken)).rejects.toThrow('stopped');
+    await refresh();
+    expect(search.documentCount(pid)).toBe(2);
+  });
+
+  it('keeps no text of a file that a stopped run wrote and that is gone by the next run', async () => {
+    const files = new FsFileSource(dir);
+    const index = new SqliteIndexStore(store);
+    await refresh();
+    writeFileSync(join(dir, 'pay.ts'), 'export const abandoned = 1;');
+    writeFileSync(join(dir, 'gone.ts'), 'export const vanished = 1;');
+    const stopped = {
+      removeProject: (id: string) => search.removeProject(id),
+      syncDocuments: (id: string, changes: Parameters<typeof search.syncDocuments>[1]) => {
+        search.syncDocuments(id, changes);
+        throw new Error('the process was stopped');
+      },
+    };
+    await expect(refreshProjectIndex(files, index, pid, stopped)).rejects.toThrow('stopped');
+    expect(search.search(pid, 'vanished')).toHaveLength(1);
+
+    rmSync(join(dir, 'gone.ts'));
+    writeFileSync(join(dir, 'pay.ts'), 'export const pay = 1;');
+    await refresh();
+
+    expect(search.search(pid, 'vanished')).toHaveLength(0);
+    expect(search.search(pid, 'abandoned')).toHaveLength(0);
+    expect(search.documentCount(pid)).toBe(2);
+    expect(index.load(pid)?.entries.map((entry) => entry.path)).not.toContain('gone.ts');
+    expect((await refresh()).added).toHaveLength(0);
+  });
 });

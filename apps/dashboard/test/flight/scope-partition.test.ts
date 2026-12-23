@@ -5,9 +5,12 @@ import { describe, it, expect } from 'vitest';
 import {
   claimableCandidates,
   parseTaskScope,
+  isStrictScope,
   scopeFilterCandidates,
+  STRICT_SCOPE,
   areaKeyOf,
   partitionBoardScopes,
+  isStrictScopeSpent,
 } from '../../src/flight/scope-partition.js';
 
 describe('parseTaskScope', () => {
@@ -43,6 +46,15 @@ describe('scopeFilterCandidates (partition-then-pull hybrid)', () => {
     // its partition proceeds to the next ready task instead of idling.
     const scope = new Set(['gone-1', 'gone-2']);
     expect(scopeFilterCandidates(tasks, scope)).toEqual(tasks);
+  });
+
+  it('a strict scope is a limit: it never falls back to the rest of the board', () => {
+    const only = (id: string) => parseTaskScope([id, STRICT_SCOPE].join(','));
+    expect(scopeFilterCandidates(tasks, only('t-2'))).toEqual([{ id: 't-2', status: 'queued' }]);
+    expect(scopeFilterCandidates(tasks, only('gone'))).toEqual([]);
+    expect(isStrictScope(only('t-2'))).toBe(true);
+    expect(isStrictScope(new Set(['t-2']))).toBe(false);
+    expect(isStrictScope(null)).toBe(false);
   });
 });
 
@@ -240,5 +252,35 @@ describe('partitionBoardScopes (hub-safe cohesion grouping + LPT balance)', () =
     const laneOf = (id: string) => [...scopes.entries()].find(([, ids]) => ids.includes(id))?.[0];
     expect(laneOf('s1')).toBe(laneOf('c1'));
     expect(laneOf('s1')).toBe(laneOf('r1'));
+  });
+});
+
+describe('isStrictScopeSpent: when a contribution flight lands', () => {
+  const row = (id: string, assignee: string | null = null) => ({
+    id,
+    title: `Issue ${id}`,
+    assignee,
+  });
+  const strict = new Set(['github-3', STRICT_SCOPE]);
+  const spent = (
+    open: readonly ReturnType<typeof row>[],
+    benched: readonly string[] = [],
+    scope: ReadonlySet<string> | null = strict,
+  ) => isStrictScopeSpent(claimableCandidates(open, 'me', new Set(benched)), scope);
+
+  it('flies while its own issue is free or already its own', () => {
+    expect(spent([row('github-3'), row('other')])).toBe(false);
+    expect(spent([row('github-3', 'me')])).toBe(false);
+  });
+
+  it('is spent once the issue is gone, benched or claimed by another lane', () => {
+    expect(spent([row('other')])).toBe(true);
+    expect(spent([row('github-3'), row('other')], ['github-3'])).toBe(true);
+    expect(spent([row('github-3', 'fleet-2'), row('other')])).toBe(true);
+  });
+
+  it('never stops an ordinary flight, scoped or not', () => {
+    expect(spent([], [], null)).toBe(false);
+    expect(spent([row('other')], [], new Set(['github-3']))).toBe(false);
   });
 });

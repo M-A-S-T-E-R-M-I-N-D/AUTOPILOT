@@ -133,6 +133,12 @@ const BENIGN_FLIGHT_EXECUTE = new Set<string>([]);
  *  operator's approval gate. `guard-verify.ts` needs no entry — the broad
  *  `guard` substring marker already flags it. */
 const BENIGN_FLIGHT = new Set([
+  // Read-only: the workshops in samples/, from their cards, for the first-run
+  // list. What a click copies is planned by sample-project.ts.
+  'sample-workshops.ts',
+  // Read-only: the card and whether its tool is on the PATH. Nothing is started.
+  // The takeoff refusal is preflight.ts, which is flagged.
+  'workshop-facts.ts',
   // Pure status arithmetic (2026-09-18): which of paused/flying/registered a
   // project is left as when ONE of its lanes ends. No I/O — the UPDATE that
   // writes it is fly.ts's own finally, and the lock probe it reads comes in
@@ -813,11 +819,13 @@ const BENIGN_ASSETS = new Set([
   // `@font-face` declarations pointing at font-data.ts's self-hosted
   // `/fonts/*.woff2` — no fetch of its own, CSP stays `default-src 'self'`.
   'fonts.ts',
-  // The goggles mark's numeric shape constants — pure exported numbers.
+  // The goggles mark's shape: four path strings and a canvas size.
   'goggles-geometry.ts',
   // Vector SVG mark built from goggles-geometry.ts's shape and
   // brand-colors.ts's hex trio — string templating only.
   'goggles-mark.ts',
+  // Turns those path strings into points for the raster — pure arithmetic.
+  'path-polygon.ts',
   // Hand-rolled PNG/ICO chunk framing + CRC-32 over Node's built-in zlib
   // deflate — pure encoding math, no dependency, no I/O.
   'png.ts',
@@ -1019,6 +1027,9 @@ const BENIGN_WEB = new Set([
   // text, no I/O.
   'drag-reorder.ts',
   'flight-progress.ts',
+  // flight-result.ts: picks a string key and the newest firing out of fetched
+  // data; features/fly.ts writes the line as text, never as markup.
+  'flight-result.ts',
   'gauge.ts',
   'heatmap.ts',
   'lang-bar.ts',
@@ -1132,6 +1143,9 @@ const BENIGN_WEB = new Set([
  *  `child_process`): zero I/O of any kind anywhere in the directory, the same
  *  architectural guarantee `web/`'s own census establishes one level up. */
 const BENIGN_WEB_FEATURES = new Set([
+  // Plays or shows a made file and posts "keep" or "try again" to this computer.
+  // Which files exist at all is decided by flight/shelf.ts, which is flagged.
+  'shelf.ts',
   // Confirm-gated panel clients whose own `POST .../execute` (or, for
   // connect.ts/fly.ts, their write action) targets a server endpoint this
   // census already flags under a directory or `flight/*` marker — the panel
@@ -1350,6 +1364,21 @@ const BENIGN_DOCS_LINKS = new Set(['index.ts', 'local-link.ts']);
  *  `scripts/github/` (real `gh` writes under the operator's identity), and
  *  the launcher `.cmd` files (shell the operator double-clicks). */
 const BENIGN_SCRIPTS = new Set([
+  // Writes the five pictures of the mark into docs/brand/ from the drawing in
+  // apps/dashboard/src/assets/. Fixed file names, no arguments, no network.
+  'brand/export.mjs',
+  // The documentation site: Markdown in docs/site/ becomes pages in the
+  // git-ignored dist/docs-site/. Local files only, nothing is published.
+  'docs/site/build.mjs',
+  'docs/site/facts.d.mts',
+  'docs/site/facts.mjs',
+  'docs/site/markdown.d.mts',
+  'docs/site/markdown.mjs',
+  'docs/site/pages.d.mts',
+  'docs/site/pages.mjs',
+  'docs/site/reference.d.mts',
+  'docs/site/reference.mjs',
+  'docs/site/theme.mjs',
   // Build stamp (2026-09-18): hashes three source files it names itself and
   // writes one JSON file under dist/ — never the tree, the store, or GitHub.
   'build/stamp-landing-code.mjs',
@@ -1766,6 +1795,7 @@ describe('touchesSecuritySensitivePath', () => {
 
   it('flags the shared gate-command mapping that fly.ts and landing/execute.ts both gate through, even without a security-keyword path', () => {
     expect(touchesSecuritySensitivePath(['apps/dashboard/src/gate-commands.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['apps/dashboard/src/flight/flight-gate.ts'])).toBe(true);
   });
 
   it('flags the ARCHITECT control-tool execute wiring that dispatches write/destructive store operations (tasks_delete, project_reset) and owns their argument validation, even without a security-keyword path', () => {
@@ -2023,6 +2053,9 @@ describe('touchesSecuritySensitivePath', () => {
 
   it('flags the GateCommand argv builders and script/tool-config evidence deciders every ecosystem detector calls, even without a security-keyword path', () => {
     expect(touchesSecuritySensitivePath(['packages/onboarding/src/gate/manifests.ts'])).toBe(true);
+    expect(touchesSecuritySensitivePath(['packages/onboarding/src/gate/workshop-card.ts'])).toBe(
+      true,
+    );
   });
 
   it('does not flag the pure read-only FsSnapshot builder or the gate’s type/constant declarations', () => {

@@ -427,6 +427,9 @@ export function flightDetailLine(
   if (verdict === 'turn-capped') bits.push('hit the per-firing turn ceiling mid-work');
   if (verdict === 'timed-out') bits.push('killed by the CLI wall-clock cap before any commit');
   if (verdict === 'errored') bits.push('CLI exited in error before any commit');
+  if (verdict === 'unchecked') {
+    bits.push('nothing checked it: this project has no gate — commit left in place');
+  }
   if (verdict === 'unverified') {
     bits.push(
       f.failedCheck

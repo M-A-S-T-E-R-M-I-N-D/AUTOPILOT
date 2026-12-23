@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { THEMES, THEME_NAMES, type ThemeName } from '../src/themes.js';
-import { COLOR_TOKENS, contrastRatio, type Theme } from '../src/color.js';
+import { COLOR_TOKENS, contrastRatio, parseOklch, type Theme } from '../src/color.js';
 
 describe('themes', () => {
   it('ships dark, light, and terminal', () => {
@@ -18,6 +18,26 @@ describe('themes', () => {
   });
 
   // WCAG: normal text needs ≥ 4.5:1; large/muted text + UI components ≥ 3:1.
+  it.each(['dark', 'light'] as const)(
+    '%s keeps every text colour readable and every control visible on all three surfaces',
+    (name) => {
+      const t: Theme = THEMES[name];
+      const text = COLOR_TOKENS.filter((k) => !/^(surface|border|accentText)/.test(k));
+      for (const surface of [t.surface, t.surfaceRaised, t.surfaceSunken]) {
+        for (const token of text)
+          expect(contrastRatio(t[token], surface), token).toBeGreaterThanOrEqual(4.5);
+        expect(contrastRatio(t.borderStrong, surface)).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
+
+  it('keeps a warning apart from the accent, so it never looks like a button', () => {
+    for (const name of ['dark', 'light'] as const) {
+      const [accent, warning] = [THEMES[name].accent, THEMES[name].warning].map(parseOklch);
+      expect(Math.abs(accent!.h - warning!.h)).toBeGreaterThanOrEqual(25);
+    }
+  });
+
   it.each(THEME_NAMES)('%s meets WCAG AA contrast on its key pairs', (name: ThemeName) => {
     const t: Theme = THEMES[name];
     expect(contrastRatio(t.text, t.surface)).toBeGreaterThanOrEqual(4.5);
@@ -122,22 +142,8 @@ describe('themes', () => {
   // gate. Fixing a listed pair means removing it here, a conscious ratchet tightening;
   // ANY pair not listed that drops below 3:1 fails this test.
   const KNOWN_BELOW_NON_TEXT: Record<ThemeName, string[]> = {
-    dark: [
-      'border on surface',
-      'border on surfaceRaised',
-      'border on surfaceSunken',
-      'borderStrong on surface',
-      'borderStrong on surfaceRaised',
-      'borderStrong on surfaceSunken',
-    ].sort(),
-    light: [
-      'border on surface',
-      'border on surfaceRaised',
-      'border on surfaceSunken',
-      'borderStrong on surface',
-      'borderStrong on surfaceRaised',
-      'borderStrong on surfaceSunken',
-    ].sort(),
+    dark: ['border on surface', 'border on surfaceRaised', 'border on surfaceSunken'].sort(),
+    light: ['border on surface', 'border on surfaceRaised', 'border on surfaceSunken'].sort(),
     terminal: ['border on surface', 'border on surfaceRaised', 'border on surfaceSunken'].sort(),
   };
 

@@ -1,0 +1,57 @@
+// SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
+// SPDX-License-Identifier: Apache-2.0
+
+import { describe, it, expect, vi } from 'vitest';
+import { openWhenReady } from '../../src/control/open-when-ready.js';
+
+const running = { state: 'running', url: 'http://127.0.0.1:4317', port: 4317, pid: 1 } as const;
+
+/** `answers` are the results of the short wait and then of the long one. */
+function run(answers: readonly boolean[], options: { noOpen?: boolean } = {}) {
+  const lines: string[] = [];
+  const open = vi.fn();
+  const left = [...answers];
+  const waits: number[] = [];
+  const done = openWhenReady(running, {
+    waitForHealth: (_url, wait) => {
+      waits.push(wait?.timeoutMs ?? 0);
+      return Promise.resolve(left.shift() ?? false);
+    },
+    openBrowser: open,
+    out: (line) => lines.push(line),
+    noOpen: options.noOpen ?? false,
+  });
+  return { done, lines, open, waits };
+}
+
+describe('openWhenReady', () => {
+  it('opens the page as soon as the server answers', async () => {
+    const r = run([true]);
+    await r.done;
+    expect(r.open).toHaveBeenCalledWith('http://127.0.0.1:4317');
+    expect(r.lines[0]).toBe('dashboard running → http://127.0.0.1:4317');
+    expect(r.waits).toHaveLength(1);
+  });
+
+  it('says that it still waits, and opens the page only when it answers', async () => {
+    const r = run([false, true]);
+    await r.done;
+    expect(r.lines[0]).toContain('still starting');
+    expect(r.open).toHaveBeenCalledTimes(1);
+    expect(r.waits[1]).toBeGreaterThanOrEqual(60_000);
+  });
+
+  it('never opens a page that does not answer: it names the log', async () => {
+    const r = run([false, false]);
+    await r.done;
+    expect(r.open).not.toHaveBeenCalled();
+    expect(r.lines.join('\n')).toContain('.autopilot-run/dashboard.log');
+    expect(r.lines.join('\n')).not.toContain('dashboard running');
+  });
+
+  it('opens nothing when the operator asked for no browser', async () => {
+    const r = run([true], { noOpen: true });
+    await r.done;
+    expect(r.open).not.toHaveBeenCalled();
+  });
+});

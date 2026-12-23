@@ -195,6 +195,28 @@ export function benchmarkSubjectHtml(project?: string): string {
   );
 }
 
+/** GIVE-BACK (epic 0007 slice 9), under the fly bar on the fleet page only:
+ *  a mount web/features/give-back.ts fills. Hidden until that has an answer. */
+export function giveBackHtml(project?: string): string {
+  if (project !== undefined) return '';
+  return '  <section class="give-back-panel" id="give-back-panel" aria-label="Fly for AUTOPILOT" data-i18n-aria="giveBackTitle" data-subject="fly" hidden></section>\n';
+}
+
+/** THE SHELF (`features/shelf.ts`): hidden until a workshop made something. */
+export function shelfHtml(project?: string): string {
+  const subject = project !== undefined ? 'fleet' : 'fly';
+  return (
+    '  <section class="shelf" id="shelf" aria-labelledby="shelf-title" data-subject="' +
+    subject +
+    '" hidden>\n' +
+    '    <h2 class="shelf-head" id="shelf-title" data-i18n="shelfTitle">Made in your workshops</h2>\n' +
+    '    <p class="muted" data-i18n="shelfIntro">The check says that each piece is in order. Whether it is good is for you to say.</p>\n' +
+    '    <ul class="shelf-list" id="shelf-list"></ul>\n' +
+    '    <button type="button" class="shelf-more" id="shelf-more" data-i18n="shelfMore" hidden>Show all</button>\n' +
+    '  </section>\n'
+  );
+}
+
 export function subjectNavHtml(project?: string): string {
   const links =
     project === undefined

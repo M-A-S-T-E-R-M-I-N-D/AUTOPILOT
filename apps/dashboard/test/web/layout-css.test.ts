@@ -281,3 +281,24 @@ describe('layoutCss — back-link icon mirrors under RTL, report dialog survives
     );
   });
 });
+
+describe('the give-back form', () => {
+  it('really hides what the chosen mode does not ask for, over its own flex display', () => {
+    const css = layoutCss();
+    const hidden = css.indexOf('.give-back-form [hidden] { display: none; }');
+    expect(hidden).toBeGreaterThan(
+      css.indexOf('.give-back-choice, .give-back-consent { display: flex'),
+    );
+    expect(hidden).toBeGreaterThan(css.indexOf('.give-back-number { display: flex'));
+  });
+});
+
+describe('the office map', () => {
+  // The name of the active phase stands under its zone, on the card. It used the
+  // colour made for text ON the accent, which is the card's own colour.
+  it('does not paint the active phase name in the colour of its background', () => {
+    const rule = /\.office-zone-label-active \{([^}]*)\}/.exec(layoutCss())?.[1] ?? '';
+    expect(rule).toContain('var(--color-accent);');
+    expect(rule).not.toContain('accent-text');
+  });
+});

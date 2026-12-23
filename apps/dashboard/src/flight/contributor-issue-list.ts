@@ -204,10 +204,11 @@ export type ContributorIssueListPreviewApi = () => Promise<readonly ContributorL
  */
 export function createContributorIssueListPreviewApi(
   exec: CliExec = ghExec,
+  repo?: string,
 ): ContributorIssueListPreviewApi {
   return async () => {
     try {
-      return planContributorIssueList(await fetchContributorFacingIssues(exec));
+      return planContributorIssueList(await fetchContributorFacingIssues(exec, repo));
     } catch {
       return [];
     }

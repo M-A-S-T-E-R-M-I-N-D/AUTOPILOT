@@ -101,4 +101,11 @@ describe('createFlightApi', () => {
 
     expect(api.statusAll?.()).toHaveLength(2);
   });
+
+  it("says when the default folder is the tool's own checkout", () => {
+    const registry = new FlightRunnerRegistry(makeDeps().deps);
+    expect(createFlightApi(registry, process.cwd()).defaultFolderIsTool()).toBe(true);
+    expect(createFlightApi(registry, '/opt/autopilot').defaultFolderIsTool()).toBe(false);
+    expect(createFlightApi(registry).defaultFolderIsTool()).toBe(false);
+  });
 });

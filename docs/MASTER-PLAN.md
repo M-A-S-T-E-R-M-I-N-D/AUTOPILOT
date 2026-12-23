@@ -134,7 +134,7 @@ Nothing dropped — every point the founder specified:
 | Engine + Supervisor language | **Node.js / TypeScript** | one stack with the web dashboard; trivial cross-platform `npx` install; the engine just orchestrates `claude -p` (shell-out), so no heavy compute. (Python allowed for ML-adjacent scripts.) |
 | Dashboard stack | **React + Vite + a local Node server** (or Tauri for a native shell later) | fast, accessible, familiar; runs as a localhost app, no cloud. |
 | Data store | **SQLite** (telemetry, decisions, versions index) + flat JSONL append log | zero-config, embedded, queryable for graphs, portable. |
-| Distribution | `npx autopilot` / a single installer script per-OS + optional desktop build | "one file installs everything." |
+| Distribution | one `npx` command (name to be chosen: the npm name `autopilot` belongs to an unrelated project) / a single installer script per-OS + optional desktop build | "one file installs everything." |
 | Cloud model driver | wrap the **Claude Code CLI** (`claude -p`) exactly as v2.4 does | already proven; membership/account handled by the CLI's own auth. |
 | Local models | **Ollama** (optional), one-click model pulls | proven in v2.4's `local_llm.py`. |
 
@@ -202,7 +202,7 @@ The Versions screen renders this timeline and drives one-click restore.
 
 ## 10. How a new user experiences it (the golden path)
 
-1. `npx autopilot` (or run the installer) → it installs the runtime, offers to install Ollama + models (skippable), opens the Dashboard at `localhost`.
+1. One `npx` command (or run the installer) → it installs the runtime, offers to install Ollama + models (skippable), opens the Dashboard at `localhost`.
 2. "Add project" → pick a folder. AUTOPILOT **backs it up (MYTH+LEGACY)**, researches it, detects the gate, writes the starter SOUL + board.
 3. Connect your Claude account (membership) if not already.
 4. Press **Fly**. The bot orients, picks the highest-value verifiable work, does it gated, commits to a safety branch, self-reports, and shows it live on the board + graphs.
@@ -428,7 +428,7 @@ data). The recipient experience, product-grade:
    explains its impact and asks you to confirm the save (the §17 verification-boundary principle applied to config).
 
 ### 18.3 — Distribution
-- Primary: `npx autopilot` / one-command installer per OS; the `pack` output for offline/friend sharing; an optional
+- Primary: one `npx` command / one-command installer per OS; the `pack` output for offline/friend sharing; an optional
   desktop shell (Tauri) later.
 - Everything from reputable/official sources (deps, models), SLSA-provenanced release artifacts, no private data
   (author brand only: 1337 · REL AZEUS · MΔSTERMIND). Full spec: `PATTERNS-AND-STANDARDS.md` §8.

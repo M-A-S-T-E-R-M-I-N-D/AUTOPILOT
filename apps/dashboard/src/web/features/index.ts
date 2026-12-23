@@ -23,6 +23,7 @@ import { flightConsoleJs } from './flight-console.js';
 import { flightSummaryJs } from './flight-summary.js';
 import { flyJs } from './fly.js';
 import { foundationJs } from './foundation.js';
+import { giveBackJs } from './give-back.js';
 import { issueTriageJs } from './issue-triage.js';
 import { landingJs } from './landing.js';
 import { localeDataJs } from './locale-data.js';
@@ -45,6 +46,7 @@ import { reportMenuJs } from './report-menu.js';
 import { roundPanelJs } from './round-panel.js';
 import { routingConsoleJs } from './routing-console.js';
 import { searchJs } from './search.js';
+import { shelfJs } from './shelf.js';
 import { snackbarJs } from './snackbar.js';
 import { subjectNavJs } from './subject-nav.js';
 import { switcherJs } from './switcher.js';
@@ -74,6 +76,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   flightSummaryJs,
   flyJs,
   foundationJs,
+  giveBackJs,
   issueTriageJs,
   landingJs,
   localeDataJs,
@@ -96,6 +99,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   roundPanelJs,
   routingConsoleJs,
   searchJs,
+  shelfJs,
   snackbarJs,
   subjectNavJs,
   switcherJs,
@@ -133,6 +137,7 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   'flight-summary': flightSummaryJs,
   fly: flyJs,
   foundation: foundationJs,
+  'give-back': giveBackJs,
   'issue-triage': issueTriageJs,
   landing: landingJs,
   'locale-data': localeDataJs,
@@ -155,6 +160,7 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   'round-panel': roundPanelJs,
   'routing-console': routingConsoleJs,
   search: searchJs,
+  shelf: shelfJs,
   snackbar: snackbarJs,
   'subject-nav': subjectNavJs,
   switcher: switcherJs,

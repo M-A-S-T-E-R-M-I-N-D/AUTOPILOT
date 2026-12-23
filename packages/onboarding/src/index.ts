@@ -7,6 +7,7 @@ export * from './gate/types.js';
 export * from './gate/manifests.js';
 export * from './gate/detectors/index.js';
 export * from './gate/detect.js';
+export * from './gate/workshop-card.js';
 export * from './index/model.js';
 export * from './index/language.js';
 export * from './index/core.js';

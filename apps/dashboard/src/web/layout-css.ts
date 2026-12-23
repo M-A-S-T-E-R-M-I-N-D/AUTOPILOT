@@ -21,6 +21,7 @@
 export function layoutCss(): string {
   return `
 * { box-sizing: border-box; }
+::placeholder { color: var(--color-text-muted); opacity: 1; }
 /* APP SHELL (epic 0021). Base styles ARE the phone; wider windows add via
    min-width queries at the END of this sheet (one cascade, one direction).
    --page-inline is the ONE inline padding every body-level section shares —
@@ -101,8 +102,9 @@ body {
   .masthead-icons { gap: var(--space-2); }
   .masthead-icons > details > summary { border-radius: var(--radius-full); margin-inline-start: 0; }
 }
-.brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; letter-spacing: 0.02em; font-size: var(--text-lg); }
-.brand-mark { display: inline-flex; width: 22px; height: 22px; flex-shrink: 0; }
+h1, h2, .brand, .total-n { font-family: var(--font-display); }
+.brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 700; letter-spacing: 0.02em; font-size: var(--text-xl); }
+.brand-mark { display: inline-flex; width: 32px; height: 32px; margin-block: -4px; flex-shrink: 0; }
 .brand-mark svg { width: 100%; height: 100%; }
 /* Compact windows drop the "updated Ns ago" readout from the masthead — it is
    the one control worth a whole row on a phone least; it returns from md up. */
@@ -130,8 +132,8 @@ body {
 html[data-text="sm"] { font-size: 93.75%; }
 html[data-text="lg"] { font-size: 112.5%; }
 html[data-text="xl"] { font-size: 125%; }
-html[data-font="system"] { --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; }
-html[data-font="mono"] { --font-sans: var(--font-mono); }
+html[data-font="system"] { --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; --font-display: var(--font-sans); }
+html[data-font="mono"] { --font-sans: var(--font-mono); --font-display: var(--font-mono); }
 html[data-density="compact"] { --space-1: 0.125rem; --space-2: 0.375rem; --space-3: 0.5rem; --space-4: 0.75rem; --space-5: 1rem; --space-6: 1.25rem; --space-8: 1.75rem; }
 html[data-density="relaxed"] { --space-1: 0.375rem; --space-2: 0.75rem; --space-3: 1rem; --space-4: 1.375rem; --space-5: 1.75rem; --space-6: 2.25rem; --space-8: 3.25rem; }
 html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-motion="reduce"] *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
@@ -469,6 +471,7 @@ textarea { field-sizing: content; min-block-size: 3lh; max-block-size: 40vh; res
 .fly-status.fly-ok { color: var(--color-success); font-weight: 600; }
 .fly-status.fly-err { color: var(--color-sev-high); font-weight: 600; }
 .fly-hint { flex-basis: 100%; margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.fly-result { flex-basis: 100%; margin: 0; font-size: var(--text-sm); color: var(--color-text); overflow-wrap: anywhere; }
 /* 🍀 WHAT to fly (issue #44): the fit shortlist under the bar — one issue per
    line with its score and the why; the attention toggle re-rolls. Titles and
    reasons are user/server text: plaintext bidi, never forced either way. */
@@ -1393,6 +1396,40 @@ body > .routing-console-panel { margin-inline: var(--page-inline); }
 .pool-client-result:empty { display: none; }
 .pool-client-result-ok { color: var(--color-success); }
 .pool-client-result-fail { color: var(--color-sev-critical); }
+.shelf { margin-block: var(--space-4); margin-inline: var(--page-inline); }
+.shelf-head { margin: 0; font-size: var(--text-lg); }
+.shelf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: var(--space-4); margin: var(--space-3) 0; padding: 0; list-style: none; }
+.shelf-item { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--shape-medium); }
+.shelf-title { margin: 0; font-size: var(--text-base); overflow-wrap: anywhere; }
+.shelf-media { margin: 0; }
+.shelf-media audio { display: block; inline-size: 100%; }
+.shelf-media img { display: block; max-inline-size: 100%; block-size: auto; border-radius: var(--shape-small); }
+.shelf-note { margin-block-start: var(--space-2); font-size: var(--text-sm); white-space: pre-line; overflow-wrap: anywhere; }
+.shelf-facts { margin: 0; font-size: var(--text-sm); }
+.shelf-answers { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block-start: auto; }
+.shelf-answer, .shelf-more { font: inherit; font-size: var(--text-sm); font-weight: 600; min-block-size: 2.25rem; padding: var(--space-1) var(--space-3); border: 1px solid var(--color-accent); border-radius: var(--shape-extra-small); background: transparent; color: var(--color-accent); cursor: pointer; }
+.shelf-answer:hover, .shelf-more:hover, .shelf-answer[aria-pressed='true'] { background: var(--color-accent); color: var(--color-accent-text); }
+.shelf-answer:focus-visible, .shelf-more:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.shelf-answer[disabled] { opacity: 0.55; cursor: progress; }
+.give-back-panel { background: var(--color-surface-raised); border: 1px solid var(--color-border); border-radius: var(--shape-medium); padding: var(--space-3) var(--space-4); margin-block: var(--space-3); }
+body > .give-back-panel { margin-inline: var(--page-inline); }
+.give-back-summary { cursor: pointer; font-weight: 600; }
+.give-back-summary .chip { margin-inline-start: var(--space-2); }
+.give-back-form { display: grid; gap: var(--space-2); justify-items: start; margin-block: var(--space-2); font-size: var(--text-sm); }
+.give-back-modes { display: grid; gap: var(--space-1); margin: 0; padding: 0; border: 0; }
+.give-back-choice, .give-back-consent { display: flex; align-items: baseline; gap: var(--space-2); }
+.give-back-consent { max-inline-size: 65ch; }
+.give-back-number { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.give-back-number input { inline-size: 5rem; font: inherit; padding: var(--space-1) var(--space-2); color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--shape-extra-small); }
+.give-back-choice input, .give-back-consent input { accent-color: var(--color-accent); }
+.give-back-form [hidden] { display: none; }
+.give-back-save { font: inherit; font-size: var(--text-sm); cursor: pointer; padding: var(--space-1) var(--space-3); border-radius: var(--shape-extra-small); border: 1px solid var(--color-accent); background: transparent; color: var(--color-accent); }
+.give-back-save:hover:not(:disabled), .give-back-save:focus-visible { background: var(--color-surface); }
+.give-back-save:disabled { opacity: 0.6; cursor: default; }
+.give-back-offer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-block-start: var(--space-2); }
+.give-back-offer a { color: var(--color-accent); }
+.give-back-line { margin: var(--space-1) 0 0; font-size: var(--text-sm); color: var(--color-text-muted); }
+.give-back-line:empty { display: none; }
 .publicity-panel { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-3); }
 .publicity-link { font-size: var(--text-sm); padding: var(--space-1) var(--space-3); border-radius: var(--shape-extra-small); border: 1px solid var(--color-border); background: var(--color-surface-raised); color: var(--color-text); text-decoration: none; }
 /* Publicity anchor chips (COCKPIT 6/6): the live affordance links are
@@ -1771,7 +1808,7 @@ body > .routing-console-panel { margin-inline: var(--page-inline); }
    no-commit — distinct accent color instead of collapsing into .flight-no. */
 .flight-verdict-carrying { color: var(--color-accent-text); background: var(--color-accent); }
 .flight-turn-capped, .flight-timed-out, .flight-errored { color: var(--color-accent-text); background: var(--color-sev-high); }
-.flight-unverified, .flight-checkpointed { color: var(--color-accent-text); background: var(--color-sev-medium); }
+.flight-unverified, .flight-unchecked, .flight-checkpointed { color: var(--color-accent-text); background: var(--color-sev-medium); }
 .flight-reason { font-style: italic; }
 .flight-sha { font-family: var(--font-mono); color: var(--color-text-muted); }
 .flight-cost { font-family: var(--font-mono); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
@@ -1787,7 +1824,7 @@ body > .routing-console-panel { margin-inline: var(--page-inline); }
 .spark { width: 100%; height: 34px; display: block; }
 .spark-shipped { fill: var(--color-success); }
 .spark-reverted, .spark-turn-capped, .spark-timed-out, .spark-errored { fill: var(--color-sev-high); }
-.spark-unverified, .spark-checkpointed { fill: var(--color-sev-medium); }
+.spark-unverified, .spark-unchecked, .spark-checkpointed { fill: var(--color-sev-medium); }
 .spark-no { fill: var(--color-border); }
 .spark-verdict-carrying { fill: var(--color-accent); }
 .spark-bar { cursor: pointer; }
@@ -1802,10 +1839,21 @@ body > .routing-console-panel { margin-inline: var(--page-inline); }
    The fill animates scaleX, not width (compositor-only motion contract);
    width-based growth followed inline-start for free, a transform needs the
    :dir(rtl) origin flip to keep it. */
-.live-progress, .fly-progress { width: 100%; height: 6px; border-radius: var(--radius-sm); background: var(--color-border); overflow: hidden; margin-top: 4px; }
+.live-progress { width: 100%; height: 6px; border-radius: var(--radius-sm); background: var(--color-border); overflow: hidden; margin-top: 4px; }
 .live-progress-fill, .fly-progress-fill { height: 100%; background: var(--color-accent); border-radius: var(--radius-sm); transform: scaleX(0); transform-origin: left; transition: transform var(--duration-normal) var(--ease); }
 .live-progress-fill:dir(rtl), .fly-progress-fill:dir(rtl) { transform-origin: right; }
 .live-progress-over .live-progress-fill { background: var(--color-sev-medium); }
+/* THE STRAP: a flight is a piece of goggle strap, sewn as it flies. Each
+   firing is one part of it (--firings of them, --flown behind us): a flown
+   part has its thread, a part still ahead has only the holes, and the one in
+   the air is lit. The thread is the fill under a mask of stitches, so it can
+   scale without stretching them; the mask sits on .fly-seam and not on the
+   bar, which would lose its focus ring to it. A flight with a dollar total has
+   no known number of parts: one plain strap. */
+.fly-progress { --firings: 1; position: relative; height: 1.25rem; margin-top: var(--space-1); overflow: hidden; border-radius: var(--shape-extra-small); background: repeating-linear-gradient(90deg, transparent 0 calc(100% / var(--firings) - 1px), var(--color-border-strong) 0 calc(100% / var(--firings))) var(--color-surface-sunken); }
+.fly-progress[data-firings]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: calc(100% * var(--flown) / var(--firings)); inline-size: calc(100% / var(--firings)); background: color-mix(in srgb, var(--color-accent) 24%, transparent); }
+.fly-seam { --stitch: repeating-linear-gradient(90deg, var(--color-text) 0 10px, transparent 10px 15px); position: absolute; inset-block: 3px; inset-inline: 2px; background: repeating-linear-gradient(90deg, transparent 0 3px, var(--color-border-strong) 3px 7px, transparent 7px 15px); mask: var(--stitch) top / 100% 3px no-repeat, var(--stitch) bottom / 100% 3px no-repeat; }
+.fly-seam .fly-progress-fill { border-radius: 0; }
 /* Shared tooltip primitive: any [data-tip] element gets a focus ring + the
    same hover/focus tooltip as the spark bars (see showTip/hideTip below). */
 [data-tip]:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
@@ -1964,7 +2012,8 @@ body > .routing-console-panel { margin-inline: var(--page-inline); }
 .office-zone { fill: var(--color-surface); stroke: var(--color-border); stroke-width: 1; }
 .office-zone-active { fill: var(--color-accent); stroke: var(--color-accent); }
 .office-zone-label { font-size: 8px; letter-spacing: 0.04em; text-transform: uppercase; fill: var(--color-text-muted); font-family: var(--font-sans); }
-.office-zone-label-active { fill: var(--color-accent-text); }
+/* The name stands under the zone, on the card, so it takes the accent itself. */
+.office-zone-label-active { fill: var(--color-accent); font-weight: 700; }
 /* Each zone's phase icon (epic 0025 slice 3): sized in the map's user units
    past the generic .icon rule's 1em, muted on a plain zone and drawn in the
    on-accent tone inside the lit zone's accent fill. Pointer events fall
@@ -2312,7 +2361,7 @@ button, summary, select, [role="button"] { min-block-size: 1.5rem; }
    the label inside it without moving the surrounding line. */
 a.chip, .card-link { display: inline-flex; align-items: center; min-block-size: 1.5rem; }
 @media (pointer: coarse) {
-  button, summary, select, [role="button"], .subject-link { min-block-size: 2.75rem; }
+  button, summary, select, [role="button"], .subject-link { min-block-size: 2.75rem; align-content: center; }
   input:not([type="checkbox"]):not([type="radio"]), select, textarea { min-block-size: 2.75rem; font-size: max(1rem, var(--text-sm)); }
   input[type="checkbox"], input[type="radio"] { inline-size: 1.5rem; block-size: 1.5rem; }
 }
@@ -2338,13 +2387,15 @@ body > [data-subject] { scroll-margin-block-start: 5rem; }
 }
 .subject-link {
   flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-inline-size: 2.75rem; padding: var(--space-1) var(--space-2);
-  font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-muted); text-decoration: none;
+  min-inline-size: 2.75rem; padding: var(--space-1) 2px;
+  font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted); text-decoration: none;
   border-radius: var(--shape-small);
   transition: color var(--duration-short2) var(--easing-standard), background var(--duration-short2) var(--easing-standard);
 }
 .subject-link svg { inline-size: 1.375rem; block-size: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-/* Six places on a project page share a 320px bar: the label yields, the icon never does. */
+/* Six places share the bar. From about 375px every label fits ("Community" and
+   "Benchmark" were cut at 412px until 2026-12-23, by 8px of padding on each
+   side); narrower, the label yields, the icon never does. */
 .subject-link > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subject-link:hover, .subject-link:focus-visible { color: var(--color-text); outline: none; background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
 .subject-link:focus-visible { box-shadow: 0 0 0 2px var(--color-accent) inset; }
@@ -2416,9 +2467,8 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
   /* "Community" ellipsised inside the 5rem rail: the label measured 67px in a
      63px box (the link's own 4px inline padding on each side plus tracking).
      The rail's padding already keeps the link off the edge, so the link goes
-     edge to edge and the label loses its tracking — 71px for 67. */
+     edge to edge, 71px for 67. */
   .subject-link { flex: 0 0 auto; min-block-size: 3.5rem; padding-inline: 0; }
-  .subject-link > span { letter-spacing: 0; }
   body { padding-block-end: 0; padding-inline-start: var(--shell-rail-size); }
 }
 @media (min-width: 64rem) {
@@ -2528,7 +2578,7 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
 /* FOCUS MODE (epic 0021 slice 8): the chrome leaves, the work stays. The
    toggle is the nav's last item (a button, not a place); the exit pill is
    the one floating control, in the thumb-reachable top corner, 44px. */
-.subject-focus { background: none; border: 0; cursor: pointer; font: inherit; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em; }
+.subject-focus { background: none; border: 0; cursor: pointer; font: inherit; font-size: var(--text-xs); font-weight: 600; }
 .subject-focus[aria-pressed="true"] { color: var(--color-accent); }
 .focus-exit {
   position: fixed; inset-block-start: var(--space-3); inset-inline-end: var(--space-3); z-index: 40;
@@ -2648,6 +2698,11 @@ body[data-focus="on"] { padding-block-end: 0; padding-inline-start: 0; }
 .ob-step-action:hover { background: var(--color-accent); color: var(--color-accent-text); }
 .ob-step-action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .ob-step-action[disabled] { opacity: 0.55; cursor: progress; }
+.ob-make { margin-block-start: var(--space-3); font-size: var(--text-sm); }
+.ob-make > summary { cursor: pointer; padding-block: var(--space-2); font-weight: 600; }
+.ob-make-list { margin: 0; padding: 0; list-style: none; }
+.ob-make-list a { color: var(--color-accent); }
+.ob-make-list > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-3); padding-block: var(--space-2); border-block-start: 1px solid var(--color-border); }
 
 /* The one step that matters right now. */
 .ob-step.is-current { background: var(--color-surface-variant, var(--color-surface)); box-shadow: var(--elevation-1, 0 1px 2px rgb(0 0 0 / 0.08)); }

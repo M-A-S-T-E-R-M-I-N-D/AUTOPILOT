@@ -15,6 +15,45 @@ describe('slugify', () => {
   });
 });
 
+describe('generateStarterSoul for a workshop', () => {
+  const soulWith = (check: string): string => {
+    const folder = '.claude/skills/tiny/';
+    const card = `---\nmetadata:\n  autopilot-tool: Tiny\n  autopilot-check: ${check}\n---\n`;
+    const snapshot = makeFsSnapshot({
+      files: [`${folder}SKILL.md`, `${folder}check.mjs`],
+      contents: { [`${folder}SKILL.md`]: card },
+    });
+    return generateStarterSoul('beats', detectGate(snapshot), undefined, snapshot);
+  };
+  const expected = (tool: string, skill: string): string =>
+    [
+      '# SOUL — beats',
+      '',
+      `A workshop: it makes things with ${tool}. It is not a code project.`,
+      '',
+      '## Limits (editable — locked by default)',
+      'Budget: $2',
+      'Turns: 40',
+      'Internet: off',
+      '',
+      '## Operating rules (editable — locked by default)',
+      `- Follow the skill ${skill}. Make what the task asks for, as one recipe.`,
+      '- Do not change anything under .claude/. Do not add features, tests or documents.',
+      '- The check says "made and in order", never "good". Only the person can say that.',
+      `- "not checked" means that ${tool} did not answer. Say so and end; do not change the recipe for it.`,
+      '- Use only ingredients whose licence is known, and list each one.',
+      '',
+    ].join('\n');
+
+  it('names the tool and the skill of its card', () => {
+    expect(soulWith('check.mjs')).toBe(expected('Tiny', 'tiny'));
+  });
+
+  it('keeps the same rules when the card is broken', () => {
+    expect(soulWith('missing.mjs')).toBe(expected('its tool', 'under .claude/skills/'));
+  });
+});
+
 describe('generateStarterSoul', () => {
   it('renders the exact starter SOUL for the name, stack, and detected gate', () => {
     const gate = detectGate(

@@ -12,6 +12,7 @@
  * way in.
  */
 
+import { GUARD_DENIAL_KINDS, type GuardDenialKind } from '@autopilot/engine';
 import {
   familyRunawayEvents,
   intentCollisionEvents,
@@ -174,7 +175,7 @@ export function parseNearMissRecurring(
   return entries;
 }
 
-const GUARD_DENIAL_KIND_VALUES = new Set(['containment', 'read-hygiene']);
+const GUARD_DENIAL_KIND_VALUES: ReadonlySet<string> = new Set(GUARD_DENIAL_KINDS);
 
 interface RawGuardDenial {
   readonly kind?: unknown;
@@ -193,8 +194,8 @@ export function parseGuardDenialEvents(
   store: Store,
   projectId: string,
   since = 0,
-): { kind: 'containment' | 'read-hygiene'; target: string }[] {
-  const entries: { kind: 'containment' | 'read-hygiene'; target: string }[] = [];
+): { kind: GuardDenialKind; target: string }[] {
+  const entries: { kind: GuardDenialKind; target: string }[] = [];
   for (const row of guardDenialEvents(store.db, projectId)) {
     if (row.payload === null || row.created_at < since) continue;
     try {
@@ -204,7 +205,7 @@ export function parseGuardDenialEvents(
         GUARD_DENIAL_KIND_VALUES.has(d.kind) &&
         typeof d.target === 'string'
       ) {
-        entries.push({ kind: d.kind as 'containment' | 'read-hygiene', target: d.target });
+        entries.push({ kind: d.kind as GuardDenialKind, target: d.target });
       }
     } catch {
       /* skip a malformed guard-denial payload */

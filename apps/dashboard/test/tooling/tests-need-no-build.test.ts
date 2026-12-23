@@ -10,7 +10,9 @@
  * built output simply is not there when the suite runs. `vitest.config.ts`
  * already states the resulting law in its header ("Cross-package specifiers
  * resolve to source so tests need no prior build") and enforces it for the
- * three `@autopilot/*` bare specifiers via `resolve.alias`.
+ * `@autopilot/*` bare specifiers via `resolve.alias`. A package missing there is
+ * as quiet: its tests ran last week's build until 2026-12-23, and a merged tree
+ * failed for code that was right.
  *
  * That alias cannot see a RELATIVE path. A `scripts/**\/*.mjs` helper that does
  * `import { X } from '../../packages/engine/dist/index.js'` walks straight past
@@ -193,6 +195,16 @@ function scanTestImportGraph(): { violations: string[]; reached: Set<string> } {
 
   return { violations: violations.sort(), reached };
 }
+
+describe('every workspace package is read from its source', () => {
+  it('has an alias in vitest.config.ts', () => {
+    const config = readFileSync(join(REPO_ROOT, 'vitest.config.ts'), 'utf8');
+    const missing = readdirSync(join(REPO_ROOT, 'packages')).filter(
+      (name) => !config.includes(`./packages/${name}/src/index.ts`),
+    );
+    expect(missing).toEqual([]);
+  });
+});
 
 describe('the test suite needs no prior build', () => {
   it('reaches no built package output from any test', () => {

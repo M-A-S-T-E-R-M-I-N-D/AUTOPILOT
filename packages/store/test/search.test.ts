@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { openStore, migrate, type Store } from '../src/index.js';
 import { SqliteSearchStore, buildMatchExpression } from '../src/search.js';
 import { openVectorStore, EMBEDDING_DIM, type SqliteVecStore } from '../src/vector.js';
@@ -67,6 +67,41 @@ describe('SqliteSearchStore', () => {
     expect(search.documentCount('p1')).toBe(2);
     expect(search.documentCount('p2')).toBe(1);
     expect(search.documentCount('missing')).toBe(0);
+  });
+
+  it('writes a batch: new, replaced and removed files together, one row per path', () => {
+    seed();
+    search.syncDocuments('p1', {
+      upserts: [
+        { path: 'src/cart.ts', content: 'export function emptyCart() {}', language: 'typescript' },
+        { path: 'src/new.ts', content: 'export const freshFile = 1;', language: 'typescript' },
+      ],
+      removed: ['src/pay.ts', 'never-indexed.ts'],
+    });
+    expect(search.documentCount('p1')).toBe(2);
+    expect(search.search('p1', 'addToCart')).toEqual([]);
+    expect(search.search('p1', 'emptyCart').map((h) => h.path)).toEqual(['src/cart.ts']);
+    expect(search.search('p1', 'freshFile').map((h) => h.path)).toEqual(['src/new.ts']);
+    expect(search.documentContent('p1', 'src/pay.ts')).toBeNull();
+    // Another project's files are never touched.
+    expect(search.documentCount('p2')).toBe(1);
+  });
+
+  it('looks a batch up once, not once per file (a table scan each: 2,278 files took 24 s)', () => {
+    seed();
+    const prepare = vi.spyOn(store.db, 'prepare');
+    const upserts = Array.from({ length: 50 }, (_, i) => ({
+      path: `f${i}.ts`,
+      content: `export const value${i} = ${i};`,
+      language: 'typescript',
+    }));
+    search.syncDocuments('p1', { upserts, removed: ['src/pay.ts'] });
+    const sql = prepare.mock.calls.map(([text]) => text);
+    expect(sql.filter((text) => text.startsWith('SELECT'))).toHaveLength(1);
+    // A delete goes by rowid, the only key that this table can look up.
+    for (const text of sql.filter((t) => t.startsWith('DELETE')))
+      expect(text).toContain('rowid = ?');
+    expect(search.documentCount('p1')).toBe(51);
   });
 
   it('retrieves by substring inside a code identifier (trigram)', () => {

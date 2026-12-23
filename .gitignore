@@ -46,6 +46,8 @@ Thumbs.db
 
 # Local agent/session data (never committed — may contain machine-local paths)
 .claude/
+# A workshop sample carries its card there, and the card is the sample
+!samples/*/.claude/
 
 # Dashboard run state (pid/port/log — local process control, never committed)
 .autopilot-run/

@@ -3,7 +3,7 @@
 
 import { SPACE, RADIUS, TYPE, FONT, MOTION } from './scale.js';
 import { COLOR_TOKENS, type Theme } from './color.js';
-import { THEMES, THEME_NAMES } from './themes.js';
+import { BRAND_GLASS, THEMES, THEME_NAMES } from './themes.js';
 import { ELEVATION, SHAPE, DURATION, EASING, STATE_LAYER, TYPE_SCALE } from './m3.js';
 import { stateRadius } from './mx.js';
 
@@ -70,7 +70,7 @@ export function globalVars(): Record<string, string> {
   for (const [k, v] of Object.entries(TYPE)) out[`--text-${k}`] = v;
   out['--font-sans'] = FONT.sans;
   out['--font-mono'] = FONT.mono;
-  out['--font-m3'] = FONT.m3;
+  out['--font-display'] = FONT.display;
   out['--duration-fast'] = MOTION.fast;
   out['--duration-normal'] = MOTION.normal;
   out['--ease'] = MOTION.ease;
@@ -88,7 +88,8 @@ function block(selector: string, vars: Record<string, string>): string {
 export function stylesheet(): string {
   const parts = [block(':root', globalVars())];
   for (const name of THEME_NAMES) {
-    parts.push(block(`[data-theme='${name}']`, colorVars(THEMES[name])));
+    const vars = { ...colorVars(THEMES[name]), '--brand-glass': BRAND_GLASS[name] };
+    parts.push(block(`[data-theme='${name}']`, vars));
   }
   return `${parts.join('\n\n')}\n`;
 }

@@ -175,6 +175,13 @@ export interface GateResult {
   /** Milliseconds this gate waited for a cross-lane slot before running —
    *  absent when it ran unslotted (a solo flight, a landing). */
   readonly queuedMs?: number;
+  /**
+   * NO GATE IS NOT GREEN (2026-12-23). True when nothing went wrong only
+   * because nothing was checked: the project has no gate command, or only a
+   * setup step such as an install. `ok` stays true, since there is no failure
+   * to revert for, but nobody may call the work verified.
+   */
+  readonly nothingChecked?: true;
 }
 
 /** The per-project verifier of record — typecheck + test + build (detected at M2). */

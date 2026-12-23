@@ -45,6 +45,12 @@ describe('flightVerdictOf', () => {
     );
   });
 
+  it('reports "unchecked" for a commit in a project with no gate', () => {
+    expect(flightVerdictOf({ shipped: false, gateResult: 'unchecked', died: null })).toBe(
+      'unchecked',
+    );
+  });
+
   it('reports "checkpointed" as distinct from turn-capped — WIP was packed into a real commit', () => {
     expect(flightVerdictOf({ shipped: false, gateResult: 'checkpointed', died: 'turn-cap' })).toBe(
       'checkpointed',

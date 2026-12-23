@@ -35,7 +35,7 @@
 /** The preference names, each with its allowed values; the first is the default. */
 export const PREF_CHOICES: Readonly<Record<string, readonly string[]>> = {
   text: ['md', 'sm', 'lg', 'xl'],
-  font: ['inter', 'system', 'mono'],
+  font: ['barlow', 'system', 'mono'],
   density: ['comfortable', 'compact', 'relaxed'],
   motion: ['system', 'reduce'],
   phosphor: ['green', 'amber', 'white'],

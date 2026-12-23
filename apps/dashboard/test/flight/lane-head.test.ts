@@ -36,6 +36,13 @@ describe('laneHeadAfterFiring — only a gate-judged head is ever published', ()
     });
   });
 
+  it('a project with no gate still publishes, and the reason never says green', () => {
+    expect(laneHeadAfterFiring(unverified, record({ gateResult: 'unchecked' }))).toEqual({
+      verified: true,
+      reason: 'firing 109 published unchecked: the project has no gate',
+    });
+  });
+
   it('an unverifiable firing whose commit stayed in place clears verification with the recorded reason', () => {
     expect(
       laneHeadAfterFiring(

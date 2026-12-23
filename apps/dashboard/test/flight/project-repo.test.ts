@@ -17,6 +17,7 @@ import {
   repoFromIssueUrl,
   sameRepo,
   routeClaimToProject,
+  projectRemotesOf,
   projectRepoOf,
 } from '../../src/flight/project-repo.js';
 
@@ -173,6 +174,32 @@ describe('projectRepoOf', () => {
       });
       expect(projectRepoOf(dir, 1_000 + 4 * 60_000)).toBeNull();
       expect(projectRepoOf(dir, 1_000 + 5 * 60_000)).toBe('o/late');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('a checkout of a fork', () => {
+  it('belongs to the repository it was forked from as well', () => {
+    const fork = { id: 'f', repo: 'me/autopilot', remotes: ['me/autopilot', 'Up/Autopilot'] };
+    expect(routeClaimToProject('up/autopilot', [fork])).toEqual({ ok: true, projectId: 'f' });
+    expect(routeClaimToProject('me/autopilot', [fork])).toEqual({ ok: true, projectId: 'f' });
+    expect(routeClaimToProject('other/autopilot', [fork]).ok).toBe(false);
+  });
+
+  it('reads every GitHub remote once, and none of the others', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ap-project-fork-'));
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', dir, ...args], { windowsHide: true });
+    try {
+      expect(projectRemotesOf(join(dir, 'missing'), 1)).toEqual([]);
+      git('init', '-q');
+      git('remote', 'add', 'origin', 'git@github.com:me/autopilot.git');
+      git('remote', 'add', 'same', 'https://github.com/Me/Autopilot.git');
+      git('remote', 'add', 'upstream', 'https://github.com/up/autopilot.git');
+      git('remote', 'add', 'backup', 'https://example.com/up/autopilot.git');
+      expect(projectRemotesOf(dir, 1)).toEqual(['me/autopilot', 'up/autopilot']);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

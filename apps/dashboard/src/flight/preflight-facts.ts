@@ -24,9 +24,14 @@ import {
   parseWorktreeList,
   canonicalWorktreePath,
   describeAuth,
+  resolveClaudeEnv,
   DEFAULT_CLI_TIMEOUT_MS,
   DEFAULT_CLI_IDLE_TIMEOUT_MS,
 } from '@autopilot/engine';
+import { detectGate, readFsSnapshot } from '@autopilot/onboarding';
+import { gateCommands } from '../gate-commands.js';
+import { gatherWorkshopFact } from './workshop-facts.js';
+import { flightGateSpec } from './flight-gate.js';
 import { cliTimeoutMsFromEnv, cliIdleTimeoutMsFromEnv } from './budget.js';
 import { sha256Of } from '../landing/freshness.js';
 import { readConnectionConfig } from '../connection/config.js';
@@ -73,6 +78,41 @@ export const defaultCliVersionProbe: CliVersionProbe = () => {
   }
   cachedCliVersion = { value };
   return value;
+};
+
+/** What `claude auth status` printed: its JSON says `loggedIn`. Anything else
+ *  (an older CLI without the verb, a kill) is unknown, never signed out. */
+export function claudeLoginStatus(stdout: string): boolean | null {
+  try {
+    const answer = JSON.parse(stdout) as { loggedIn?: unknown } | null;
+    return typeof answer?.loggedIn === 'boolean' ? answer.loggedIn : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Whether Claude Code is signed in, asked with the environment a firing gets. */
+export type ClaudeLoginProbe = (env: NodeJS.ProcessEnv) => boolean | null;
+
+/** Local and free: the CLI reads its own stored login. Asked at every launch,
+ *  since the operator may have just signed in. */
+export const defaultClaudeLoginProbe: ClaudeLoginProbe = (env) => {
+  try {
+    return claudeLoginStatus(
+      execFileSync('claude', ['auth', 'status'], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 15_000,
+        shell: process.platform === 'win32',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        env,
+      }),
+    );
+  } catch (err) {
+    // Signed out exits 1 behind the same JSON.
+    const { stdout } = err as { stdout?: unknown };
+    return claudeLoginStatus(typeof stdout === 'string' ? stdout : '');
+  }
 };
 
 /** `<binary> --version` for the Codex or Gemini CLI a lane flies on (epic
@@ -345,8 +385,12 @@ export const HOT_SOURCES = [
 export const FLIGHT_STAMP_FILE = 'apps/dashboard/dist/flight/freshness-stamp.json';
 
 export interface GatherOptions {
+  /** The project's stored `gate_config`; a published plan in it is the gate. */
+  readonly savedGate?: string | null;
   readonly runGit?: GitRun;
   readonly cliVersion?: CliVersionProbe;
+  /** Asked only of a Claude Code that answered and flies on its own login. */
+  readonly claudeLogin?: ClaudeLoginProbe;
   /** Asked only when `AUTOPILOT_ENGINE` routes the flight off Claude. */
   readonly engineCli?: EngineCliProbe;
   /** Asked only of a Codex CLI that answered, with no `CODEX_API_KEY` set. */
@@ -436,6 +480,19 @@ function countLines(text: string | null): number {
   return text.split('\n').filter((line) => line.trim() !== '').length;
 }
 
+/** The commands a flight here would be checked by, an install left out. A
+ *  folder that cannot be read has none, which is what the flight would find. */
+export function gateLabelsOf(target: string, savedGate?: string | null): readonly string[] {
+  try {
+    const spec = flightGateSpec(savedGate, detectGate(readFsSnapshot(target)).spec);
+    return gateCommands(spec, { includeCiExtras: true })
+      .filter((command) => command.setup !== true)
+      .map((command) => command.label);
+  } catch {
+    return [];
+  }
+}
+
 export function gatherPreflightFacts(
   target: string,
   dbDir: string,
@@ -473,6 +530,13 @@ export function gatherPreflightFacts(
   const parkedHeads = countLines(parked);
 
   const version = (opts.cliVersion ?? defaultCliVersionProbe)();
+  const workshop = gatherWorkshopFact(target, env);
+
+  const auth = readConnectionConfig(join(dbDir, 'connection.json'));
+  const signedIn =
+    version !== null && auth.mode === 'subscription'
+      ? (opts.claudeLogin ?? defaultClaudeLoginProbe)(resolveClaudeEnv(auth, env))
+      : null;
 
   return {
     targetDirty,
@@ -482,7 +546,7 @@ export function gatherPreflightFacts(
     staleLocks: staleEngineLocks(dbDir),
     dirtyLanes,
     parkedHeads,
-    cli: { found: version !== null, version },
+    cli: { found: version !== null, version, ...(signedIn === null ? {} : { signedIn }) },
     engine: gatherEngineFact(
       env,
       opts.engineCli ?? defaultEngineCliProbe,
@@ -494,12 +558,13 @@ export function gatherPreflightFacts(
     // configured mode here means every caller gets an honest answer without
     // having to thread its own connection config through (BUG: this used to
     // hardcode the subscription description regardless of mode).
-    authDescription:
-      opts.authDescription ?? describeAuth(readConnectionConfig(join(dbDir, 'connection.json'))),
+    authDescription: opts.authDescription ?? describeAuth(auth),
     caps: {
       wallClockMin: Math.round((cliTimeoutMsFromEnv(env) ?? DEFAULT_CLI_TIMEOUT_MS) / 60_000),
       idleMin: Math.round((cliIdleTimeoutMsFromEnv(env) ?? DEFAULT_CLI_IDLE_TIMEOUT_MS) / 60_000),
     },
+    gate: gateLabelsOf(target, opts.savedGate),
+    ...(workshop === undefined ? {} : { workshop }),
     laneCount: opts.laneCount ?? 1,
   };
 }

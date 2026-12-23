@@ -69,6 +69,20 @@ describe('gateConvergedBranch', () => {
     expect(deps.recordUnverifiable).not.toHaveBeenCalled();
   });
 
+  it('says nothing when only an install ran: that is no "convergence passes"', async () => {
+    const deps = fakeDeps();
+    await gateConvergedBranch('main', 'merge details', {
+      gate: fakeGate({
+        ok: true,
+        nothingChecked: true,
+        checks: [{ label: 'npm ci', pass: true, durationMs: 9000 }],
+      }),
+      ...deps,
+    });
+    expect(deps.out).not.toHaveBeenCalled();
+    expect(deps.recordGreen).not.toHaveBeenCalled();
+  });
+
   it('logs a visible success line and records history for a plausible green with no prior history (cold start)', async () => {
     const deps = fakeDeps([]);
     await gateConvergedBranch('main', 'merge details', {

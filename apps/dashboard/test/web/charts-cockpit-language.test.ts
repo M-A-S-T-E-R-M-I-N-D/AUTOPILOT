@@ -18,7 +18,9 @@ import { describe, it, expect } from 'vitest';
 import { layoutCss } from '../../src/web/layout-css.js';
 
 function ruleFor(css: string, selector: string): string {
-  const start = css.indexOf(`${selector} {`);
+  // Its own rule first; a group that ends with this selector only without one.
+  const own = css.indexOf(`\n${selector} {`);
+  const start = own >= 0 ? own : css.indexOf(`${selector} {`);
   expect(start, `rule "${selector}" exists`).toBeGreaterThanOrEqual(0);
   const end = css.indexOf('}', start);
   return css.slice(start, end + 1);
@@ -32,7 +34,7 @@ describe('chart semantic color (COCKPIT 5/6)', () => {
     expect(
       ruleFor(css, '.spark-reverted, .spark-turn-capped, .spark-timed-out, .spark-errored'),
     ).toContain('var(--color-sev-high)');
-    expect(ruleFor(css, '.spark-unverified, .spark-checkpointed')).toContain(
+    expect(ruleFor(css, '.spark-unverified, .spark-unchecked, .spark-checkpointed')).toContain(
       'var(--color-sev-medium)',
     );
     expect(ruleFor(css, '.spark-verdict-carrying')).toContain('var(--color-accent)');

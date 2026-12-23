@@ -93,8 +93,9 @@ GitHub-native — the pool IS the canonical repo's issue tracker:
 ## Out of scope
 
 - Paid marketplaces, token exchange between users, hosted infrastructure of ours.
-- Any automatic spending of a contributor's quota — flying pool tasks is always the
-  contributor's explicit, local act.
+- Spending a contributor's quota without their consent. A pool flight starts from
+  their own press or, since slice 9, by itself under a consent they gave in advance on
+  their own machine: off by default, capped per flight, and withdrawn in one click.
 
 ## Slices
 
@@ -1577,6 +1578,35 @@ standalone board item. ap-mtlvusoi-0 closes on this evidence.
    discussion carries it. Covered by `test/flight/discussions-triage.test.ts`
    (three spellings make triage skip, and a two-discussion ritual run
    writes only to the unlabeled discussion).
+9. GIVE-BACK: flying for AUTOPILOT itself (owner decision, 2026-12-22: "suggesting is
+   great, but automatically too"). A panel under the fly bar lets anyone who runs
+   AUTOPILOT give some flights to the project, in one of three modes kept in the
+   git-ignored `.autopilot/contribute.json`:
+   - **Never** (the default). Nothing is read from GitHub.
+   - **Suggest.** One free pool issue is offered; a press and a confirmation claim it
+     and fly one firing on it.
+   - **Automatic.** After every N of the operator's own flights that land by themselves,
+     one more starts. It needs a ticked consent, and again whenever the cap rises or N
+     falls. It takes only `agent-ok` issues a maintainer wrote (an outside author could
+     rewrite theirs after the label), one contribution at a time: the next waits until
+     the issue it flew is closed. Its claim comment says it was automatic. It never
+     starts while the quota is dry.
+
+   In every mode: one firing under the operator's own dollar cap ($2 to $25; the
+   finish-line extension fits inside it and a dearer model does not raise it), no board
+   triage, social pass off; never
+   a contested issue; never while another flight or a landing is up; never from an
+   outdated version; and the flight is limited to its issue (a strict scope), so it lands
+   rather than take other work. Turning it off also stops a start already under way.
+   Delivery stays the operator's own press on "Contribute upstream", so the
+   governance invariants above hold unchanged. The pool, its claims and the update check
+   now name AUTOPILOT's own repository, so all of this works from a fork's checkout too.
+   Built locally, not released.
+   Core: `flight/give-back.ts`; finding and claiming: `flight/give-back-work.ts`; wiring:
+   `flight/give-back-execute.ts`; endpoints:
+   `server/give-back.ts`; panel: `web/features/give-back.ts`.
+   Future direction, not built: the FOUNDATION ([`docs/FOUNDATION.md`](../FOUNDATION.md))
+   as the home for every kind of contribution, donated flights beside donated funds.
 
 ## The claims ledger (2026-09-13)
 

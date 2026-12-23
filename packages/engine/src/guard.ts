@@ -25,6 +25,7 @@
  */
 
 import { fileURLToPath } from 'node:url';
+import { outboundDenial } from './guard-outbound.js';
 
 export interface ContainmentVerdict {
   readonly allowed: boolean;
@@ -1514,7 +1515,13 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
   if (coAuthorReason !== null) return deny(`AI CO-AUTHOR: ${coAuthorReason}`);
 
   const verdict = checkCommandContainment(command, targetRoot);
-  if (verdict.allowed) return null;
+  if (verdict.allowed) {
+    const outboundReason = outboundDenial(
+      command,
+      input.tool_name === 'PowerShell' ? 'powershell' : undefined,
+    );
+    return outboundReason === null ? null : deny(`OUTBOUND: ${outboundReason}`);
+  }
 
   return deny(
     // Stryker disable next-line StringLiteral: every `allowed: false` return

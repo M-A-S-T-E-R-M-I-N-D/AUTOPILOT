@@ -4,7 +4,7 @@
 import { openStore, listProjects, type ProjectRow } from '@autopilot/store';
 import { GitVcs } from '@autopilot/engine';
 import { samePath } from '../paths.js';
-import type { LandingExecuteApiResult } from '../landing/execute.js';
+import { landingChecksNothing, type LandingExecuteApiResult } from '../landing/execute.js';
 import {
   gatherLandingOverlaps,
   gatherAheadSiblings,
@@ -41,6 +41,10 @@ export interface LandWatchdogControl {
    *  incident, and there is no operator in this loop to warn instead.
    *  Optional — a control without it lands exactly as before. */
   halfSteps?(): Promise<readonly LaneHalfStepWarning[]>;
+  /** Whether the project has no gate command, so a landing would check
+   *  nothing. The ritual REFUSES then: no operator is in this loop to look
+   *  first. Optional — a control without it lands exactly as before. */
+  checksNothing?(): Promise<boolean>;
   /** Run one real gate-then-merge landing attempt against the target. */
   land(): Promise<LandingExecuteApiResult | null>;
 }
@@ -61,6 +65,8 @@ export interface LandWatchdogTickResult {
    *  shipped slices are in the diff — the unit is unfinished, so landing it
    *  now would push a half-step to base (LANE HALF-STEP GUARD). */
   readonly halfSteps?: readonly LaneHalfStepWarning[];
+  /** True when this tick REFUSED to land because nothing would check the work. */
+  readonly nothingChecks?: true;
 }
 
 /**
@@ -77,6 +83,9 @@ export async function landWatchdogTick(
 ): Promise<LandWatchdogTickResult> {
   const count = await control.landableCommitCount();
   if (count === 0) return { attempted: false, result: null };
+  if (await control.checksNothing?.()) {
+    return { attempted: false, result: null, nothingChecks: true };
+  }
   const overlaps = (await control.overlapWarnings?.()) ?? [];
   if (overlaps.length > 0) return { attempted: false, result: null, overlaps };
   const halfSteps = (await control.halfSteps?.()) ?? [];
@@ -126,6 +135,10 @@ export function createLandWatchdogControl(options: LandWatchdogOptions): LandWat
       const branch = await vcs.currentBranch();
       if (!branch || branch === base) return 0;
       return (await vcs.commitsAhead(base)).length;
+    },
+    checksNothing: async () => {
+      const project = findProject();
+      return !project || landingChecksNothing(project.gate_config, project.root_path);
     },
     // Branch glob key is deriveFlyProjectId(root_path) — the id fly.ts
     // actually names flight-worktree branches with (see readLandingInfo's

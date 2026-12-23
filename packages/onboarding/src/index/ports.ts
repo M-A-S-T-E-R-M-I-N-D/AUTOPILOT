@@ -29,6 +29,17 @@ export interface IndexStorePort {
  * index is fed here — the same incremental discipline as the metadata index.
  */
 export interface ContentIndexPort {
-  indexDocument(projectId: string, path: string, content: string, language: string): void;
-  removeDocument(projectId: string, path: string): void;
+  /** Apply one slice in one transaction. */
+  syncDocuments(projectId: string, changes: ContentChanges): void;
+  /** Drop every document of a project: a stopped run left text nothing lists. */
+  removeProject(projectId: string): void;
+}
+
+export interface ContentChanges {
+  readonly upserts: readonly {
+    readonly path: string;
+    readonly content: string;
+    readonly language: string;
+  }[];
+  readonly removed: readonly string[];
 }

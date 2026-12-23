@@ -131,7 +131,7 @@ export async function gateConvergedBranch(
   const checks = result.checks ?? [];
   // Nothing detected for this repo (e.g. no typecheck command) — silent
   // no-op, not a false "convergence passes" green.
-  if (checks.length === 0) return;
+  if (checks.length === 0 || result.nothingChecked === true) return;
 
   if (result.crashed === true) {
     // A gate that never reached a verdict — a step timed out under fleet

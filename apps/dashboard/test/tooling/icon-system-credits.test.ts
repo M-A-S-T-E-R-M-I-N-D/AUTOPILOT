@@ -12,8 +12,8 @@
  * Found live on 2026-09-26: the docs index never named Lucide, the
  * third-party inventory — "the licenses of what the product ships" — listed
  * only npm packages, and THANKS.md promised "nothing vendored" a few lines
- * above crediting the icons and typefaces it vendors (and credited the bundled
- * Roboto under Apache-2.0 while the text shipped beside it is OFL-1.1).
+ * above crediting the icons and typefaces it vendors (and credited the then
+ * bundled Roboto under Apache-2.0 while the text shipped beside it is OFL-1.1).
  *
  * Deliberately phrase-light: each doc may reword its credit freely. It may not
  * drop the name, the licence path, or the vendored-assets truth.
@@ -67,8 +67,8 @@ describe('icon system credits (epic 0025 law 4)', () => {
     }
   });
 
-  it('credits both self-hosted typefaces under the OFL-1.1 their bundled texts carry', () => {
-    for (const face of ['inter', 'roboto']) {
+  it('credits the self-hosted typefaces under the OFL-1.1 their bundled texts carry', () => {
+    for (const face of ['barlow', 'barlow-condensed', 'assistant']) {
       const text = read('apps', 'dashboard', 'src', 'assets', `OFL-${face}.txt`);
       expect(text).toContain('SIL Open Font License, Version 1.1');
     }
@@ -76,9 +76,10 @@ describe('icon system credits (epic 0025 law 4)', () => {
       THANKS.indexOf('## The letters themselves'),
       THANKS.indexOf('## The icons'),
     );
-    expect(letters).toContain('Roboto');
+    expect(letters).toContain('Barlow');
+    expect(letters).toContain('Assistant');
     expect(letters).toContain('OFL-1.1');
     expect(letters).not.toContain('Apache-2.0');
-    expect(INVENTORY).toMatch(/Inter[\s\S]*Roboto[\s\S]*OFL-1\.1/);
+    expect(INVENTORY).toMatch(/Barlow[\s\S]*Assistant[\s\S]*OFL-1\.1/);
   });
 });

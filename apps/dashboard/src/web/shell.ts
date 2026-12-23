@@ -156,7 +156,9 @@ import {
   githubPrSubmitTip as sharedGithubPrSubmitTip,
   githubPrExecuteResult as sharedGithubPrExecuteResult,
   poolDeliveryIssueNumber as sharedPoolDeliveryIssueNumber,
+  isCheckoutOf as sharedIsCheckoutOf,
 } from './card-actions.js';
+import { UPSTREAM_REPO } from '../info.js';
 import { statusPillMeta as sharedStatusPillMeta } from './status-pill.js';
 import {
   anomalyChipMeta as sharedAnomalyChipMeta,
@@ -186,6 +188,8 @@ import {
   subjectNavHtml,
   contextRailHtml,
   benchmarkSubjectHtml,
+  giveBackHtml,
+  shelfHtml,
 } from './shell-html.js';
 import { ACT_ICONS, actIconName as sharedActIconName } from './activity-icon.js';
 import { tipPosition as sharedTipPosition } from './tip-position.js';
@@ -4352,6 +4356,9 @@ ${sharedGithubPrExecuteResult.toString()}
 // via .toString(), not a hand-retyped copy. Prefills the "Contribute
 // upstream" form's Closes-# target from the project's own pool-linked tasks.
 ${sharedPoolDeliveryIssueNumber.toString()}
+// isCheckoutOf is generated FROM web/card-actions.ts too: the "Contribute
+// upstream" form is drawn only for a checkout of the repository it sends to.
+${sharedIsCheckoutOf.toString()}
 // REPORT_REGIONS is the single source of truth right-click REPORT-FROM-HERE
 // (features/report-menu.ts, features/report-capture-client.ts) resolves an
 // owning module from (BOARD web-mss50ia8-nthtf3, "PLATFORM 5/7"; REPORT
@@ -4800,7 +4807,7 @@ function renderProjectPage(state, pid) {
   ghPrForm.appendChild(ghPrResult);
   ghPrDetails.appendChild(ghPrForm);
   ghPr.appendChild(ghPrDetails);
-  fleet.appendChild(ghPr);
+  if (isCheckoutOf(c, ${JSON.stringify(UPSTREAM_REPO)})) fleet.appendChild(ghPr);
   // Pin the search/ask bar to this project.
   var sel = document.getElementById('search-project');
   if (sel) sel.value = pid;
@@ -5121,6 +5128,7 @@ function renderFleetBody(state) {
     if (typeof syncFlyFolderOptions === 'function') syncFlyFolderOptions(state.projects || []);
     if (typeof syncPoolClientProjects === 'function') syncPoolClientProjects(state.projects || []);
   if (typeof syncOnboarding === 'function') syncOnboarding(state);
+  if (typeof syncShelf === 'function') syncShelf(state);
     var sel2 = document.getElementById('search-project');
     if (sel2) sel2.value = pinned;
     translateDom(document.documentElement.lang || 'en');
@@ -5201,6 +5209,7 @@ function renderFleetBody(state) {
   // Keep the pool client's project picker in sync too (epic 0007 slice 6).
   if (typeof syncPoolClientProjects === 'function') syncPoolClientProjects(state.projects || []);
   if (typeof syncOnboarding === 'function') syncOnboarding(state);
+  if (typeof syncShelf === 'function') syncShelf(state);
   // Fleet cards are client-rendered and patched on every tick — a card built
   // or patched after the page's one-time applyLocale() call would otherwise
   // render in English regardless of the active locale (board
@@ -5609,7 +5618,7 @@ export function settingsMenuHtml(): string {
       ['xl', 'prefTextXl', 'Larger'],
     ]) +
     prefRowHtml('font', 'prefFont', 'Font', [
-      ['inter', 'prefFontInter', 'Inter'],
+      ['barlow', 'prefFontBarlow', 'Barlow'],
       ['system', 'prefFontSystem', 'System'],
       ['mono', 'prefFontMono', 'Mono'],
     ]) +
@@ -5717,7 +5726,7 @@ export function renderShell(project?: string): string {
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <meta name="theme-color" content="#0a0d12" />
+  <meta name="theme-color" content="#1c2a23" />
   ${PRELOAD_FONT_PATHS.map((p) => `<link rel="preload" href="${p}" as="font" type="font/woff2" crossorigin="anonymous" />`).join('\n  ')}
   <link rel="stylesheet" href="/tokens.css?v=${v}" />
 </head>
@@ -5872,6 +5881,11 @@ ${contextRailHtml(project)}
     <p class="ob-progress-label muted" id="ob-progress-label" role="status" aria-live="polite"></p>
     <p class="ob-complete" id="ob-complete" data-i18n="obComplete" hidden>Both ticks earned. Thank you — contributors are why this gets better.</p>
     <ol class="ob-steps" id="ob-steps"></ol>
+    <details class="ob-make" id="ob-make">
+      <summary data-i18n="obMake">Or make something with another tool</summary>
+      <p class="muted" data-i18n="obMakeBody">A workshop holds small recipes, and a tool on your computer turns them into a sound or a picture. AUTOPILOT writes the recipe and checks the result.</p>
+      <ul class="ob-make-list" id="ob-make-list"></ul>
+    </details>
     </div>
   </section>
   <section class="flightbar" id="flightbar" aria-label="Fly a folder" data-i18n-aria="flyFolder" data-subject="${project !== undefined ? 'fleet' : 'fly'}" hidden>
@@ -5926,6 +5940,7 @@ ${contextRailHtml(project)}
       <button type="button" id="fly-stop" data-i18n="stop" hidden>${iconSvg('circle-stop')}Stop</button>
       <span class="fly-status" id="fly-status" role="status" aria-live="polite"></span>
       <p class="fly-hint" id="fly-hint"></p>
+      <p class="fly-result" id="fly-result" role="status" dir="auto" hidden></p>
       <div class="fly-why" id="fly-why" hidden>
         <p class="fly-why-title" data-i18n="luckyWhyTitle">Why this size</p>
         <ul class="fly-why-list" id="fly-why-list"></ul>
@@ -5943,12 +5958,12 @@ ${contextRailHtml(project)}
       </div>
       <p class="muted fly-progress-label" id="fly-progress-label" hidden></p>
       <div class="fly-progress" id="fly-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" tabindex="0" hidden>
-        <div class="fly-progress-fill" id="fly-progress-fill"></div>
+        <div class="fly-seam"><div class="fly-progress-fill" id="fly-progress-fill"></div></div>
       </div>
     </form>
     <div class="fly-flights" id="fly-flights" role="group" aria-label="Active flights" data-i18n-aria="activeFlights"></div>
   </section>
-  <section class="searchbar" id="searchbar" aria-label="Search a project" data-i18n-aria="searchProject" data-subject="${project !== undefined ? 'fleet' : 'fly'}" hidden>
+${shelfHtml(project)}${giveBackHtml(project)}  <section class="searchbar" id="searchbar" aria-label="Search a project" data-i18n-aria="searchProject" data-subject="${project !== undefined ? 'fleet' : 'fly'}" hidden>
     <form class="search-form" id="search-form">
       <label for="search-project" data-i18n="search">Search</label>
       <select id="search-project" name="project"></select>

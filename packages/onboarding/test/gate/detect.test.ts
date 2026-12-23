@@ -9,6 +9,24 @@ function snap(files: readonly string[], contents: Record<string, string> = {}) {
   return makeFsSnapshot({ files, contents });
 }
 
+describe('detectGate — a workshop', () => {
+  it('has the check on its card as the one judge, whatever package.json says', () => {
+    const folder = '.claude/skills/tiny/';
+    const detection = detectGate(
+      snap(['package.json', `${folder}SKILL.md`, `${folder}check.mjs`], {
+        'package.json': JSON.stringify({ scripts: { test: 'vitest run' } }),
+        [`${folder}SKILL.md`]: '---\nmetadata:\n  autopilot-check: check.mjs\n---\n',
+      }),
+    );
+    expect(detection.spec.test?.args).toEqual([`${folder}check.mjs`]);
+    expect(detection).toEqual({
+      spec: detection.spec,
+      candidates: [{ spec: detection.spec, score: 3, tier: 'high', evidence: ['workshop card'] }],
+      ambiguity: 'single',
+    });
+  });
+});
+
 describe('detectGate — JS/TS', () => {
   it('prefers package.json scripts via the detected package manager (pnpm)', () => {
     const s = snap(['package.json', 'pnpm-lock.yaml', 'tsconfig.json'], {

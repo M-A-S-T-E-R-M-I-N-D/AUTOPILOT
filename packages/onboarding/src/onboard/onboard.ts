@@ -4,13 +4,27 @@
 import { basename } from 'node:path';
 import { lockRepo } from '../backup/ritual.js';
 import { detectGate } from '../gate/detect.js';
+import { readWorkshop, type Workshop } from '../gate/workshop-card.js';
 import { refreshProjectIndex } from '../index/indexer.js';
 import { generateStarterSoul, slugify } from './soul.js';
 import { detectBacklogPath, parseSoulBacklogPath } from './backlog.js';
 import { triageFolder } from './folder-triage.js';
 import type { OnboardDeps, OnboardInput, OnboardResult, BoardTask } from './types.js';
 
-function starterBoard(name: string): BoardTask[] {
+/** The first task of a workshop; none for any other folder. */
+export function workshopFirstTask(workshop: Workshop): BoardTask[] {
+  if (workshop.kind !== 'card') return [];
+  return [
+    {
+      title: `Make a first piece with ${workshop.card.tool}`,
+      body: `Follow the skill ${workshop.card.name}: one new recipe, different from the ones that are here.`,
+      source: 'self',
+    },
+  ];
+}
+
+function starterBoard(name: string, workshop: Workshop): BoardTask[] {
+  if (workshop.kind === 'card') return workshopFirstTask(workshop);
   return [
     {
       title: `Orient — first pass over ${name}`,
@@ -62,7 +76,7 @@ export async function onboard(deps: OnboardDeps, input: OnboardInput): Promise<O
       gateConfig: JSON.stringify(gate.spec),
       backlogPath,
     });
-    deps.projects.seedBoard(projectId, starterBoard(name));
+    deps.projects.seedBoard(projectId, starterBoard(name, readWorkshop(snapshot)));
     resumed = false;
   }
 

@@ -30,6 +30,21 @@ export interface GateCommandSpec {
    * commands qualify — GateRunner itself has no opinion on tool semantics.
    */
   readonly parallel?: boolean;
+  /** True for a step that only prepares the tree (an install). It can fail the
+   *  gate, but its success says nothing about the work. */
+  readonly setup?: boolean;
+  /** The exit code with which this command says "I could not judge this", when
+   *  it has one. The result is then a crash, never a red: nothing is reverted,
+   *  nothing is published, and nothing counts. */
+  readonly cannotJudgeExit?: number;
+}
+
+/** What a gate that judged nothing says, wherever its result is shown. */
+export const NOTHING_CHECKED_DETAILS = 'nothing checked: this project has no gate command';
+
+/** Whether a green run of `commands` would prove nothing about the work. */
+export function checksNothing(commands: readonly GateCommandSpec[]): boolean {
+  return commands.every((command) => command.setup === true);
 }
 
 /** The outcome of running one command (its process exit code). */
@@ -290,6 +305,13 @@ function nextBatch(
   return { batch: commands.slice(start, end), next: end };
 }
 
+/** Why a check that ran to its end is still no verdict. */
+export const CANNOT_JUDGE_REASON = 'the check says that it could not judge the work';
+
+/** Read only for a check that failed: a passing one has judged. */
+const saysCannotJudge = (cmd: GateCommandSpec, run: CommandRun): boolean =>
+  run.code === cmd.cannotJudgeExit;
+
 export class GateRunner implements GatePort {
   constructor(private readonly opts: GateRunnerOptions) {}
 
@@ -299,7 +321,7 @@ export class GateRunner implements GatePort {
     const timeoutMs = this.opts.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 
     if (commands.length === 0) {
-      return { ok: true, details: 'no gate commands configured', checks: [] };
+      return { ok: true, details: NOTHING_CHECKED_DETAILS, checks: [], nothingChecked: true };
     }
 
     const queuedAt = Date.now();
@@ -333,7 +355,10 @@ export class GateRunner implements GatePort {
             const position = i + offset + 1;
             notify({ kind: 'start', label, index: position, total: commands.length });
             const startedAt = Date.now();
-            const { code, crashed, crashReason, outputTail } = await exec(cmd, cwd, timeoutMs);
+            const run = await exec(cmd, cwd, timeoutMs);
+            const { code, crashed, crashReason, outputTail } = saysCannotJudge(cmd, run)
+              ? { ...run, crashed: true, crashReason: CANNOT_JUDGE_REASON }
+              : run;
             const durationMs = Date.now() - startedAt;
             notify({
               kind: 'end',
@@ -379,6 +404,15 @@ export class GateRunner implements GatePort {
           };
         }
         i = next;
+      }
+      if (checksNothing(commands)) {
+        return {
+          ok: true,
+          details: NOTHING_CHECKED_DETAILS,
+          checks,
+          nothingChecked: true,
+          ...queued,
+        };
       }
       return { ok: true, details: `${commands.length} gate command(s) passed`, checks, ...queued };
     } finally {

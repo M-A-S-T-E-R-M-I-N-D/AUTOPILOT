@@ -6,6 +6,7 @@ import {
   buildCommitReviewPrompt,
   describeCommitReview,
   parseCommitReview,
+  resolveCommitReviewEffort,
   resolveCommitReviewModel,
   runCommitReview,
   ModelCommitReviewer,
@@ -217,5 +218,19 @@ describe('resolveCommitReviewModel', () => {
     expect(resolveCommitReviewModel({ AUTOPILOT_REVIEW_MODEL: ' sonnet ' })).toBe('sonnet');
     expect(resolveCommitReviewModel({ AUTOPILOT_REVIEW_MODEL: 'OFF' })).toBeNull();
     expect(resolveCommitReviewModel({ AUTOPILOT_REVIEW_MODEL: '' })).toBe('haiku');
+  });
+});
+
+describe('resolveCommitReviewEffort', () => {
+  it('is medium, with every level the CLI knows one setting away', () => {
+    expect(resolveCommitReviewEffort({})).toBe('medium');
+    expect(resolveCommitReviewEffort({ AUTOPILOT_REVIEW_EFFORT: ' XHIGH ' })).toBe('xhigh');
+    for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      expect(resolveCommitReviewEffort({ AUTOPILOT_REVIEW_EFFORT: level })).toBe(level);
+    }
+  });
+
+  it('never hands the CLI a level it does not know: that would fail every review', () => {
+    expect(resolveCommitReviewEffort({ AUTOPILOT_REVIEW_EFFORT: 'extreme' })).toBe('medium');
   });
 });

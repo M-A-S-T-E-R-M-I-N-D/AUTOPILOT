@@ -57,7 +57,26 @@ export function scopeFilterCandidates<T extends { readonly id: string }>(
 ): readonly T[] {
   if (scope === null || scope.size === 0) return candidates;
   const inScope = candidates.filter((t) => scope.has(t.id));
-  return inScope.length > 0 ? inScope : candidates;
+  return inScope.length > 0 || isStrictScope(scope) ? inScope : candidates;
+}
+
+/** An entry that is no task id: it makes the scope a limit. A strict flight
+ *  never falls back to the rest of the board; with nothing left in scope it
+ *  stops. GIVE-BACK flies this way, so an issue it cannot take never turns
+ *  into the operator's own backlog flown under the contribution's budget. */
+export const STRICT_SCOPE = '!strict';
+
+export function isStrictScope(scope: ReadonlySet<string> | null): boolean {
+  return scope !== null && scope.has(STRICT_SCOPE);
+}
+
+/** True when a strict flight has nothing left it may take. `takeable` is what
+ *  the lane could claim right now. Never true for any other scope. */
+export function isStrictScopeSpent(
+  takeable: readonly { readonly id: string }[],
+  scope: ReadonlySet<string> | null,
+): boolean {
+  return isStrictScope(scope) && scopeFilterCandidates(takeable, scope).length === 0;
 }
 
 /**

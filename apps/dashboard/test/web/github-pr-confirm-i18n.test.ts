@@ -21,6 +21,7 @@ import { renderShell, clientJs } from '../../src/web/shell.js';
 const PROJECT = {
   id: 'p1',
   slug: 'alpha',
+  githubRepo: 'M-A-S-T-E-R-M-I-N-D/AUTOPILOT',
   name: 'Alpha',
   status: 'idle',
   createdAt: 1,

@@ -26,7 +26,7 @@ describe('README brand header', () => {
     ['light', 'goggles-mark-light.svg'],
   ] as const)('docs/brand/%s asset matches the live gogglesMarkSvg() output', (theme, filename) => {
     const onDisk = readFileSync(join(REPO_ROOT, 'docs/brand', filename), 'utf8');
-    const expected = SPDX_HEADER + gogglesMarkSvg({ theme, variant: 'crafted', background: false });
+    const expected = SPDX_HEADER + gogglesMarkSvg({ theme, background: false });
     expect(onDisk).toBe(expected);
   });
 

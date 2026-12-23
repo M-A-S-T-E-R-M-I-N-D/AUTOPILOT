@@ -476,7 +476,7 @@ describe('checkCommandContainment', () => {
     expect(check('git push -f origin autopilot/flight').allowed).toBe(false);
     expect(check('git push --force-with-lease').allowed).toBe(false);
     expect(check('git push --force-with-lease=origin/main').allowed).toBe(false);
-    // an ordinary push stays allowed
+    // an ordinary push is not this rule's business: guard-outbound.ts refuses it
     expect(check('git push origin autopilot/flight').allowed).toBe(true);
     expect(check('git push').allowed).toBe(true);
   });
@@ -488,14 +488,14 @@ describe('checkCommandContainment', () => {
     expect(check('git push origin +main').allowed).toBe(false);
     expect(check('git push origin +feature:feature').allowed).toBe(false);
     expect(check('git push +HEAD:refs/heads/main').allowed).toBe(false);
-    // an ordinary refspec push, with no leading `+`, stays allowed
+    // an ordinary refspec push, with no leading `+`, is left to guard-outbound.ts
     expect(check('git push origin HEAD:refs/heads/autopilot/flight').allowed).toBe(true);
   });
 
   it('denies `git push` with `-f` bundled into another short flag cluster (`-uf`/`-fu`)', () => {
     expect(check('git push -uf origin main').allowed).toBe(false);
     expect(check('git push -fu origin main').allowed).toBe(false);
-    // a bundled short flag with no `f` in it must stay allowed
+    // a bundled short flag with no `f` in it is not a force-push
     expect(check('git push -u origin main').allowed).toBe(true);
   });
 

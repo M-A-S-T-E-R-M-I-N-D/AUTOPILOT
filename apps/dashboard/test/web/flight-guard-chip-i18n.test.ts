@@ -159,13 +159,9 @@ function expectChipEnglish(chip: HTMLElement, n: number): void {
   expect(chip.querySelector('svg.icon-shield')).not.toBeNull();
   expect(chip.textContent).toBe(n + ' blocked');
   expect(chip.getAttribute('data-tip')).toBe(
-    'The containment/read-hygiene guard denied ' +
-      n +
-      ' tool call(s) during this firing — it tried to step outside its boundary and was stopped.',
+    'The guard denied ' + n + ' tool call(s) during this firing. Each was stopped before it ran.',
   );
-  expect(chip.getAttribute('aria-label')).toBe(
-    'guard blocked ' + n + ' tool call(s) this firing (containment / read-hygiene)',
-  );
+  expect(chip.getAttribute('aria-label')).toBe('guard blocked ' + n + ' tool call(s) this firing');
   expect(chip.getAttribute('data-i18n-template')).toBe('flightGuardChip');
   expect(chip.getAttribute('data-i18n-tip-template')).toBe('flightGuardChipTip');
   expect(chip.getAttribute('data-i18n-aria-template')).toBe('flightGuardChipAria');

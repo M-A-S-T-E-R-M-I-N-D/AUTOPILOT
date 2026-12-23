@@ -23,6 +23,11 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+const IS_WINDOWS = process.platform === 'win32';
+const PNPM_FIX = IS_WINDOWS
+  ? 'run SETUP.cmd as Administrator once, or run: npm install -g pnpm'
+  : 'install Node with a version manager (nvm, fnm), then run: npm install -g pnpm';
+const START_HINT = IS_WINDOWS ? 'double-click START-DASHBOARD.cmd' : 'run ./START-DASHBOARD.sh';
 
 /**
  * @typedef {{ name: string, ok: boolean, detail: string }} Check
@@ -86,6 +91,21 @@ function checkGit() {
   };
 }
 
+/** Not needed to install, but takeoff refuses a repository whose commits have no
+ *  name: better to read it here than after the first Fire. @returns {Check} */
+function checkGitIdentity() {
+  const ok = trySilent('git config user.name') && trySilent('git config user.email');
+  return {
+    name: 'git-identity',
+    ok,
+    detail: ok
+      ? 'set'
+      : 'the bundled samples fly without it; for your own repository run:' +
+        ' git config --global user.name "Your Name" and' +
+        ' git config --global user.email "you@example.com"',
+  };
+}
+
 /**
  * The pnpm ladder. Resolves BOTH a doctor check and the command prefix the
  * dependency install should use (`pnpm` when a real shim exists, `corepack
@@ -124,8 +144,8 @@ function resolvePnpm() {
         name: 'pnpm',
         ok: true,
         detail:
-          'usable via "corepack pnpm" (no shim on PATH — the .cmd launchers need one:' +
-          ' run SETUP.cmd as Administrator once, or run: npm install -g pnpm)',
+          'usable via "corepack pnpm" (no shim on PATH — the dashboard launchers need one:' +
+          ` ${PNPM_FIX})`,
       },
       invoke: 'corepack pnpm',
     };
@@ -135,7 +155,7 @@ function resolvePnpm() {
     check: {
       name: 'pnpm',
       ok: false,
-      detail: 'run SETUP.cmd as Administrator once, or run: npm install -g pnpm',
+      detail: PNPM_FIX,
     },
     invoke: null,
   };
@@ -189,7 +209,8 @@ function main() {
   const pnpm = resolvePnpm();
   const dependenciesCheck = checkDependencies(pnpm.invoke);
   const claudeCheck = checkClaudeCli();
-  const checks = [nodeCheck, gitCheck, pnpm.check, dependenciesCheck, claudeCheck];
+  const identity = gitCheck.ok ? [checkGitIdentity()] : [];
+  const checks = [nodeCheck, gitCheck, ...identity, pnpm.check, dependenciesCheck, claudeCheck];
   printReport(checks);
 
   const criticalOk = [nodeCheck, gitCheck, pnpm.check, dependenciesCheck].every(
@@ -203,7 +224,7 @@ function main() {
 
   if (claudeCheck.ok) {
     console.log('\nAll set. Run `claude` once to log in if you have not already, then');
-    console.log('double-click START-DASHBOARD.cmd (or `pnpm dashboard:start`).');
+    console.log(`${START_HINT} (or \`pnpm dashboard:start\`).`);
   } else {
     console.log('\nCore setup is done. The Claude Code CLI is optional for setup but required');
     console.log('to fly a repo — install it manually, then run `claude` once to log in.');

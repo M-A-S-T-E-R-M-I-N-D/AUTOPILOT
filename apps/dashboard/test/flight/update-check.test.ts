@@ -8,6 +8,7 @@ import {
   isNewerVersion,
   createUpdateCheckApi,
   createUpdateExecuteApi,
+  releaseRemoteFor,
 } from '../../src/flight/update-check.js';
 import type { CommandRunner, CommandResult } from '../../src/github/execute.js';
 
@@ -476,5 +477,73 @@ describe('the rebuild strategy (the version menu\'s "Run the latest")', () => {
     expect(['stash', 'rebuild', 'stash+rebuild'].every(isUpdateStrategy)).toBe(true);
     expect(isUpdateStrategy('reset')).toBe(false);
     expect(isUpdateStrategy(undefined)).toBe(false);
+  });
+});
+
+describe('a fork takes its releases from the repository it came from', () => {
+  const UPSTREAM = 'up/autopilot';
+
+  it('keeps origin for the original checkout and for one that is not on GitHub', () => {
+    expect(releaseRemoteFor('Up/Autopilot', UPSTREAM)).toBe('origin');
+    expect(releaseRemoteFor(null, UPSTREAM)).toBe('origin');
+    expect(releaseRemoteFor('me/autopilot', UPSTREAM)).toBe('https://github.com/up/autopilot.git');
+  });
+
+  it('checks and pulls upstream main even on a branch that tracks origin', async () => {
+    const calls: string[] = [];
+    const remote = releaseRemoteFor('me/autopilot', UPSTREAM);
+    const runner = runnerScript(
+      {
+        'git ls-remote': { ...OK, stdout: 'abc\trefs/tags/v9.0.0\n' },
+        'git rev-parse --abbrev-ref --symbolic-full-name @{upstream}': {
+          ...OK,
+          stdout: 'origin/main\n',
+        },
+        'git rev-parse --abbrev-ref HEAD': { ...OK, stdout: 'main\n' },
+        'git pull': { ...OK, stdout: 'Already up to date.\n' },
+      },
+      calls,
+    );
+    const check = createUpdateCheckApi('/repo', '1.0.0', runner, undefined, undefined, remote);
+    expect((await check()).updateAvailable).toBe(true);
+    const deps = { isFlightLive: () => false, restart: vi.fn() };
+    await createUpdateExecuteApi('/repo', deps, runner, remote)();
+    expect(calls).toContain(`git ls-remote --tags ${remote}`);
+    expect(calls).toContain(`git pull --ff-only ${remote} main`);
+  });
+
+  it('never moves a contribution branch: off main it touches nothing', async () => {
+    const calls: string[] = [];
+    const runner = runnerScript(
+      { 'git rev-parse --abbrev-ref HEAD': { ...OK, stdout: 'my-fix\n' } },
+      calls,
+    );
+    const deps = { isFlightLive: () => false, restart: vi.fn() };
+    const remote = releaseRemoteFor('me/autopilot', UPSTREAM);
+    const result = await createUpdateExecuteApi('/repo', deps, runner, remote)();
+    expect(result).toMatchObject({ ok: false, reason: 'pull-failed' });
+    expect(result.details).toContain('my-fix');
+    expect(calls.some((c) => c.startsWith('git pull') || c.startsWith('git stash'))).toBe(false);
+  });
+});
+
+describe('a version that could not be read', () => {
+  it('is asked for again instead of being remembered', async () => {
+    const exec = vi.fn<CommandRunner>(async () => ({ exitCode: 1, stdout: '', stderr: 'offline' }));
+    const api = createUpdateCheckApi('/repo', '1.0.0', exec);
+    expect((await api()).latest).toBeUndefined();
+    exec.mockResolvedValue({ ...OK, stdout: 'abc\trefs/tags/v2.0.0' });
+    expect((await api()).updateAvailable).toBe(true);
+  });
+
+  it('gives up on a connection that never answers', async () => {
+    vi.useFakeTimers();
+    try {
+      const pending = createUpdateCheckApi('/repo', '1.0.0', () => new Promise(() => undefined))();
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect((await pending).latest).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

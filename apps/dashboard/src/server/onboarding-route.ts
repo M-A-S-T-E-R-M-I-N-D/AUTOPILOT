@@ -17,6 +17,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { RateLimiter } from './rate-limit.js';
 import { clientKey, sendJson, readBody } from './http-util.js';
+import type { WorkshopOffer } from '../flight/sample-workshops.js';
 import { NO_CONTRIBUTIONS, type ContributionCounts } from '../flight/contributions.js';
 
 /** Guards the copy: a directory copy plus a `git init` per call. */
@@ -36,6 +37,9 @@ export interface SampleAddResult {
 /** The onboarding's backing API (injected; keeps the server testable). */
 export interface OnboardingApi {
   addSample(sample: string): Promise<SampleAddResult>;
+  /** The workshops of this checkout. Reads their cards and the PATH, starts
+   *  nothing. */
+  workshops(): readonly WorkshopOffer[];
   /** What this account has actually contributed on GitHub, so the ladder's
    *  two contribution steps read a real fact rather than a mark this browser
    *  happened to write (operator, 2026-09-15). Read-only. */
@@ -86,6 +90,19 @@ export async function handleOnboardingSample(
   }
 
   send(200, await api.addSample(String(body['sample'] ?? '')));
+}
+
+/** `GET /api/onboarding/workshops`: what "Make something" offers. */
+export function handleOnboardingWorkshops(
+  req: IncomingMessage,
+  res: ServerResponse,
+  api: OnboardingApi | undefined,
+  headers: Record<string, string>,
+): void {
+  if (!api) return sendJson(res, headers, 404, { error: 'onboarding API unavailable' });
+  if ((req.method ?? 'GET') !== 'GET')
+    return sendJson(res, headers, 405, { error: 'method not allowed' });
+  sendJson(res, headers, 200, { workshops: api.workshops() });
 }
 
 /**

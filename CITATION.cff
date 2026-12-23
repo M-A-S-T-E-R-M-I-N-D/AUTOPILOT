@@ -5,8 +5,8 @@ message: "If you use this software, please cite it as below."
 title: "AUTOPILOT"
 abstract: "AUTOPILOT — a standalone, open-source, cross-platform autonomous engineering agent. By MΔSTERMIND."
 type: software
-version: "0.59.1"
-date-released: "2026-12-22"
+version: "0.60.0"
+date-released: "2026-12-24"
 license: Apache-2.0
 repository-code: "https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT"
 url: "https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT"

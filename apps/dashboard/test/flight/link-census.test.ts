@@ -70,6 +70,8 @@ const NOT_YET_RENDERED = new Set<string>([
 const RENDERED_BY = new Map<string, string>([
   // The 🍀 fit shortlist (issue #44) paints under the Fly bar, in fly.ts.
   ['lucky-fit.ts', 'fly.ts'],
+  // The issue GIVE-BACK offers (epic 0007 slice 9) is linked in its panel.
+  ['give-back-execute.ts', 'give-back.ts'],
 ]);
 
 function flightSources(): readonly string[] {

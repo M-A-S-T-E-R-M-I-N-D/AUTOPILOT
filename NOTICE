@@ -9,11 +9,13 @@ Licensed under the Apache License, Version 2.0. See the LICENSE file.
 This product bundles the following third-party font software, self-hosted
 under apps/dashboard/src/assets/ for same-origin serving:
 
-  * Inter  — Copyright 2020 The Inter Project Authors
-            (https://github.com/rsms/inter)
-  * Roboto — Copyright 2011 The Roboto Project Authors
-            (https://github.com/googlefonts/roboto-classic)
+  * Barlow and Barlow Condensed — Copyright 2017 The Barlow Project Authors
+            (https://github.com/jpt/barlow)
+  * Assistant — Copyright 2020 The Assistant Project Authors
+            (https://github.com/hafontia/Assistant), Copyright 2010 The
+            Source Sans Pro Authors, with Reserved Font Name 'Source'
 
-Both are licensed under the SIL Open Font License, Version 1.1, NOT the
+All are licensed under the SIL Open Font License, Version 1.1, NOT the
 Apache License above. Full license text for each accompanies the vendored
-font at apps/dashboard/src/assets/OFL-inter.txt and OFL-roboto.txt.
+font at apps/dashboard/src/assets/OFL-barlow.txt, OFL-barlow-condensed.txt
+and OFL-assistant.txt.

@@ -25,6 +25,10 @@ export default defineConfig({
       '@autopilot/docs-links': fileURLToPath(
         new URL('./packages/docs-links/src/index.ts', import.meta.url),
       ),
+      '@autopilot/onboarding': fileURLToPath(
+        new URL('./packages/onboarding/src/index.ts', import.meta.url),
+      ),
+      '@autopilot/mcp': fileURLToPath(new URL('./packages/mcp/src/index.ts', import.meta.url)),
     },
   },
   test: {
