@@ -45,19 +45,33 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
   it('a project nothing checks may fly, with a warning before it spends', () => {
     const report = evaluatePreflight(facts({ gate: [] }));
     expect(report.go).toBe(true);
-    expect(check(report, 'gate').level).toBe('warn');
+    expect(check(report, 'gate')).toMatchObject({ level: 'warn', ok: true });
     expect(check(report, 'gate').detail).toContain('nothing checks this project');
-    expect(check(evaluatePreflight(facts()), 'gate').detail).toBe('checked by npm test');
+    const checked = evaluatePreflight(facts({ gate: ['npm test', 'npm run lint'] }));
+    expect(check(checked, 'gate')).toEqual({
+      level: 'info',
+      name: 'gate',
+      ok: true,
+      detail: 'checked by npm test · npm run lint',
+    });
   });
 
   it('a workshop flies only with a working card and its tool', () => {
     const card = { kind: 'card', tool: 'Tiny', needs: 'tiny-cli', found: true } as const;
     const ready = evaluatePreflight(facts({ workshop: card }));
     expect(ready.go).toBe(true);
-    expect(check(ready, 'workshop').detail).toBe('makes things with Tiny (tiny-cli found)');
+    expect(check(ready, 'workshop')).toEqual({
+      level: 'info',
+      name: 'workshop',
+      ok: true,
+      detail: 'makes things with Tiny (tiny-cli found)',
+    });
+    const alone = evaluatePreflight(facts({ workshop: { ...card, needs: null, found: null } }));
+    expect(check(alone, 'workshop').detail).toBe('makes things with Tiny');
 
     const missing = evaluatePreflight(facts({ workshop: { ...card, found: false } }));
     expect(missing.go).toBe(false);
+    expect(check(missing, 'workshop')).toMatchObject({ level: 'block', ok: false });
     expect(check(missing, 'workshop').detail).toContain('tiny-cli is not on the PATH');
 
     const address = { ...card, needs: 'http://127.0.0.1:1', found: null };
@@ -189,6 +203,7 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
     const cli = { found: true, version: '2.1.353 (Claude Code)', signedIn: false };
     const report = evaluatePreflight(facts({ cli }));
     expect(report.go).toBe(false);
+    expect(check(report, 'claude-cli')).toMatchObject({ level: 'block', ok: false });
     expect(check(report, 'claude-cli').detail).toContain('not signed in');
     expect(check(report, 'claude-cli').detail).toContain('run `claude` once');
     // The writer of another engine's lane still works; only its reviewer is Claude.
@@ -201,7 +216,7 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
     } as const;
     const routed = evaluatePreflight(facts({ cli, engine }));
     expect(routed.go).toBe(true);
-    expect(check(routed, 'claude-cli').level).toBe('warn');
+    expect(check(routed, 'claude-cli')).toMatchObject({ level: 'warn', ok: true });
     // Signed in, or an answer nobody could read: as before.
     expect(evaluatePreflight(facts({ cli: { ...cli, signedIn: true } })).go).toBe(true);
   });

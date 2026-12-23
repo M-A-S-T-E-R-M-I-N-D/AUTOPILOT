@@ -2387,13 +2387,15 @@ body > [data-subject] { scroll-margin-block-start: 5rem; }
 }
 .subject-link {
   flex: 1 1 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  min-inline-size: 2.75rem; padding: var(--space-1) var(--space-2);
-  font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em; color: var(--color-text-muted); text-decoration: none;
+  min-inline-size: 2.75rem; padding: var(--space-1) 2px;
+  font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted); text-decoration: none;
   border-radius: var(--shape-small);
   transition: color var(--duration-short2) var(--easing-standard), background var(--duration-short2) var(--easing-standard);
 }
 .subject-link svg { inline-size: 1.375rem; block-size: 1.375rem; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
-/* Six places on a project page share a 320px bar: the label yields, the icon never does. */
+/* Six places share the bar. From about 375px every label fits ("Community" and
+   "Benchmark" were cut at 412px until 2026-12-23, by 8px of padding on each
+   side); narrower, the label yields, the icon never does. */
 .subject-link > span { max-inline-size: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .subject-link:hover, .subject-link:focus-visible { color: var(--color-text); outline: none; background: color-mix(in srgb, var(--color-accent) 12%, transparent); }
 .subject-link:focus-visible { box-shadow: 0 0 0 2px var(--color-accent) inset; }
@@ -2465,9 +2467,8 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
   /* "Community" ellipsised inside the 5rem rail: the label measured 67px in a
      63px box (the link's own 4px inline padding on each side plus tracking).
      The rail's padding already keeps the link off the edge, so the link goes
-     edge to edge and the label loses its tracking — 71px for 67. */
+     edge to edge, 71px for 67. */
   .subject-link { flex: 0 0 auto; min-block-size: 3.5rem; padding-inline: 0; }
-  .subject-link > span { letter-spacing: 0; }
   body { padding-block-end: 0; padding-inline-start: var(--shell-rail-size); }
 }
 @media (min-width: 64rem) {
@@ -2577,7 +2578,7 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
 /* FOCUS MODE (epic 0021 slice 8): the chrome leaves, the work stays. The
    toggle is the nav's last item (a button, not a place); the exit pill is
    the one floating control, in the thumb-reachable top corner, 44px. */
-.subject-focus { background: none; border: 0; cursor: pointer; font: inherit; font-size: var(--text-xs); font-weight: 600; letter-spacing: 0.02em; }
+.subject-focus { background: none; border: 0; cursor: pointer; font: inherit; font-size: var(--text-xs); font-weight: 600; }
 .subject-focus[aria-pressed="true"] { color: var(--color-accent); }
 .focus-exit {
   position: fixed; inset-block-start: var(--space-3); inset-inline-end: var(--space-3); z-index: 40;

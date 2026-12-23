@@ -95,13 +95,16 @@ function generateFolderSoul(name: string, triage: FolderTriage, snapshot?: FsSna
   ].join('\n');
 }
 
+/** What the SOUL calls a workshop whose card is broken. */
+const UNREAD_CARD = { name: 'under .claude/skills/', tool: 'its tool' };
+
 /**
  * Starter SOUL for a workshop (gate/workshop-card.ts): a folder that makes
  * things with an outside tool. The three limits are lines the engine reads
  * (`packages/engine/src/config.ts`), low on purpose: one recipe is a small job.
  */
-function generateWorkshopSoul(name: string, card: WorkshopCard | null): string {
-  const tool = card?.tool ?? 'its tool';
+function generateWorkshopSoul(name: string, card: Pick<WorkshopCard, 'name' | 'tool'>): string {
+  const { tool, name: skill } = card;
   return [
     `# SOUL — ${name}`,
     '',
@@ -113,7 +116,7 @@ function generateWorkshopSoul(name: string, card: WorkshopCard | null): string {
     'Internet: off',
     '',
     '## Operating rules (editable — locked by default)',
-    `- Follow the skill ${card?.name ?? 'under .claude/skills/'}. Make what the task asks for, as one recipe.`,
+    `- Follow the skill ${skill}. Make what the task asks for, as one recipe.`,
     '- Do not change anything under .claude/. Do not add features, tests or documents.',
     '- The check says "made and in order", never "good". Only the person can say that.',
     `- "not checked" means that ${tool} did not answer. Say so and end; do not change the recipe for it.`,
@@ -138,7 +141,7 @@ export function generateStarterSoul(
 ): string {
   const workshop = snapshot ? readWorkshop(snapshot) : { kind: 'none' as const };
   if (workshop.kind !== 'none')
-    return generateWorkshopSoul(name, workshop.kind === 'card' ? workshop.card : null);
+    return generateWorkshopSoul(name, workshop.kind === 'card' ? workshop.card : UNREAD_CARD);
   if (triage && triage.kind !== 'code') return generateFolderSoul(name, triage, snapshot);
   const spec = gate.spec;
   const stack =

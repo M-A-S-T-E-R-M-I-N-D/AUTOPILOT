@@ -216,8 +216,11 @@ describe('layout-css — mobile-first laws', () => {
     expect(css).toContain(
       '.stat-tiles { grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));',
     );
-    // "Community" no longer ellipsises inside the 5rem rail.
-    expect(css).toContain('  .subject-link > span { letter-spacing: 0; }');
+    // "Community" fits the 5rem rail and a phone's bottom bar: no tracking, no wide padding.
+    expect(css).toContain('min-inline-size: 2.75rem; padding: var(--space-1) 2px;');
+    expect(css).toContain(
+      'font-size: var(--text-xs); font-weight: 600; color: var(--color-text-muted); text-decoration: none;',
+    );
     // The board view toggle is a compact control, not a full-width bar.
     expect(css).toContain(
       '.board-view-toggle { display: block; inline-size: fit-content; margin: 0 0 var(--space-2) auto;',

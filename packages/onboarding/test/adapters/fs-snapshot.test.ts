@@ -39,6 +39,14 @@ describe('readFsSnapshot', () => {
     ]);
   });
 
+  it('reads UTF-16 only when both bytes of its mark are there', () => {
+    writeFileSync(join(dir, 'go.mod'), Buffer.from([0xff, 0x41, 0x42, 0x43]));
+    writeFileSync(join(dir, 'setup.cfg'), Buffer.from([0x41, 0xfe, 0x42, 0x43]));
+    const snap = readFsSnapshot(dir);
+    expect(snap.read('go.mod')).toBe('\uFFFDABC');
+    expect(snap.read('setup.cfg')).toBe('A\uFFFDBC');
+  });
+
   it('walks the tree, ignores node_modules/.git, reads root manifests, and drives detection', () => {
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { test: 'vitest run' } }));
     writeFileSync(join(dir, 'pnpm-lock.yaml'), '');

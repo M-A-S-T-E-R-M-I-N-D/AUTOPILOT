@@ -326,6 +326,8 @@ describe('GateRunner', () => {
     expect((await run(0)).ok).toBe(true);
     // The same code from a command without the field is an ordinary red.
     expect((await run(75, [CMDS[0]!])).crashed).toBeUndefined();
+    // A check that passed has judged, whatever code it names.
+    expect((await run(0, [{ ...command, cannotJudgeExit: 0 }])).ok).toBe(true);
   });
 
   it('reports a real non-zero exit as the tool own verdict, not a crash', async () => {

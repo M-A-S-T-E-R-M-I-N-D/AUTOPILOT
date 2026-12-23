@@ -859,6 +859,8 @@ describe('guardDenialFromText: every refusal the guard can write', () => {
       'vendored.',
     ],
     ['SSRF GUARD: loopback address.', 'ssrf', 'loopback address.'],
+    // Only two kinds have a suffix to drop; the word itself is not one.
+    ['SSRF GUARD: the port is undefined', 'ssrf', 'the port is undefined'],
     ['DCO TRAILER: use --signoff', 'dco-trailer', 'use --signoff'],
     ['AI CO-AUTHOR: a model is no co-author', 'ai-co-author', 'a model is no co-author'],
     ['OUTBOUND: `git push` is refused', 'outbound', '`git push` is refused'],
@@ -875,7 +877,7 @@ describe('guardDenialFromText: every refusal the guard can write', () => {
       readFileSync(new URL(`../src/${file}`, import.meta.url), 'utf8'),
     );
     const openings = sources.flatMap((source) =>
-      [...source.matchAll(/\b(?:deny|buildDenyDecision)\(\s*(?:\/\/[^\n]*\s*)*`([^`$]+)/g)].map(
+      [...source.matchAll(/\b(?:deny|buildDenyDecision)\(\s*(?:\/\/[^\n]*\n\s*)*`([^`$]+)/g)].map(
         (match) => match[1] as string,
       ),
     );
@@ -887,6 +889,8 @@ describe('guardDenialFromText: every refusal the guard can write', () => {
     const reason =
       '[node "/x/dist/guard-hook.js" "/repo"]: timed out; blocking because onFailure is "block"';
     expect(guardDenialFromText(WRAP + reason)).toEqual({ kind: 'guard-failed', target: reason });
+    const long = `${reason} ${'x'.repeat(400)}`;
+    expect(guardDenialFromText(WRAP + long)?.target).toBe(long.slice(0, 300));
   });
 
   it('does not count another hook, another event, or a prefix in the middle of a text', () => {

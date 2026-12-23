@@ -6,7 +6,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
-## [0.60.0] — 2026-12-23
+## [0.60.0] — 2026-12-24
 
 ### For people who already use it
 

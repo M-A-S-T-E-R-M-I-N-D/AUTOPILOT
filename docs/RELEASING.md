@@ -148,7 +148,14 @@ at `v0.22.0`, the first post-genesis ritual release.
 
 ## Release checklist (per milestone)
 
-1. Milestone DoD objectively met; `pnpm run verify` green.
+1. Milestone DoD objectively met; `pnpm run verify` green. Two checks of the
+   pull request are not part of it, so run them before the push:
+   - `pnpm run e2e` when the look or a page changed. A changed look needs new
+     baselines: look at each picture next to the old one first (how:
+     `.github/workflows/ci.yml`, the e2e job).
+   - the mutation configs of the changed modules:
+     `node scripts/mutation/configs-for-changes.mjs --base origin/main` lists
+     them, `npx stryker run <config>` runs one.
 2. Adversarial review (+ security review) applied; no unresolved critical/high.
 3. `CHANGELOG.md`: promote `[Unreleased]` → dated `[x.y.z]`; bump root
    `package.json` `version`.

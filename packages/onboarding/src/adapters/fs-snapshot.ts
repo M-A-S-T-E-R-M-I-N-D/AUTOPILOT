@@ -27,16 +27,6 @@ export interface ReadFsSnapshotOptions {
 
 const SKILLS = '.claude/skills';
 
-function foldersIn(path: string): readonly string[] {
-  try {
-    return readdirSync(path, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name);
-  } catch {
-    return []; // not there
-  }
-}
-
 /** Text as an editor saved it: Windows PowerShell writes UTF-16. */
 function readText(path: string): string {
   const bytes = readFileSync(path);
@@ -52,6 +42,7 @@ export function readFsSnapshot(root: string, options: ReadFsSnapshotOptions = {}
   const maxDepth = options.maxDepth ?? DEFAULT_MAX_DEPTH;
   const files: string[] = [];
   const contents: Record<string, string> = {};
+  const skills = join(root, SKILLS);
 
   const walk = (dir: string, depth: number): void => {
     if (depth > maxDepth) return;
@@ -63,7 +54,9 @@ export function readFsSnapshot(root: string, options: ReadFsSnapshotOptions = {}
     }
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (!IGNORE_DIRS.has(entry.name)) walk(join(dir, entry.name), depth + 1);
+        // A card counts whatever its folder is called, `build` and `reports` too.
+        // Missed, a workshop would be judged as an ordinary folder.
+        if (dir === skills || !IGNORE_DIRS.has(entry.name)) walk(join(dir, entry.name), depth + 1);
       } else if (entry.isFile()) {
         const rel = relative(root, join(dir, entry.name)).split(sep).join('/');
         files.push(rel);
@@ -79,10 +72,6 @@ export function readFsSnapshot(root: string, options: ReadFsSnapshotOptions = {}
   };
 
   walk(root, 0);
-  // A card counts whatever its folder is called, `build` and `reports` too.
-  // Missed, a workshop would be judged as an ordinary folder.
-  for (const name of foldersIn(join(root, SKILLS)).filter((folder) => IGNORE_DIRS.has(folder)))
-    walk(join(root, SKILLS, name), 3);
   files.sort();
   return makeFsSnapshot({ files, contents });
 }

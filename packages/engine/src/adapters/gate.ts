@@ -308,8 +308,9 @@ function nextBatch(
 /** Why a check that ran to its end is still no verdict. */
 export const CANNOT_JUDGE_REASON = 'the check says that it could not judge the work';
 
+/** Read only for a check that failed: a passing one has judged. */
 const saysCannotJudge = (cmd: GateCommandSpec, run: CommandRun): boolean =>
-  run.code !== 0 && run.code === cmd.cannotJudgeExit;
+  run.code === cmd.cannotJudgeExit;
 
 export class GateRunner implements GatePort {
   constructor(private readonly opts: GateRunnerOptions) {}

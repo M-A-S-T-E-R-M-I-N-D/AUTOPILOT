@@ -1988,6 +1988,24 @@ describe('runFiring — mutation debt cleared 2026-09-17', () => {
       expect(vcs.revertCalls).toBe(0);
     });
 
+    it('records why nothing was checked, in the words of the gate when it has some', async () => {
+      const reasonOf = async (details?: string) => {
+        const gate: GatePort = {
+          run: () =>
+            Promise.resolve({
+              ok: true,
+              nothingChecked: true,
+              checks: [],
+              ...(details === undefined ? {} : { details }),
+            }),
+        };
+        return (await run(new FakeModel([shippedResponse()]), shippedVcs('abc'), gate)).record
+          .gateError;
+      };
+      expect(await reasonOf('the card is broken')).toBe('the card is broken');
+      expect(await reasonOf()).toBe('nothing checked');
+    });
+
     it('still has the commit reviewed: no other look at it follows', async () => {
       const review = vi.fn(() =>
         Promise.resolve({ status: 'reviewed' as const, model: 'haiku', costUsd: 0, findings: [] }),

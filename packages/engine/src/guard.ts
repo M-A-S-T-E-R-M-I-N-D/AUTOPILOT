@@ -1518,7 +1518,7 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
   if (verdict.allowed) {
     const outboundReason = outboundDenial(
       command,
-      input.tool_name === 'PowerShell' ? 'powershell' : 'bash',
+      input.tool_name === 'PowerShell' ? 'powershell' : undefined,
     );
     return outboundReason === null ? null : deny(`OUTBOUND: ${outboundReason}`);
   }
