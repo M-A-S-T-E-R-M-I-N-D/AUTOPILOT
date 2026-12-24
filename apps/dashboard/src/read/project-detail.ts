@@ -28,6 +28,7 @@ import {
   type SearchHit,
 } from '@autopilot/store';
 import { localLinkPaths } from '@autopilot/docs-links';
+import { FLIGHT_BRANCH } from '@autopilot/onboarding';
 import {
   GitVcs,
   planRelease,
@@ -220,6 +221,41 @@ export interface LandingInfo {
    *  ritual refuses). See `landing/lane-half-step.ts`. */
   readonly halfSteps: readonly LaneHalfStepWarning[];
   readonly worktreeAhead: readonly CommitWithFiles[];
+  /** Set when the lists are empty for another reason than "nothing to land". */
+  readonly blocked?: LandingBlock;
+}
+
+/** Why there is no preview: the project has neither main nor master, its base is
+ *  checked out while work waits on the flight branch, or git did not answer. */
+export type LandingBlock = 'no-base' | 'on-base' | 'unreadable';
+
+async function landingBlock(
+  vcs: GitVcs,
+  branch: string,
+  base: string,
+): Promise<LandingBlock | undefined> {
+  if (branch === '') return 'unreadable';
+  if (base === '') return 'no-base';
+  if (base !== branch) return undefined;
+  const waiting = await vcs.commitsAhead(base, FLIGHT_BRANCH);
+  return waiting.length > 0 ? 'on-base' : undefined;
+}
+
+function landingWithoutPreview(
+  branch: string,
+  base: string,
+  blocked: LandingBlock | undefined,
+): LandingInfo {
+  return {
+    branch,
+    base,
+    commits: [],
+    diffstat: { filesChanged: 0, insertions: 0, deletions: 0 },
+    overlaps: [],
+    halfSteps: [],
+    worktreeAhead: [],
+    ...(blocked === undefined ? {} : { blocked }),
+  };
 }
 
 /**
@@ -229,10 +265,9 @@ export interface LandingInfo {
  * unlanded work. Deliberately NOT part of `readFleet`/`gather` — those feed
  * the polled `/api/state` and SSE stream, and shelling out to git for every
  * project on every poll tick would be wasteful; this runs on demand only,
- * when the LANDING card is actually opened. Returns null when the project is
- * unknown, has no git repo, or has no discoverable base branch (e.g. a repo
- * with only the flight branch) — an honest "nothing to preview" rather than
- * a fabricated empty card.
+ * when the LANDING card is actually opened. Returns null for an unknown project
+ * or a missing store. Every other reason to show no commits is named in
+ * `blocked`: they all read "nothing to land" once, also over waiting work.
  */
 export async function readLandingInfo(
   dbPath: string,
@@ -246,7 +281,10 @@ export async function readLandingInfo(
     if (!project) return null;
     const vcs = new GitVcs(project.root_path);
     const [branch, base] = await Promise.all([vcs.currentBranch(), vcs.defaultBranch()]);
-    if (base === '' || base === branch) return null;
+    const blocked = await landingBlock(vcs, branch, base);
+    if (blocked !== undefined || base === branch) {
+      return landingWithoutPreview(branch, base, blocked);
+    }
     const [commits, diffstat] = await Promise.all([
       vcs.commitsAhead(base),
       vcs.diffstat(base, 'HEAD'),
@@ -279,7 +317,7 @@ export async function readLandingInfo(
     const halfSteps = gatherLaneHalfSteps(store, projectId, commits);
     return { branch, base, commits, diffstat, overlaps, halfSteps, worktreeAhead };
   } catch {
-    return null;
+    return landingWithoutPreview('', '', 'unreadable');
   } finally {
     store?.close();
   }

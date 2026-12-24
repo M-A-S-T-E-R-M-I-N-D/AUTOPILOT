@@ -1,8 +1,8 @@
 @echo off
 REM (c) 2026 1337 REL AZEUS MASTERMIND -- Apache-2.0
 REM RING-0 SUPERVISOR: run the watchdog daemon in this window -- it owns
-REM start/revive/replace so you can observe instead of babysitting. Leave the
-REM window open; close it (or Ctrl+C) to stop watching.
+REM start/revive/replace, keeps flying, and LANDS finished work without asking.
+REM Leave the window open; close it (or Ctrl+C) to stop watching.
 REM Optional args (same as `pnpm dashboard:watch <folder> [firings] [budgetUsd]`):
 REM   WATCH-DASHBOARD.cmd "<path-to-project>" [firings] [budgetUsd]
 REM keeps that one project flying too, whenever it's idle.
@@ -18,6 +18,11 @@ if errorlevel 1 (
   exit /b 1
 )
 
+echo.
+echo   This window keeps flying your project, or EVERY project you added if you name none.
+echo   It uses your plan, and it merges finished work into the main branch without asking.
+echo   A merge is pushed if the project has an origin. Ctrl+C stops it.
+echo.
 echo Building AUTOPILOT ^(first run can take a moment^)...
 call pnpm run build
 if errorlevel 1 (

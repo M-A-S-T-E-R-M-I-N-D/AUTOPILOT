@@ -270,6 +270,13 @@ function flightDebriefSection(flightLog, tasks, social) {
   if (social) wrap.appendChild(flightDebriefSocialLine(social));
   return wrap;
 }
+// Why no commits are shown, when it is not that there are none. No answer at all
+// is "could not read": nobody knows then whether work is waiting.
+function landingBlockText(landing) {
+  if (!landing || landing.blocked === 'unreadable') return tr('landingUnreadable');
+  if (landing.blocked === 'no-base') return tr('landingNoBase', { branch: landing.branch });
+  return landing.blocked === 'on-base' ? tr('landingOnBase', { base: landing.base }) : '';
+}
 function renderLandingBody(body, landing, pid, flightLog, tasks, social) {
   body.replaceChildren();
   var debrief = flightDebriefSection(flightLog, tasks, social);
@@ -289,7 +296,12 @@ function renderLandingBody(body, landing, pid, flightLog, tasks, social) {
     worktreeEl.setAttribute('role', 'alert');
     body.appendChild(worktreeEl);
   }
-  if (!landing || !landing.commits || !landing.commits.length) {
+  var blockText = landingBlockText(landing);
+  if (blockText) {
+    body.appendChild(el('p', 'muted landing-blocked', blockText));
+    return;
+  }
+  if (!landing.commits || !landing.commits.length) {
     body.appendChild(el('p', 'muted', tr('landingNothingToLand')));
     return;
   }

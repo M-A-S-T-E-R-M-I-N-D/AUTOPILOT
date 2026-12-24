@@ -18,6 +18,11 @@ import { defineConfig } from 'vitest/config';
  * cross-package imports (see packages/store/package.json), so scoping to
  * just its own tests sidesteps the crash entirely and keeps every mutant's
  * rerun fast.
+ *
+ * And only the tests of the two mutated files, which need no database: the
+ * sandbox has no better-sqlite3 (stryker.store.config.mjs says why), so every
+ * other file fails to load there. Vitest used to pass over such a file; since
+ * the dev-dependency update #147 it ends the dry run, and nothing is scored.
  */
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -26,6 +31,8 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['packages/store/test/**/*.test.ts'],
+    include: ['rank', 'schema', 'schema-enums'].map(
+      (name) => `packages/store/test/${name}.test.ts`,
+    ),
   },
 });

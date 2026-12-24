@@ -107,6 +107,23 @@ describe('KEEPER PR review role gate (epic 0019 law 1 extended to the UI, board 
     expect(document.querySelector('.pr-review-guest-note')).toBeNull();
   });
 
+  it('keeps the focused button through a poll that brings the same plans, and rebuilds on a language switch', async () => {
+    vi.useFakeTimers();
+    bootWithPlans(MERGEABLE, null);
+    await vi.advanceTimersByTimeAsync(1);
+    const apply = document.querySelector('[data-pr-review-execute]') as HTMLButtonElement;
+    apply.focus();
+
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(document.querySelector('[data-pr-review-execute]')).toBe(apply);
+    expect(document.activeElement).toBe(apply);
+
+    document.documentElement.lang = 'he';
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(document.querySelector('[data-pr-review-execute]')).not.toBe(apply);
+    document.documentElement.lang = 'en';
+  });
+
   it('keeps the read-only Diagnose button visible for a confirmed non-owner, hiding only the write buttons', async () => {
     bootWithPlans(QUEUED_WITH_FAILED_CHECK, {
       login: 'a-contributor',

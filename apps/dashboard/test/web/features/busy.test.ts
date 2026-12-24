@@ -47,6 +47,8 @@ function jsonResponse(status: number, body: unknown) {
 }
 
 function boot(): FetchMock {
+  // A first visit opens the glossary tour, which takes the focus.
+  localStorage.setItem('ap-tour-seen', '1');
   document.open();
   document.write(renderShell(''));
   document.close();
@@ -136,6 +138,57 @@ describe('the ritual scrim', () => {
     expect(scrim().hidden).toBe(false);
     (document.querySelector('.ritual-minimize') as HTMLButtonElement).click();
     expect(scrim().hidden).toBe(true);
+  });
+
+  it('leaves a failure on screen until it is closed, however long that takes', async () => {
+    const fetchMock = boot();
+    fetchMock.mockImplementationOnce(async () => jsonResponse(429, { error: 'Too many requests' }));
+
+    await win().ritualFetch('claim', '/api/pool-client/execute', { method: 'POST' });
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(scrim().hidden).toBe(false);
+    expect(note()).toBe('Too many requests');
+  });
+
+  it('hands focus to the main region when the button that started it is gone', async () => {
+    const fetchMock = boot();
+    const starter = document.createElement('button');
+    document.body.appendChild(starter);
+    starter.focus();
+    fetchMock.mockImplementationOnce(async () => jsonResponse(429, { error: 'Too many requests' }));
+
+    await win().ritualFetch('claim', '/api/pool-client/execute', { method: 'POST' });
+    await vi.advanceTimersByTimeAsync(0);
+    starter.remove(); // its panel rebuilt meanwhile
+    escape();
+
+    expect(document.activeElement?.id).toBe('fleet');
+  });
+
+  it('never pulls focus from someone who already moved on', async () => {
+    const fetchMock = boot();
+    fetchMock.mockImplementationOnce(async () => jsonResponse(200, { ok: true }));
+    const elsewhere = document.createElement('input');
+    document.body.appendChild(elsewhere);
+
+    await win().ritualFetch('claim', '/api/pool-client/execute', { method: 'POST' });
+    await vi.advanceTimersByTimeAsync(0);
+    elsewhere.focus();
+    await vi.advanceTimersByTimeAsync(2000);
+
+    expect(scrim().hidden).toBe(true);
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  it('keeps the ticking clock of the pill, a live region, silent', () => {
+    const fetchMock = boot();
+    fetchMock.mockImplementationOnce(() => deferred<unknown>().promise);
+    void win().ritualFetch('landing', '/api/landing/execute', { method: 'POST' });
+    escape();
+
+    expect(pill().getAttribute('aria-live')).toBe('polite');
+    expect(pill().querySelector('.ritual-pill-clock')?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('Minimize collapses to the pill, un-freezes the page, and refuses every other write button with a reason', () => {

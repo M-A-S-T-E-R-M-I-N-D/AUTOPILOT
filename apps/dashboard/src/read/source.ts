@@ -607,8 +607,9 @@ export function readFleet(store: Store, now: number): FleetView {
 
 /**
  * Open the store at `dbPath` (if it exists yet), gather, and build the Fleet
- * view. A missing file — the normal state before the first onboard — is an
- * empty fleet, not an error; any read failure also degrades to empty.
+ * view. A missing file, or one without tables yet, is the normal state before the
+ * first onboard: an empty fleet, not an error. Any other read failure says so
+ * (`unreadableStore`): shown as empty, it read as "all your projects are gone".
  */
 export function readFleetFromStore(dbPath: string, now: number): FleetView {
   if (!existsSync(dbPath)) return buildFleetView(now, []);
@@ -616,11 +617,16 @@ export function readFleetFromStore(dbPath: string, now: number): FleetView {
   try {
     store = openStore(dbPath, { readonly: true });
     return readFleet(store, now);
-  } catch {
-    return buildFleetView(now, []);
+  } catch (error) {
+    const view = buildFleetView(now, []);
+    return isNeverMigrated(error) ? view : { ...view, empty: false, unreadableStore: dbPath };
   } finally {
     store?.close();
   }
+}
+
+function isNeverMigrated(error: unknown): boolean {
+  return error instanceof Error && error.message.includes('no such table: projects');
 }
 
 // Store-mutation wrappers (createTaskInStore, ensureStoreMigrated, and their

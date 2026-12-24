@@ -14,6 +14,7 @@
  */
 
 import type {
+  ModelEnvelope,
   ModelPort,
   CommitReview,
   CommitReviewFinding,
@@ -107,6 +108,11 @@ export interface ModelCommitReviewerOptions {
   readonly diffText: (fromRef: string, toRef: string) => Promise<string>;
 }
 
+/** A failed call is paid for too, when it says what it cost. */
+function paidFor(env: ModelEnvelope | null): { readonly costUsd?: number } {
+  return typeof env?.costUsd === 'number' ? { costUsd: env.costUsd } : {};
+}
+
 /** The shipped reviewer: one model call over the firing's own diff. */
 export class ModelCommitReviewer implements CommitReviewPort {
   constructor(private readonly opts: ModelCommitReviewerOptions) {}
@@ -120,11 +126,13 @@ export class ModelCommitReviewer implements CommitReviewPort {
     );
     const env = resp.envelope;
     if (env === null || env.isError) {
-      return { status: 'skipped', reason: `the reviewer call failed (exit ${resp.exitCode})` };
+      const reason = `the reviewer call failed (exit ${resp.exitCode})`;
+      return { status: 'skipped', reason, ...paidFor(env) };
     }
     const findings = parseCommitReview(env.result ?? '');
     if (findings === null) {
-      return { status: 'skipped', reason: 'the reviewer reply carried no REVIEW line' };
+      const reason = 'the reviewer reply carried no REVIEW line';
+      return { status: 'skipped', reason, ...paidFor(env) };
     }
     return {
       status: 'reviewed',

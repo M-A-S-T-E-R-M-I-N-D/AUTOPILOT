@@ -51,16 +51,14 @@ export function contributorIssueTierIcon(tier: string): string {
  * "Claiming work" sections — that file, not this one, is the source of
  * truth, the same verbatim-porting relationship `contributor-standing-
  * panel.ts`'s `CONTRIBUTOR_STANDING_TIERS` has with `.github/CONTRIBUTOR-
- * STANDING.md`. Flat strings, not `{title, detail}` objects — the panels
- * chunk's gzip budget has no headroom for per-step JSON key overhead (board
- * web-mtqumz0u-j39av4's guard-precision doctrine sibling: `client-bundle-
- * size-budget.test.ts`'s own chronicle of squeezes). A plain data constant
+ * STANDING.md`. Keys into STRINGS, one per step, so the walkthrough reads in
+ * the reader's own language. A plain data constant
  * (not a function), so `web/features/contributor-issue-list.ts` splices it
  * via `JSON.stringify()` rather than `.toString()`.
  */
 export const CLAIM_WALKTHROUGH_STEPS: readonly string[] = [
-  "Fork it — you can't push here directly.",
-  'Claim it — comment /claim to get assigned.',
-  'Build it — branch from upstream/main, add tests.',
-  'Ship it — push your fork, open a PR.',
+  'contributorStepFork',
+  'contributorStepClaim',
+  'contributorStepBuild',
+  'contributorStepShip',
 ];

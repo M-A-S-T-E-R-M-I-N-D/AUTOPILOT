@@ -8,9 +8,9 @@
  * port some other way (a plain `pnpm dashboard`, a crashed IDE task, a
  * killed terminal whose SIGTERM never reached its child) is otherwise
  * invisible to `status`/`restart`. `restart()`'s port-squatter fallback uses
- * this to find and kill it instead of blindly binding a second listener next
- * to it — the exact "two main.js processes, stale one holding the port"
- * field failure this recurred as.
+ * this to find it (and ends it only when it is an AUTOPILOT dashboard) instead
+ * of blindly binding a second listener next to it — the exact "two main.js
+ * processes, stale one holding the port" field failure this recurred as.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -24,14 +24,20 @@ function defaultRun(bin: string, args: readonly string[]): string {
   return execFileSync(bin, args as string[], { encoding: 'utf8', windowsHide: true });
 }
 
+/** The addresses that can take 127.0.0.1's port, the exact one first: two
+ *  programs may share a port number on different addresses, and the pid of the
+ *  wrong one must never come out of here. */
+const LOCAL_ADDRESSES = ['127.0.0.1', '0.0.0.0', '[::]'];
+
 /** Parses a Windows `netstat -ano` listing for the LISTENING pid bound to `port`. */
 function parseNetstatListener(out: string, port: number): number | null {
-  for (const line of out.split(/\r?\n/)) {
-    if (!/LISTENING/.test(line)) continue;
-    const cols = line.trim().split(/\s+/);
-    const local = cols[1];
-    if (!local?.endsWith(`:${port}`)) continue;
-    const pid = Number(cols[cols.length - 1]);
+  const listeners = out
+    .split(/\r?\n/)
+    .filter((line) => line.includes('LISTENING'))
+    .map((line) => line.trim().split(/\s+/));
+  for (const address of LOCAL_ADDRESSES) {
+    const row = listeners.find((cols) => cols[1] === `${address}:${port}`);
+    const pid = Number(row?.at(-1));
     if (Number.isInteger(pid) && pid > 0) return pid;
   }
   return null;
@@ -50,7 +56,9 @@ export function findPortOwnerPid(
     // connected peer on the port (e.g. a browser tab on the SSE stream), and a
     // client whose pid sorts first would be the one restart() kills.
     const out = run('lsof', ['-ti', `tcp:${port}`, '-sTCP:LISTEN']).trim();
-    const pid = Number(out.split('\n')[0]);
+    // Several listeners (other addresses, a forked server): lsof does not say
+    // which one is meant, so none is named.
+    const pid = Number(out);
     return Number.isInteger(pid) && pid > 0 ? pid : null;
   } catch {
     return null;

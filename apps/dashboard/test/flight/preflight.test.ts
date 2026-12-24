@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import {
   evaluatePreflight,
   formatPreflight,
+  isClaudeCodeCurrent,
   preflightRefusal,
   preflightWarnings,
   MIN_CLAUDE_CODE_VERSION,
@@ -145,7 +146,7 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
       name: 'target-clean',
       ok: false,
       detail:
-        '3 changed or untracked path(s) in the live checkout — every sync-back into it would refuse; commit or stash them first',
+        '3 file(s) here have changes you have not committed — AUTOPILOT needs a clean folder so it never mixes its work with yours. Commit them, or run `git stash -u`, then press Fire again',
     });
   });
 
@@ -158,9 +159,52 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
       level: 'info',
       name: 'target-clean',
       ok: true,
-      detail: 'not a git repository — the flight edits files in place, nothing to sync',
+      detail:
+        'not a git repository yet — the first flight creates one here, saves everything in it, and works on a branch named autopilot/flight',
     });
     expect(report.checks.some((c) => c.name === 'git-identity')).toBe(false);
+  });
+
+  it('a folder with no commit and files that must not go in one BLOCKS, naming them', () => {
+    const secrets = ['.env', 'a.pem', 'b.pem', 'c.pem', 'd.pem', 'e.pem'];
+    const unsafeBaseline = { secrets, oversized: ['film.mov'] };
+    const report = evaluatePreflight(facts({ targetDirty: null, unsafeBaseline }));
+    expect(report.go).toBe(false);
+    expect(check(report, 'first-copy').detail).toBe(
+      'this folder has files that look like secrets (.env, a.pem, b.pem, c.pem, d.pem and 1 more) and files over 100 MB (film.mov) — AUTOPILOT saves a first copy of the folder in git, and they must not go in it. Move them out, or list them in .gitignore and make the first commit yourself, then press Fire again. Nothing was changed',
+    );
+  });
+
+  it('names only the kind of file that was found, and no "more" when every name fits', () => {
+    const five = ['.env', 'a.pem', 'b.pem', 'c.pem', 'd.pem'];
+    const secretsOnly = evaluatePreflight(
+      facts({ targetDirty: null, unsafeBaseline: { secrets: five, oversized: [] } }),
+    );
+    expect(check(secretsOnly, 'first-copy')).toMatchObject({ level: 'block', ok: false });
+    expect(check(secretsOnly, 'first-copy').detail).toContain(
+      'this folder has files that look like secrets (.env, a.pem, b.pem, c.pem, d.pem) — AUTOPILOT',
+    );
+    const oversizedOnly = evaluatePreflight(
+      facts({ targetDirty: null, unsafeBaseline: { secrets: [], oversized: ['film.mov'] } }),
+    );
+    expect(check(oversizedOnly, 'first-copy').detail).toContain(
+      'this folder has files over 100 MB (film.mov) — AUTOPILOT',
+    );
+  });
+
+  it('a repository with no commit and no files has nothing to commit first', () => {
+    const report = evaluatePreflight(facts({ targetDirty: 0, hasNoCommit: true }));
+    expect(check(report, 'target-clean').ok).toBe(true);
+  });
+
+  it('a repository with no commit is told to make one, never to stash or commit a secret', () => {
+    const empty = evaluatePreflight(facts({ targetDirty: 2, hasNoCommit: true }));
+    expect(empty.go).toBe(false);
+    expect(check(empty, 'target-clean').detail).toContain('has no commit yet');
+    const unsafeBaseline = { secrets: ['.env'], oversized: [] };
+    const unsafe = evaluatePreflight(facts({ targetDirty: 2, hasNoCommit: true, unsafeBaseline }));
+    expect(unsafe.go).toBe(false);
+    expect(unsafe.checks.some((c) => c.name === 'target-clean')).toBe(false);
   });
 
   it('a missing git identity BLOCKS in a repository — name or email alone is not enough', () => {
@@ -185,8 +229,16 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
       level: 'block',
       name: 'claude-cli',
       ok: false,
-      detail: '`claude` is not on the PATH — install Claude Code and sign in once before flying',
+      detail:
+        '`claude` is not on the PATH — install Claude Code (https://docs.anthropic.com/en/docs/claude-code), run `claude` once to sign in, then press Fire again. If this message stays, run `pnpm dashboard:restart` in a new terminal',
     });
+    const npmCopy = evaluatePreflight(
+      facts({ cli: { found: false, version: null, shellOnly: true } }),
+    );
+    expect(npmCopy.go).toBe(false);
+    expect(check(npmCopy, 'claude-cli').detail).toBe(
+      'Claude Code was installed through npm, and AUTOPILOT cannot start that copy on Windows — run `claude install` in a terminal to get the native version (https://docs.anthropic.com/en/docs/claude-code), then `pnpm dashboard:restart` in a new terminal, and press Fire again',
+    );
     const unknown = evaluatePreflight(facts({ cli: { found: true, version: null } }));
     expect(unknown.go).toBe(true);
     expect(check(unknown, 'claude-cli')).toEqual({
@@ -235,7 +287,7 @@ describe('evaluatePreflight — the go/no-go before a flight spends a dollar', (
       name: 'claude-cli',
       ok: false,
       detail:
-        "claude 2.1.344 is older than 2.1.345, the oldest Claude Code this AUTOPILOT verified its flight settings against — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run `claude update`",
+        "claude 2.1.344 is older than 2.1.345, the oldest Claude Code this AUTOPILOT verified its flight settings against — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run `claude update`, then press Fire again",
     });
     // A whole minor or major behind blocks just the same.
     expect(
@@ -562,7 +614,7 @@ describe('preflightRefusal / preflightWarnings / formatPreflight', () => {
       facts({ targetDirty: 1, cli: { found: false, version: null } }),
     );
     expect(preflightRefusal(report)).toBe(
-      'preflight refused: target-clean: 1 changed or untracked path(s) in the live checkout — every sync-back into it would refuse; commit or stash them first | claude-cli: `claude` is not on the PATH — install Claude Code and sign in once before flying',
+      'preflight refused: target-clean: 1 file(s) here have changes you have not committed — AUTOPILOT needs a clean folder so it never mixes its work with yours. Commit them, or run `git stash -u`, then press Fire again | claude-cli: `claude` is not on the PATH — install Claude Code (https://docs.anthropic.com/en/docs/claude-code), run `claude` once to sign in, then press Fire again. If this message stays, run `pnpm dashboard:restart` in a new terminal',
     );
   });
 
@@ -575,8 +627,20 @@ describe('preflightRefusal / preflightWarnings / formatPreflight', () => {
     expect(go[go.length - 1]).toBe('preflight: GO');
     const noGo = formatPreflight(evaluatePreflight(facts({ targetDirty: 2 })));
     expect(noGo[0]).toBe(
-      '[!!] target-clean: 2 changed or untracked path(s) in the live checkout — every sync-back into it would refuse; commit or stash them first',
+      '[!!] target-clean: 2 file(s) here have changes you have not committed — AUTOPILOT needs a clean folder so it never mixes its work with yours. Commit them, or run `git stash -u`, then press Fire again',
     );
     expect(noGo[noGo.length - 1]).toBe('preflight: NO-GO — fix the [!!] lines above');
+  });
+});
+
+describe('isClaudeCodeCurrent', () => {
+  it('lets the oldest verified version and newer ones fly, and nothing older', () => {
+    expect(isClaudeCodeCurrent(`${MIN_CLAUDE_CODE_VERSION} (Claude Code)`)).toBe(true);
+    expect(isClaudeCodeCurrent('99.0.0 (Claude Code)')).toBe(true);
+    expect(isClaudeCodeCurrent('1.0.0 (Claude Code)')).toBe(false);
+  });
+
+  it('does not call a line without a version number current', () => {
+    expect(isClaudeCodeCurrent('claude: unknown')).toBe(false);
   });
 });

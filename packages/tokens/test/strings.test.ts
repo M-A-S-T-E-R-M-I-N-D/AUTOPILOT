@@ -88,6 +88,53 @@ describe('STRINGS', () => {
   });
 });
 
+/**
+ * The Hebrew table keeps one word for one idea. Each pattern is a wrong or
+ * second word that once stood beside the settled one, so a new string cannot
+ * bring it back.
+ */
+describe('the Hebrew table', () => {
+  const entries = Object.entries(STRINGS.he);
+  const offenders = (pattern: RegExp): string[] =>
+    entries.filter(([, value]) => pattern.test(value)).map(([key]) => key);
+
+  it.each([
+    [
+      'a firing is הפעלה, never a gunshot',
+      /(?<!\p{L})[בהולמכש]{0,3}(?:ירי|ירייה|יריות)(?!\p{L})|לירות/u,
+    ],
+    ['the pool is מאגר המשימות, never a swimming pool', /בריכה/],
+    [
+      'shipped is נקלט, never launched, released or sent',
+      /שוגרו|ששוגרה|שילוח|שיעור שיגור|שוחררו|לשלוח\.|נשלח שבור/,
+    ],
+    ['the dashboard is לוח הבקרה', /דשבורד|לוח המחוונים/],
+    ['a failing flight is not dying', /גווע|גוסס|מיתות/],
+    ['the mirror pass is מעבר שיקוף', /מעבר[ -]ה?מראה/],
+    ['an issue is an issue, as on GitHub', /סוגי[הו]|אישיוז/],
+    ['the reader is addressed in the plural', /(?<!\p{L})(?:לך|אותך|שלך)(?!\p{L})/u],
+  ])('%s', (_rule, pattern) => {
+    expect(offenders(pattern)).toEqual([]);
+  });
+
+  it('puts a count beside its noun, not before it, where the count is often 1', () => {
+    expect(offenders(/\{(?:count|firings)\} הפעלות/)).toEqual([]);
+    expect(offenders(/נתיב\/ים/)).toEqual([]);
+  });
+
+  it('isolates a folder path, so its first slash stays at its start in right-to-left text', () => {
+    const paths = entries.filter(([, value]) => /\{(?:folder|path)\}/.test(value));
+    expect(paths.length).toBeGreaterThan(0);
+    for (const [key, value] of paths) {
+      expect(value, key).toMatch(/\u2066\{(?:folder|path)\}\u2069/);
+    }
+  });
+
+  it('points a version arrow the way its left-to-right run reads', () => {
+    expect(offenders(/←/)).toEqual([]);
+  });
+});
+
 describe('githubPrLabel', () => {
   it('carries a {name} placeholder in every locale, wherever that grammar puts it', () => {
     for (const name of LOCALE_NAMES) {

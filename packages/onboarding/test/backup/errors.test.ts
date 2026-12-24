@@ -25,14 +25,14 @@ describe('PossibleSecretsDetectedError', () => {
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('PossibleSecretsDetectedError');
     expect(err.message).toBe(
-      'baseline aborted — possible secret(s) detected, remove or .gitignore them first: .env, config/secret.pem',
+      'baseline aborted — possible secret(s) detected, move them out of the folder, or list them in .gitignore and make the first commit yourself: .env, config/secret.pem',
     );
   });
 
   it('renders a single path with no separator', () => {
     const err = new PossibleSecretsDetectedError(['.env']);
     expect(err.message).toBe(
-      'baseline aborted — possible secret(s) detected, remove or .gitignore them first: .env',
+      'baseline aborted — possible secret(s) detected, move them out of the folder, or list them in .gitignore and make the first commit yourself: .env',
     );
   });
 });
@@ -43,14 +43,14 @@ describe('HugeFileDetectedError', () => {
     expect(err).toBeInstanceOf(Error);
     expect(err.name).toBe('HugeFileDetectedError');
     expect(err.message).toBe(
-      'baseline aborted — file(s) too large to stage, remove or .gitignore them first: dist/bundle.wasm, data/dump.sqlite',
+      'baseline aborted — file(s) too large to stage, move them out of the folder, or list them in .gitignore and make the first commit yourself: dist/bundle.wasm, data/dump.sqlite',
     );
   });
 
   it('renders a single path with no separator', () => {
     const err = new HugeFileDetectedError(['dist/bundle.wasm']);
     expect(err.message).toBe(
-      'baseline aborted — file(s) too large to stage, remove or .gitignore them first: dist/bundle.wasm',
+      'baseline aborted — file(s) too large to stage, move them out of the folder, or list them in .gitignore and make the first commit yourself: dist/bundle.wasm',
     );
   });
 });

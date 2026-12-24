@@ -296,11 +296,11 @@ describe('FlightRunner', () => {
     });
     expect(runner.status().totalBudgetUsd).toBe(50);
 
-    // A target below one firing's budget is nonsense — floored to the budget.
+    // A total below one firing's budget stays what was asked: it is never raised.
     const fresh = makeDeps();
     const r2 = new FlightRunner(fresh.deps);
     r2.start({ folder: '/work/b', budgetUsd: 10, totalBudgetUsd: 3 });
-    expect(fresh.spawns[0]?.totalBudgetUsd).toBe(10);
+    expect(fresh.spawns[0]?.totalBudgetUsd).toBe(3);
   });
 
   it('TOTAL-SPEND mode: a non-finite target (NaN) falls back to the per-firing budget', () => {
@@ -345,13 +345,13 @@ describe('FlightRunner', () => {
     expect(runner.status()).toMatchObject({ firings: MAX_DASHBOARD_FIRINGS, totalBudgetUsd: 10 });
   });
 
-  it('TOTAL-SPEND mode: floors the total target at the per-firing budget', () => {
+  it('TOTAL-SPEND mode: never raises the total to the budget of one firing', () => {
     const { deps, spawns } = makeDeps();
     const runner = new FlightRunner(deps);
 
-    runner.start({ folder: '/work/a', budgetUsd: 5, totalBudgetUsd: 1 }); // can't even fund one firing
+    runner.start({ folder: '/work/a', budgetUsd: 5, totalBudgetUsd: 1 }); // the firing is lowered to it
 
-    expect(spawns[0]?.totalBudgetUsd).toBe(5);
+    expect(spawns[0]?.totalBudgetUsd).toBe(1);
   });
 
   it('fixed-firings mode leaves totalBudgetUsd unset (undefined, not null) on spawnFlight', () => {
@@ -940,7 +940,7 @@ describe('FlightRunner', () => {
 
       child.fireExit(0);
 
-      expect(runner.status()).toEqual(IDLE_STATUS);
+      expect(runner.status()).toEqual({ ...IDLE_STATUS, lastExit: expect.anything() });
     });
 
     it('drops the engine once the chosen flight exits', () => {
@@ -950,7 +950,7 @@ describe('FlightRunner', () => {
 
       child.fireExit(0);
 
-      expect(runner.status()).toEqual(IDLE_STATUS);
+      expect(runner.status()).toEqual({ ...IDLE_STATUS, lastExit: expect.anything() });
     });
 
     it('refuses an engine choice it cannot honour, before the preflight runs or a child spawns', () => {
@@ -968,6 +968,35 @@ describe('FlightRunner', () => {
       expect(spawned).toEqual([]);
       expect(runner.status().running).toBe(false);
     });
+  });
+
+  it('keeps how the last flight ended, and whether the operator asked for it', () => {
+    let clock = 1000;
+    const { deps, child } = makeDeps({ now: () => clock });
+    const runner = new FlightRunner(deps);
+    expect(runner.status()).not.toHaveProperty('lastExit');
+
+    runner.start({ folder: '/work/a' });
+    expect(runner.status()).not.toHaveProperty('lastExit');
+    clock = 1200;
+    child.fireExit(1);
+    const exit = { folder: '/work/a', instanceId: null, code: 1, startedAt: 1000, at: 1200 };
+    expect(runner.status().lastExit).toEqual({ ...exit, stopped: false });
+  });
+
+  it('marks an end that the operator asked for, and only that one', () => {
+    const children = [fakeChild(), fakeChild()];
+    let next = 0;
+    const { deps } = makeDeps({ spawnFlight: () => children[next++] as SpawnedFlight });
+    const runner = new FlightRunner(deps);
+    runner.start({ folder: '/work/a' });
+    runner.stop();
+    children[0]?.fireExit(null);
+    expect(runner.status().lastExit).toMatchObject({ code: null, stopped: true });
+
+    runner.start({ folder: '/work/a' });
+    children[1]?.fireExit(1);
+    expect(runner.status().lastExit).toMatchObject({ code: 1, stopped: false });
   });
 
   it('resuming a paused flight is just start() again — no separate resume() exists', () => {
@@ -1015,7 +1044,9 @@ describe('FlightRunner.adopt (RUNBOOK §4 — reattaching a flight this runner n
     runner.adopt(child, '/work/orphan', null);
     child.fireExit(null);
 
-    expect(runner.status()).toEqual(IDLE_STATUS);
+    // It never saw this flight start, so it cannot tell how much it did.
+    const lastExit = { folder: '/work/orphan', instanceId: null, code: null, startedAt: null };
+    expect(runner.status()).toMatchObject({ ...IDLE_STATUS, lastExit });
   });
 
   it('goes paused (not idle) when the adopted child exits after honoring a pause request', () => {

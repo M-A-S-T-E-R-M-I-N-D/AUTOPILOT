@@ -3,8 +3,10 @@
 
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { slugify } from '@autopilot/onboarding';
+import { slugify, SqliteProjectStore } from '@autopilot/onboarding';
+import { openStore, type Store } from '@autopilot/store';
 import { parseLockInfo, isProcessAlive } from '@autopilot/engine';
+import { resolveDbPath } from '../read/config.js';
 
 /**
  * PARALLEL FLIGHTS 1/6: the engine's single-instance guard (instance-lock.ts)
@@ -97,10 +99,31 @@ export function askEscalationGuardSettingsFileName(projectId: string): string {
  * the folder's basename), so the lock can be acquired BEFORE onboarding runs
  * and still key on the exact id the project ends up with. A project already
  * registered at that root keeps its original id on resume, which — because
- * every root maps to the same basename slug — is this same value.
+ * every root maps to the same slug every time — is this same value.
+ *
+ * The store is asked for one case only: another folder already has this slug
+ * (`work/api` and `old/api`, or two names with no Latin letter). Both used to
+ * get one id, so the second could not be registered and its flight died. The
+ * store every process shares is what makes them all answer alike.
  */
-export function deriveFlyProjectId(targetPath: string): string {
-  return `fly-${slugify(basename(targetPath))}`;
+export function deriveFlyProjectId(targetPath: string, dbPath: string = resolveDbPath()): string {
+  return `fly-${slugInStore(targetPath, dbPath) ?? slugify(basename(targetPath))}`;
+}
+
+/** The slug the store gives this folder; null when there is no store to ask,
+ *  as before the first flight, or it cannot be read. Read-only, so asking
+ *  never makes a store: a missing one throws, as an unmigrated one does. */
+function slugInStore(targetPath: string, dbPath: string): string | null {
+  let store: Store | undefined;
+  try {
+    store = openStore(dbPath, { readonly: true });
+    return new SqliteProjectStore(store).slugFor(targetPath);
+  } catch {
+    // No projects to ask about: the plain slug stands.
+  } finally {
+    store?.close();
+  }
+  return null;
 }
 
 /**

@@ -9,9 +9,8 @@ import { ghDoctorCheck } from './gh-doctor.js';
 import { ciRunReport } from './ci-status.js';
 import { maintenanceSweepReport } from './maintenance-sweep.js';
 import { DEFAULT_PORT } from '../server/server.js';
-import { waitForHealth } from '../ready.js';
-import { openBrowser } from '../browser.js';
-import { openWhenReady, type OpenWhenReadyDeps } from './open-when-ready.js';
+import { runRestart, runStart, runStop } from './lifecycle-commands.js';
+import { lifecycleDeps } from './lifecycle-wiring.js';
 import { runWatchdog } from './watchdog.js';
 import {
   flightWatchdogTick,
@@ -72,22 +71,12 @@ function out(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
-/** DashboardControl.stop()/restart() throw on refusal — AUTOPILOT_FLIGHT=1
- *  (control.ts's suicide guard), or restart() unable to confirm the old
- *  server actually died (BUG web-mto5bxd1-x00maq) — surfaced here as a
- *  message + non-zero exit instead of a raw stack trace, since a flight or
- *  an operator reading this output is the actual audience. */
-function reportRefusal(err: unknown): void {
-  out(err instanceof Error ? err.message : String(err));
+/** A refusal is a message and a non-zero exit, never a raw stack trace: a
+ *  flight or an operator reads this output. */
+function reportRefusal(reason: string): void {
+  out(reason);
   process.exitCode = 1;
 }
-
-const openDeps: OpenWhenReadyDeps = {
-  waitForHealth,
-  openBrowser,
-  out,
-  noOpen: process.env['AUTOPILOT_NO_OPEN'] === '1',
-};
 
 /** The landing-ritual half of RING-0 SUPERVISOR (web-msq9hfhd-ebmy8k): POSTs
  *  to the LIVE dashboard server's own `/api/landing/execute` — the exact
@@ -157,16 +146,11 @@ const command = process.argv[2] ?? 'status';
 async function main(): Promise<void> {
   switch (command) {
     case 'start': {
-      await openWhenReady(control.start(), openDeps);
+      if (!(await runStart(lifecycleDeps(control, config, out)))) process.exitCode = 1;
       break;
     }
     case 'stop': {
-      try {
-        control.stop();
-        out('dashboard stopped');
-      } catch (err) {
-        reportRefusal(err);
-      }
+      if (!(await runStop(lifecycleDeps(control, config, out)))) process.exitCode = 1;
       break;
     }
     case 'status': {
@@ -175,11 +159,7 @@ async function main(): Promise<void> {
       break;
     }
     case 'restart': {
-      try {
-        await openWhenReady(await control.restart(), openDeps);
-      } catch (err) {
-        reportRefusal(err);
-      }
+      if (!(await runRestart(lifecycleDeps(control, config, out)))) process.exitCode = 1;
       break;
     }
     case 'doctor': {

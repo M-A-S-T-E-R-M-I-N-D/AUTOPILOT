@@ -157,7 +157,8 @@ describe('the "flying now" chip links to its lane card', () => {
     const event = click(chip);
 
     expect(event.defaultPrevented).toBe(true);
-    expect(scrollIntoView).toHaveBeenCalled();
+    // No forced 'smooth': the stylesheet decides, so reduced motion is kept.
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' });
     expect(document.activeElement).toBe(card);
   });
 

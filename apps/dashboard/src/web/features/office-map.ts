@@ -97,7 +97,7 @@ ${sharedOfficeEase.toString()}
 ${sharedOfficeSatellitePos.toString()}
 ${sharedOfficeTweenPos.toString()}
 function prefersReducedMotion() {
-  try { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
+  try { return document.documentElement.dataset.motion === 'reduce' || matchMedia('(prefers-reduced-motion: reduce)').matches; }
   catch (e) { return false; }
 }
 // One small orbiting circle per live subagent (Agent/Task tool call), spread

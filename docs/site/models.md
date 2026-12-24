@@ -19,13 +19,15 @@ If the model you asked for is not available, Claude Code may answer with another
 
 ## What one firing may spend
 
-The Fly bar starts at {{budget}} per firing. That is the limit for Sonnet, and it is adjusted for the price of each model:
+The Fly bar starts at {{budget}} per firing. Every model stops there. If it stops with work that is not saved yet, it gets one short extension to finish and save it, and a more expensive model gets more for that:
 
-| Model | Limit when the Fly bar says {{budget}} |
+| Model | The most one firing may use when the Fly bar says {{budget}} |
 | --- | --- |
 {{caps}}
 
-So a firing on a more expensive model can cost more than the number you typed. To hold a whole flight to one sum, use **Stop at total $**.
+To hold a whole flight to one sum, extensions and reviews included, [set its total](limits.md#limit-one-flight-by-its-total).
+
+Not counted: short checks around a flight, such as sorting the task list. The limit for one firing also leaves out the review of its commit, which may use up to $0.50; a total counts it. Codex and Gemini do not report a price, so neither limit can stop them.
 
 These are list prices. On a subscription they are not a bill: they measure how much of your plan a firing used. With an API key they are close to what you pay.
 
@@ -33,12 +35,12 @@ These are list prices. On a subscription they are not a bill: they measure how m
 
 ## Set limits for one project
 
-Each project has a page of standing instructions, called its SOUL. Three lines in it change how that project flies:
+Each project has a page of standing instructions, called its SOUL. Three lines in it change how that project flies ([how to add one](limits.md#limit-one-project-for-good)):
 
 | Line | What it does |
 | --- | --- |
 | `Model: sonnet` | Always use this model here |
-| `Budget: $5` | Lower the limit for each firing |
+| `Budget: $5` | Lower the limit for each firing. The extension above comes on top |
 | `Turns: 60` | Lower the number of steps a firing may take |
 
 The budget and turn lines can only lower a limit, never raise it. The other lines are in the [Reference](reference.md#lines-for-one-project).
@@ -55,8 +57,8 @@ A model that is missing here still works: any other name is passed to Claude Cod
 
 ## Other ways to connect
 
-- **API key.** Set `ANTHROPIC_API_KEY` and choose the API key in the dashboard's Connect panel. You then pay per use.
+- **API key.** Open **Connect**, choose **API key**, paste the key and press **Save & verify**. It is stored on this computer only, and you then pay per use. A key in your environment is ignored.
 - **Amazon Bedrock, Google Vertex AI, or a compatible server.** Choose it in the same panel.
-- **Codex and Gemini.** Built, but tested only on recorded or hand-written output. Neither has flown with a real sign-in yet.
+- **Codex and Gemini.** Choose one under **Engine**, behind the gear in the Fly bar, and name its model. Built, but tested only on recorded or hand-written output. Neither has flown with a real sign-in yet.
 
 In subscription mode AUTOPILOT ignores an API key left in your environment, so it cannot bill you by accident.

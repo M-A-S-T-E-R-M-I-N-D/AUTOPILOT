@@ -75,7 +75,7 @@ describe('release EXECUTE button explains itself on hover/focus', () => {
     vi.restoreAllMocks();
   });
 
-  it('gives the "Cut release" button a data-tip matching its aria-label', async () => {
+  it('gives the "Cut release" button a data-tip, and leaves its visible words as its name', async () => {
     bootWithRelease({
       tagName: 'v1.2.0',
       currentVersion: '1.2.0',
@@ -87,7 +87,8 @@ describe('release EXECUTE button explains itself on hover/focus', () => {
     });
     const button = document.querySelector('[data-release-execute]');
     expect(button?.getAttribute('data-tip')).toBeTruthy();
-    expect(button?.getAttribute('data-tip')).toBe(button?.getAttribute('aria-label'));
+    expect(button?.hasAttribute('aria-label')).toBe(false);
+    expect(button?.textContent).toBe('Cut release v1.3.0');
     expect(button?.getAttribute('data-tip')).toContain('1.3.0');
   });
 });

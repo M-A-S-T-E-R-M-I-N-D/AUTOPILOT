@@ -59,10 +59,9 @@
  *    `@autopilot/store` import — is the next slice, once that gap has an
  *    actual fix (or an upstream Stryker issue confirms it).
  *
- * Both of the crash/config fixes below WERE required even for this narrow
- * scope, because Stryker's dry run still executes every test file matching
- * vitest.store.config.ts's `include` (all of packages/store/test/), not just
- * the ones covering mutated files.
+ * Stryker's dry run executes every test file matching vitest.store.config.ts's
+ * `include`, not just the ones covering mutated files, so that list names the
+ * tests of the two mutated files and nothing that opens the database.
  *
  * @type {import('@stryker-mutator/api/core').PartialStrykerOptions}
  */

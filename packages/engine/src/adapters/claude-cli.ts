@@ -24,6 +24,7 @@ import {
   type GuardDenialDetail,
   type WebSearchAudit,
 } from '../stream.js';
+import { latestRateLimit, rateLimitFromEvent, type RateLimitReading } from '../rate-limit.js';
 
 function strOrNull(v: unknown): string | null {
   return typeof v === 'string' ? v : null;
@@ -547,6 +548,8 @@ export interface StreamingClaudeCliOptions extends ClaudeCliOptions {
   /** Called for each WebSearch the agent issues, with the untruncated query
    *  (THREAT-MODEL T6 — the flight persists it as a `web-search` audit row). */
   readonly onWebSearch?: (search: WebSearchAudit) => void;
+  /** Called for each reading of the account limit (`rate-limit.ts`). */
+  readonly onRateLimit?: (reading: RateLimitReading) => void;
 }
 
 /**
@@ -681,6 +684,7 @@ export class StreamingClaudeCliModel implements ModelPort {
       let assistantTurns = 0;
       let guardDenials = 0;
       const guardDenialDetails: GuardDenialDetail[] = [];
+      let rateLimit: RateLimitReading | null = null;
 
       const onLine = (line: string): void => {
         const event = parseStreamLine(line);
@@ -708,6 +712,11 @@ export class StreamingClaudeCliModel implements ModelPort {
         // (measured 2026-09-17).
         guardDenialDetails.push(...details);
         guardDenials += details.length;
+        const limit = rateLimitFromEvent(event);
+        if (limit !== null) {
+          rateLimit = latestRateLimit(rateLimit, limit);
+          this.opts.onRateLimit?.(limit);
+        }
         if (isResultEvent(event)) result = event;
       };
 
@@ -791,6 +800,7 @@ export class StreamingClaudeCliModel implements ModelPort {
           // The wire's own count and this process's own clock ride along
           // even with an envelope — see ModelResponse.observed.
           observed: { turns: assistantTurns, elapsedMs },
+          ...(rateLimit !== null ? { rateLimit } : {}),
         });
       });
     });

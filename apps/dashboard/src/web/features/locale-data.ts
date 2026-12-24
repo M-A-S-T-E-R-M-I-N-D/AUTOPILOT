@@ -24,6 +24,23 @@
  */
 import { STRINGS } from '@autopilot/tokens';
 
+/**
+ * Core's `fmtAgo` in Hebrew ("5m ago" → "לפני 5 דק׳"). It wraps core's own
+ * function from here, so an English reader pays nothing for it, and every
+ * caller — the masthead, the flight log, the round — follows at once.
+ */
+export const HEBREW_AGO_JS = `
+var fmtAgoEnglish = fmtAgo;
+var AGO_UNITS_HE = { s: 'שנ׳', m: 'דק׳', h: 'שע׳', d: 'ימים' };
+fmtAgo = function (ts) {
+  var text = fmtAgoEnglish(ts);
+  if (document.documentElement.lang !== 'he') return text;
+  if (text === '1d ago') return 'לפני יום';
+  var parts = /^([0-9]+)([smhd])/.exec(text);
+  return parts ? 'לפני ' + parts[1] + ' ' + AGO_UNITS_HE[parts[2]] : 'הרגע';
+};
+`.trim();
+
 /** Every locale's table except English, which core already carries. */
 export function localeDataJs(): string {
   const nonEnglish = Object.fromEntries(
@@ -32,6 +49,7 @@ export function localeDataJs(): string {
   const json = JSON.stringify(nonEnglish);
   return `
 Object.assign(STRINGS, ${json});
+${HEBREW_AGO_JS}
 translateDom(document.documentElement.lang || 'en');
 `.trim();
 }

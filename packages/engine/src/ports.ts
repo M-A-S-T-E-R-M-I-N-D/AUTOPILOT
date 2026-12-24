@@ -12,6 +12,7 @@
 import type { Severity } from '@autopilot/store';
 import type { FiringRecord, GateCheckResult } from './telemetry.js';
 import type { GuardDenialDetail } from './stream.js';
+import type { RateLimitReading } from './rate-limit.js';
 
 export type { GateCheckResult } from './telemetry.js';
 
@@ -127,6 +128,12 @@ export interface ModelResponse {
    * rather than becoming `0`.
    */
   readonly observed?: { readonly turns?: number; readonly elapsedMs: number };
+  /**
+   * The account limit this attempt ran under, in the CLI's own words
+   * (`rate-limit.ts`): when a dry quota killed the attempt, this says when it
+   * resets. Absent for a driver or a sign-in that is not told.
+   */
+  readonly rateLimit?: RateLimitReading;
 }
 
 /**
@@ -322,7 +329,13 @@ export type CommitReview =
       readonly costUsd: number | null;
       readonly findings: readonly CommitReviewFinding[];
     }
-  | { readonly status: 'skipped'; readonly reason: string };
+  | {
+      readonly status: 'skipped';
+      readonly reason: string;
+      /** What a call that gave no usable review still cost. Absent when no call
+       *  was made, or when it named no price. */
+      readonly costUsd?: number;
+    };
 
 /**
  * Commit-time independent review — an optional firing capability: without

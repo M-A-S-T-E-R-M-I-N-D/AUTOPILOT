@@ -16,10 +16,16 @@
  * user-writable npm prefix, no admin needed) → run-through-`corepack pnpm`
  * as a last resort — with explicit guidance only when every rung fails.
  */
-import { execSync } from 'node:child_process';
+import { execFileSync, execSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  MIN_VERSION_SOURCE,
+  claudeCheck,
+  parseMinClaudeVersion,
+  probeClaude,
+} from './setup-claude.mjs';
 
 const ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
@@ -172,19 +178,34 @@ function checkDependencies(pnpmInvoke) {
   return { name: 'dependencies', ok, detail: ok ? 'installed' : `run: ${pnpmInvoke} install` };
 }
 
-/** @returns {Check} */
+/** Prints `claude --version`; throws when it cannot be started. */
+function runClaudeVersion(inShell) {
+  const options = { encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] };
+  return inShell
+    ? execSync('claude --version', options)
+    : execFileSync('claude', ['--version'], options);
+}
+
+/** The version takeoff asks for; null when the source is not there to read. */
+function minClaudeVersion() {
+  try {
+    return parseMinClaudeVersion(readFileSync(join(ROOT, MIN_VERSION_SOURCE), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+/** npm's copy cannot fly on Windows, so there setup only says how to install.
+ *  @returns {Check} */
 function checkClaudeCli() {
-  let ok = trySilent('claude --version');
-  if (!ok) {
+  const probe = () => probeClaude(runClaudeVersion, IS_WINDOWS);
+  let answer = probe();
+  if (answer.kind === 'missing' && !IS_WINDOWS) {
     console.log('Claude Code CLI not found — installing via npm...');
     tryLoud('npm install -g @anthropic-ai/claude-code');
-    ok = trySilent('claude --version');
+    answer = probe();
   }
-  return {
-    name: 'claude-cli',
-    ok,
-    detail: ok ? 'available' : 'run: npm install -g @anthropic-ai/claude-code',
-  };
+  return claudeCheck(answer, minClaudeVersion());
 }
 
 /** @param {Check[]} checks */
@@ -227,7 +248,7 @@ function main() {
     console.log(`${START_HINT} (or \`pnpm dashboard:start\`).`);
   } else {
     console.log('\nCore setup is done. The Claude Code CLI is optional for setup but required');
-    console.log('to fly a repo — install it manually, then run `claude` once to log in.');
+    console.log('to fly a repo: do what its line above says, then run `claude` once to log in.');
   }
 }
 

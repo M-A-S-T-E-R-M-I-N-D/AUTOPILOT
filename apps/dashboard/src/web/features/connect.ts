@@ -76,7 +76,7 @@ function connectInit() {
   if (ghReport) {
     ghReport.addEventListener('toggle', function () {
       if (ghReport.open && typeof ghReport.scrollIntoView === 'function') {
-        ghReport.scrollIntoView({ block: 'start', behavior: 'smooth' });
+        ghReport.scrollIntoView({ block: 'start' });
       }
     });
   }

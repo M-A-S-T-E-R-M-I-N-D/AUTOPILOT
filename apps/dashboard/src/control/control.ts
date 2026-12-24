@@ -11,12 +11,21 @@ import {
   writeFileSync,
   rmSync,
 } from 'node:fs';
+import { uptime } from 'node:os';
 import { join } from 'node:path';
 import { serializeState, parseState, classifyStatus, isSafePid } from './state.js';
-import type { ControlConfig, StatusResult, DashboardState, DoctorCheck } from './types.js';
+import type {
+  ControlConfig,
+  StatusResult,
+  StopResult,
+  DashboardState,
+  DoctorCheck,
+} from './types.js';
 import { otlpConfigFromEnv } from '../flight/otlp.js';
-import { forceKillProcess, STOP_GRACE_MS } from '../flight/spawn-flight.js';
+import { STOP_GRACE_MS } from '../flight/spawn-flight.js';
 import { findPortOwnerPid } from './port-owner.js';
+import { inspectPort, portTakenLines, type InspectPort } from './port-check.js';
+import { commandLineOf, isAnyServer, killServer, runsServerEntry } from './server-process.js';
 
 const STOPPED: StatusResult = { state: 'stopped', pid: null, port: null, url: null };
 
@@ -40,15 +49,35 @@ function assertNotInFlight(): void {
   if (process.env['AUTOPILOT_FLIGHT'] === '1') throw new Error(FLIGHT_GUARD_MESSAGE);
 }
 
+/** How the control learns whose a process or a port is; tests replace them. */
+export interface ControlProbes {
+  readonly inspectPort: InspectPort;
+  readonly commandLineOf: (pid: number) => string | null;
+  readonly uptimeSeconds: () => number;
+}
+
+const REAL_PROBES: ControlProbes = { inspectPort, commandLineOf, uptimeSeconds: uptime };
+
+/** The recorded server while its process lives. `isCertain` is false when the
+ *  system would not say what that process is: then it is never signalled. */
+interface LiveRecord {
+  readonly record: DashboardState;
+  readonly isCertain: boolean;
+}
+
 /**
  * Safe lifecycle control for the read-only dashboard (start/stop/status/restart/
  * doctor). Security posture: spawns only the LOCAL built server via an argv array
- * (no shell, no remote), signals ONLY the positive-integer pid recorded in our own
- * state file (never a group / arbitrary pid), and reads the record defensively.
+ * (no shell, no remote), signals ONLY a process that is proved to be an AUTOPILOT
+ * dashboard (the recorded one, or the one that answers as such on our port), and
+ * reads the record defensively.
  */
 export class DashboardControl {
   private readonly statePath: string;
   private readonly logPath: string;
+  /** The process this instance started or has already checked, so a watchdog
+   *  that asks every few seconds does not repeat the check. */
+  private verified: { readonly pid: number; readonly at: number } | null = null;
 
   constructor(
     private readonly config: ControlConfig,
@@ -58,10 +87,11 @@ export class DashboardControl {
      *  depending on a real OS process ignoring SIGTERM, which Windows can't
      *  even produce (`process.kill(pid, 'SIGTERM')` unconditionally
      *  terminates there, same as SIGKILL). */
-    private readonly forceKill: (pid: number) => void = forceKillProcess,
+    private readonly forceKill: (pid: number) => void = killServer,
     /** PORT-SQUATTER FALLBACK seam (BUG web-mto5bxd1-x00maq) — tests inject a
      *  stub instead of depending on a real `netstat`/`lsof` probe. */
     private readonly findPortOwner: (port: number) => number | null = findPortOwnerPid,
+    private readonly probes: ControlProbes = REAL_PROBES,
   ) {
     this.statePath = join(config.stateDir, 'dashboard.json');
     this.logPath = join(config.stateDir, 'dashboard.log');
@@ -90,10 +120,59 @@ export class DashboardControl {
     rmSync(this.statePath, { force: true });
   }
 
-  status(): StatusResult {
+  /** Not for ever: the number may pass to another program between two looks. */
+  private static readonly VERIFIED_MS = 60_000;
+
+  private isVouched(pid: number): boolean {
+    if (this.verified?.pid !== pid) return false;
+    return this.now() - this.verified.at < DashboardControl.VERIFIED_MS;
+  }
+
+  private vouchFor(pid: number): void {
+    this.verified = { pid, at: this.now() };
+  }
+
+  /** Is the recorded process our server? A number alone is no proof: after the
+   *  server ended (a reboot, a crash) the system gives it to other programs. */
+  private identify(record: DashboardState): 'ours' | 'other' | 'unknown' {
+    if (this.findPortOwner(record.port) === record.pid) return 'ours';
+    // Nothing that was started before the last boot can still run. Asked after
+    // the port, so a corrected clock cannot disown a server that serves.
+    const bootedAt = this.now() - this.probes.uptimeSeconds() * 1000;
+    if (record.startedAt < bootedAt) return 'other';
+    const commandLine = this.probes.commandLineOf(record.pid);
+    if (commandLine === null) return 'unknown';
+    return runsServerEntry(commandLine, this.config.serverEntry) ? 'ours' : 'other';
+  }
+
+  private liveRecord(): LiveRecord | null {
     const record = this.read();
-    const alive = record !== null && this.pidAlive(record.pid);
-    const state = classifyStatus(record !== null, alive);
+    if (record === null) return null;
+    if (!this.pidAlive(record.pid)) return null;
+    if (this.isVouched(record.pid)) return { record, isCertain: true };
+    const identity = this.identify(record);
+    if (identity === 'other') return null;
+    if (identity === 'ours') this.vouchFor(record.pid);
+    return { record, isCertain: identity === 'ours' };
+  }
+
+  /** The recorded server, or null when none runs. Throws when its process is
+   *  alive but could be anybody's: whoever calls this is about to signal it. */
+  private serverToSignal(): DashboardState | null {
+    const live = this.liveRecord();
+    if (live === null) return null;
+    if (live.isCertain) return live.record;
+    throw new Error(
+      `refused: process ${live.record.pid} is recorded as the dashboard, but the system does not ` +
+        'say what it is, so it was not stopped. If it is the dashboard, end it yourself. ' +
+        `If it is not, delete ${this.statePath} and try again.`,
+    );
+  }
+
+  status(): StatusResult {
+    const hasRecord = this.read() !== null;
+    const record = this.liveRecord()?.record;
+    const state = classifyStatus(hasRecord, record !== undefined);
     if (state === 'stale') this.clear();
     if (state === 'running' && record) {
       return { state, pid: record.pid, port: record.port, url: `http://127.0.0.1:${record.port}` };
@@ -134,6 +213,7 @@ export class DashboardControl {
       throw new Error('failed to start the dashboard server (no pid)');
     }
     child.unref();
+    this.vouchFor(pid);
 
     const state: DashboardState = { pid, port: this.config.port, startedAt: this.now() };
     writeFileSync(this.statePath, serializeState(state));
@@ -161,22 +241,31 @@ export class DashboardControl {
    * never keeps the dashboard alive on its own, and it is a no-op once the
    * pid is confirmed gone.
    */
-  stop(): StatusResult {
+  stop(): StopResult {
     assertNotInFlight();
-    const record = this.read();
-    if (record && this.pidAlive(record.pid)) {
-      const pid = record.pid;
-      try {
-        process.kill(pid, 'SIGTERM'); // only ever our recorded, positive pid
-      } catch {
-        /* already gone */
-      }
+    const pid = this.serverToSignal()?.pid ?? null;
+    if (pid !== null) {
+      this.askToEnd(pid);
       setTimeout(() => {
         if (this.pidAlive(pid)) this.forceKill(pid);
       }, STOP_GRACE_MS).unref();
     }
     this.clear();
-    return STOPPED;
+    return { ...STOPPED, stoppedPid: pid };
+  }
+
+  /** Waits until a stopped server is really gone, by force if it must. The
+   *  timer in `stop()` cannot do that for the CLI, which exits before it runs. */
+  confirmStopped(pid: number): Promise<boolean> {
+    return this.confirmDead(pid, STOP_GRACE_MS);
+  }
+
+  private askToEnd(pid: number): void {
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      /* already gone */
+    }
   }
 
   /** Poll interval while `restart()` waits for the OLD pid to actually exit
@@ -243,32 +332,53 @@ export class DashboardControl {
    * cannot confirm won't collide.
    *
    * Even a confirmed-dead recorded pid doesn't guarantee the port is free:
-   * the RUNBOOK "stale server" gap (docs/RUNBOOK.md #2) — a process this
+   * the RUNBOOK "stale server" gap (docs/RUNBOOK.md #2) — a server this
    * control never tracked (a plain `pnpm dashboard`, a crashed IDE task) can
-   * squat the same port invisibly. `findPortOwner` catches that case too,
-   * killing whoever is actually LISTENING there before `start()` binds.
+   * hold the same port invisibly. `replaceStaleServer` ends that one too, but
+   * only a server that answers as an AUTOPILOT dashboard: anything else on the
+   * port is a program of the person's own, and restart refuses instead.
    */
-  async restart(): Promise<StatusResult> {
+  async restart(say: (line: string) => void = () => {}): Promise<StatusResult> {
     assertNotInFlight();
-    const record = this.read();
-    const oldPid = record && this.pidAlive(record.pid) ? record.pid : null;
-    const port = record?.port ?? this.config.port;
+    const own = this.serverToSignal();
+    const isOwnPort = own?.port === this.config.port;
+    // When our server is not the one on the port, a refusal must come before
+    // our server is stopped, or the person is left with no dashboard at all.
+    if (!isOwnPort) await this.replaceStaleServer(say);
     this.stop();
-    if (oldPid !== null) {
-      const dead = await this.confirmDead(oldPid, STOP_GRACE_MS);
-      if (!dead) {
-        throw new Error(
-          `restart refused: the previous dashboard server (pid ${oldPid}) is still running ` +
-            'after SIGTERM and a forceful kill — see docs/RUNBOOK.md before restarting.',
-        );
-      }
+    if (own !== null && !(await this.confirmDead(own.pid, STOP_GRACE_MS))) {
+      throw new Error(
+        `restart refused: the previous dashboard server (pid ${own.pid}) is still running ` +
+          'after SIGTERM and a forceful kill — see docs/RUNBOOK.md before restarting.',
+      );
     }
-    const squatter = this.findPortOwner(port);
-    if (squatter !== null && squatter !== oldPid) {
-      this.forceKill(squatter);
-      await this.waitForExit(squatter, DashboardControl.FORCE_KILL_CONFIRM_MS);
-    }
+    if (isOwnPort) await this.replaceStaleServer(say);
     return this.start();
+  }
+
+  private async replaceStaleServer(say: (line: string) => void): Promise<void> {
+    const { port } = this.config;
+    const holder = await this.probes.inspectPort(port);
+    if (holder.kind === 'free') return;
+    if (holder.kind !== 'autopilot' || holder.pid === null) {
+      throw new Error(portTakenLines(port, holder).join('\n'));
+    }
+    if (!isAnyServer(this.probes.commandLineOf(holder.pid))) {
+      const stranger = { kind: 'other', pid: holder.pid } as const;
+      throw new Error(portTakenLines(port, stranger).join('\n'));
+    }
+    // SIGTERM first: the forced kill takes the whole process tree on Windows,
+    // and a flight that this server launched must outlive it.
+    this.askToEnd(holder.pid);
+    // The port is the proof: a server of another account looks gone from here.
+    const isGone = await this.confirmDead(holder.pid, STOP_GRACE_MS);
+    if (!isGone || (await this.probes.inspectPort(port)).kind !== 'free') {
+      throw new Error(
+        `restart refused: an older AUTOPILOT server (process ${holder.pid}) holds port ${port} ` +
+          'and could not be stopped. End that process yourself, then restart again.',
+      );
+    }
+    say(`Stopped an older AUTOPILOT server (process ${holder.pid}).`);
   }
 
   doctor(): DoctorCheck[] {

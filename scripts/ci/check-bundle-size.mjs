@@ -559,7 +559,11 @@ const CORE_GZIP_BUDGET = 77 * 1024;
 // the code that reads them. Measured 132298B raw against the 131072B line:
 // 1226 bytes over. About two KB of margin, as above. Gzip (35602B) stays
 // under PROJECT_GZIP_BUDGET untouched, with 238 bytes to spare.
-const PROJECT_RAW_BUDGET = 131 * 1024;
+// Then project raw 131->133KB (2026-12-24): the landing and mirror panels name
+// the next step for a newcomer in plain words, and their English keys head
+// /project.js. Measured 134410B raw against the 134144B line: 266 bytes over.
+// About two KB of margin, as above; gzip untouched.
+const PROJECT_RAW_BUDGET = 133 * 1024;
 const PANELS_RAW_BUDGET = 255 * 1024;
 // Then gzip 41→42KB (2026-09-12) for EPIC 0021 slice 6 (the context rail client) — measured 41.2KB gzip.
 // Then gzip 42→43KB (2026-09-12) for EPIC 0021 slice 4 (the Keeper queue) — measured 42.9KB gzip.
@@ -633,8 +637,11 @@ const PANELS_GZIP_BUDGET = 78 * 1024;
 // about ten KB of raw at the measured 0.30 ratio. This chunk is deferred and
 // fetched only for a non-English locale, so its line is a runaway tripwire,
 // not a per-string tax on anyone's first load.
-const LOCALES_RAW_BUDGET = 96 * 1024;
-const LOCALES_GZIP_BUDGET = 29 * 1024;
+// Then raw 96->102KB and gzip 29->31KB (2026-12-24): the lines about the Claude
+// account and the Hebrew of the newcomer repairs. Measured 101999B raw against
+// the 98304B line; still fetched only for a non-English locale.
+const LOCALES_RAW_BUDGET = 102 * 1024;
+const LOCALES_GZIP_BUDGET = 31 * 1024;
 // THE WHAT'S NEW CHUNK (2026-09-24): /whats-new.js carries the once-per-
 // version message and its own English and Hebrew strings, so neither
 // full chunk grows. Measured 8.2KB raw / 3.3KB gzip at introduction.

@@ -17,10 +17,60 @@
  */
 export const FLY_MAX_TURNS = 120;
 
+/** What the launch arguments ask for: the most one firing may use and, when the
+ *  person set one, the most the whole flight may. */
+export interface LaunchBudgets {
+  readonly perFiringUsd: number;
+  readonly totalUsd?: number;
+}
+
+/** Reads the two budget arguments. The total is the person's own limit, so a
+ *  firing that asks for more is lowered to it; the total is never raised. */
+export function launchBudgets(
+  perFiringArg: string | undefined,
+  totalArg: string | undefined,
+  limits: { readonly defaultUsd: number; readonly floorUsd: number },
+): LaunchBudgets {
+  const asked = Number(perFiringArg ?? limits.defaultUsd) || limits.defaultUsd;
+  if (totalArg === undefined) return { perFiringUsd: Math.max(limits.floorUsd, asked) };
+  const totalUsd = Math.max(limits.floorUsd, Number(totalArg) || asked);
+  return { perFiringUsd: Math.max(limits.floorUsd, Math.min(asked, totalUsd)), totalUsd };
+}
+
+/** Added before cents are cut off, so that a sum such as 1 - 0.3, which a
+ *  computer keeps as 0.69999…, still counts as 70 cents. */
+const ROUNDING_SLACK_CENTS = 1e-6;
+
+/** What a flight held to a total may still spend, in whole cents and never
+ *  below nothing. */
+export function leftOfTotal(spentSoFar: number, totalBudgetUsd: number): number {
+  const cents = (totalBudgetUsd - spentSoFar) * 100 + ROUNDING_SLACK_CENTS;
+  return Math.max(0, Math.floor(cents) / 100);
+}
+
+/**
+ * The most the sessions of the next firing may spend together. The review of its
+ * commit comes after them and is paid from the same total, so its cap is set
+ * aside first. With less than twice that left there is no room for both, so the
+ * sessions get as much as a review may use, and the two together may pass the
+ * total by what is missing. With no review, a cap of 0, that is all that is left.
+ */
+export function firingCeiling(
+  spentSoFar: number,
+  totalBudgetUsd: number,
+  reviewCapUsd: number,
+): number {
+  const left = leftOfTotal(spentSoFar, totalBudgetUsd);
+  const besideReview = leftOfTotal(spentSoFar + reviewCapUsd, totalBudgetUsd);
+  return Math.max(Math.min(left, reviewCapUsd), besideReview);
+}
+
 /**
  * TOTAL-SPEND mode's stop decision (the fly-bar budget toggle,
  * apps/dashboard/src/flight/runner.ts): once what's left of the operator's
  * target can no longer fund another per-firing budget, the flight is done.
+ * A dearer model may ask for more than that budget, so the firing that does
+ * fly is also held to {@link leftOfTotal} (`EngineConfig.firingCeilingUsd`).
  * Fixed-firings mode (no target set) never stops on this check — `loop.ts`'s
  * `maxIterations` owns that instead.
  */

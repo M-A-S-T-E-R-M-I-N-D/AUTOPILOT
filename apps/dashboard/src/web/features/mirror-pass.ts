@@ -174,15 +174,12 @@ function renderMirrorPassBody(body, items, canExecute, canExecuteDrift, canExecu
       runBtn.type = 'button';
       runBtn.setAttribute('data-i18n', 'mirrorPassExecute');
       runBtn.setAttribute('data-mirror-pass-execute', pid);
-      // i18n (board web-msnsndki-dz3vn1): the tip IS the accessible name, so
-      // one key rides both sweeps; the English literal stays as the
-      // byte-identical default and the translateDom() below repaints both.
+      // The visible words are the accessible name (WCAG 2.5.3: voice control
+      // finds a button by what it says), so the tip stays a tip only.
       var runTip =
         'Applies every reconcile finding above — closes or reopens issues and posts comments via gh.';
       runBtn.setAttribute('data-tip', runTip);
       runBtn.setAttribute('data-i18n-tip', 'mirrorPassExecuteTip');
-      runBtn.setAttribute('aria-label', runTip);
-      runBtn.setAttribute('data-i18n-aria', 'mirrorPassExecuteTip');
       actions.appendChild(runBtn);
     }
     if (canExecuteDrift) {
@@ -195,8 +192,6 @@ function renderMirrorPassBody(body, items, canExecute, canExecuteDrift, canExecu
         'Files a new GitHub issue for every doc-vs-tree drift finding above, skipping any that already have one open.';
       driftBtn.setAttribute('data-tip', driftTip);
       driftBtn.setAttribute('data-i18n-tip', 'mirrorPassDriftExecuteTip');
-      driftBtn.setAttribute('aria-label', driftTip);
-      driftBtn.setAttribute('data-i18n-aria', 'mirrorPassDriftExecuteTip');
       actions.appendChild(driftBtn);
     }
     if (canExecuteLandingNote) {
@@ -209,8 +204,6 @@ function renderMirrorPassBody(body, items, canExecute, canExecuteDrift, canExecu
         'Posts a landing-note comment on every already-closed issue above that is missing one.';
       landingNoteBtn.setAttribute('data-tip', landingNoteTip);
       landingNoteBtn.setAttribute('data-i18n-tip', 'mirrorPassLandingNoteExecuteTip');
-      landingNoteBtn.setAttribute('aria-label', landingNoteTip);
-      landingNoteBtn.setAttribute('data-i18n-aria', 'mirrorPassLandingNoteExecuteTip');
       actions.appendChild(landingNoteBtn);
     }
     if (canExecuteStaleClaim) {
@@ -223,8 +216,6 @@ function renderMirrorPassBody(body, items, canExecute, canExecuteDrift, canExecu
         'Unassigns every claimed pool issue above whose assignee has gone quiet past the reap threshold.';
       staleClaimBtn.setAttribute('data-tip', staleClaimTip);
       staleClaimBtn.setAttribute('data-i18n-tip', 'mirrorPassStaleClaimExecuteTip');
-      staleClaimBtn.setAttribute('aria-label', staleClaimTip);
-      staleClaimBtn.setAttribute('data-i18n-aria', 'mirrorPassStaleClaimExecuteTip');
       actions.appendChild(staleClaimBtn);
     }
     if (canExecutePriorityFollow) {
@@ -237,8 +228,6 @@ function renderMirrorPassBody(body, items, canExecute, canExecuteDrift, canExecu
         'Pins every board task above to the priority band its maintainer-set GitHub label already carries.';
       priorityFollowBtn.setAttribute('data-tip', priorityFollowTip);
       priorityFollowBtn.setAttribute('data-i18n-tip', 'mirrorPassPriorityFollowExecuteTip');
-      priorityFollowBtn.setAttribute('aria-label', priorityFollowTip);
-      priorityFollowBtn.setAttribute('data-i18n-aria', 'mirrorPassPriorityFollowExecuteTip');
       actions.appendChild(priorityFollowBtn);
     }
     body.appendChild(actions);

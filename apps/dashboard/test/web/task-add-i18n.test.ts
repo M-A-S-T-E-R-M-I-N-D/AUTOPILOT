@@ -93,7 +93,7 @@ describe('Tasks "Add a task" form i18n (board web-msnsndki-dz3vn1)', () => {
     vi.restoreAllMocks();
   });
 
-  it('tags the label, placeholder, button, and button tip/aria with STRINGS keys present in every locale', async () => {
+  it('tags the label, placeholder, button, and button tip with STRINGS keys present in every locale', async () => {
     boot();
     await vi.advanceTimersByTimeAsync(1);
 
@@ -106,7 +106,6 @@ describe('Tasks "Add a task" form i18n (board web-msnsndki-dz3vn1)', () => {
     expect(input?.getAttribute('data-i18n-placeholder')).toBe('taskNewPlaceholder');
     expect(btn?.getAttribute('data-i18n')).toBe('taskAdd');
     expect(btn?.getAttribute('data-i18n-tip')).toBe('taskAddTip');
-    expect(btn?.getAttribute('data-i18n-aria')).toBe('taskAddTip');
 
     expectKeyInEveryLocale(label?.getAttribute('data-i18n') ?? null);
     expectKeyInEveryLocale(input?.getAttribute('data-i18n-placeholder') ?? null);
@@ -120,7 +119,7 @@ describe('Tasks "Add a task" form i18n (board web-msnsndki-dz3vn1)', () => {
     expect(btn?.getAttribute('data-tip')).toBe(STRINGS.en.taskAddTip);
   });
 
-  it('switching to Hebrew translates the form and keeps the button tip equal to its aria-label', async () => {
+  it('switching to Hebrew translates the form and leaves the visible word as the button name', async () => {
     boot();
     await vi.advanceTimersByTimeAsync(1);
 
@@ -135,8 +134,7 @@ describe('Tasks "Add a task" form i18n (board web-msnsndki-dz3vn1)', () => {
     expect(input?.getAttribute('placeholder')).toBe(STRINGS.he.taskNewPlaceholder);
     expect(btn?.textContent).toBe(STRINGS.he.taskAdd);
     expect(btn?.getAttribute('data-tip')).toBe(STRINGS.he.taskAddTip);
-    // task-add-button-tooltip.test.ts's accessibility contract: tip === aria-label.
-    expect(btn?.getAttribute('aria-label')).toBe(btn?.getAttribute('data-tip'));
+    expect(btn?.hasAttribute('aria-label')).toBe(false);
     // The Hebrew table actually translates rather than mirroring English.
     expect(STRINGS.he.taskNewLabel).not.toBe(STRINGS.en.taskNewLabel);
     expect(STRINGS.he.taskAddTip).not.toBe(STRINGS.en.taskAddTip);

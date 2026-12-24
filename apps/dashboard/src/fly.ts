@@ -205,6 +205,9 @@ import { isHumanClosedTask, CLAIMED_TASK_PROMPT_NOTE } from './flight/claim-cont
 import { planLaunchSync } from './flight/lane-freshness.js';
 import { inboxTaskNote, triageInboxEntries } from './flight/inbox-triage.js';
 import {
+  launchBudgets,
+  firingCeiling,
+  leftOfTotal,
   totalBudgetExhausted,
   FLY_MAX_TURNS,
   cliTimeoutMsFromEnv,
@@ -262,6 +265,7 @@ import {
   proveGuard,
   withGuardProbeFile,
 } from './flight/guard-proof.js';
+import { recordUsageLimit, USAGE_LIMIT_FILE } from './flight/usage-limit.js';
 import { deriveWorktreePlan } from './flight/worktree.js';
 import {
   claimableCandidates,
@@ -332,6 +336,9 @@ const FLY_BUDGET_USD = 2;
 /** The per-firing floor: under it a firing cannot reach a commit, so neither
  *  the fly bar's figure nor a project's own `Budget:` SOUL line goes below. */
 const FLY_BUDGET_FLOOR_USD = 0.5;
+/** The most one commit review may use, and one merge-escalation agent. */
+const COMMIT_REVIEW_CAP_USD = 0.5;
+const MERGE_AGENT_CAP_USD = 3;
 /** How many recent commits the REPO-MAP digest's "recent focus" tally scans. */
 const REPO_MAP_COMMIT_WINDOW = 30;
 /** How many hot files the REPO-MAP digest surfaces (largest first). */
@@ -349,18 +356,14 @@ async function main(): Promise<void> {
   const firings = Math.max(1, Number(process.argv[3] ?? DEFAULT_FIRINGS) || DEFAULT_FIRINGS);
   // PER-FIRING budget, uncapped above the floor — the founder's explicit call
   // (spend decisions are the operator's): each firing gets the full amount.
-  const budgetUsd = Math.max(
-    FLY_BUDGET_FLOOR_USD,
-    Number(process.argv[4] ?? FLY_BUDGET_USD) || FLY_BUDGET_USD,
-  );
   // TOTAL-SPEND mode (dashboard's fly-bar budget toggle): argv[5] present means
   // "keep firing until the remaining budget can't fund another firing" instead
   // of stopping at the fixed `firings` count (see FlightRunner.start()).
-  const totalBudgetArg = process.argv[5];
-  const totalBudgetUsd =
-    totalBudgetArg !== undefined
-      ? Math.max(budgetUsd, Number(totalBudgetArg) || budgetUsd)
-      : undefined;
+  const { perFiringUsd: budgetUsd, totalUsd: totalBudgetUsd } = launchBudgets(
+    process.argv[4],
+    process.argv[5],
+    { defaultUsd: FLY_BUDGET_USD, floorUsd: FLY_BUDGET_FLOOR_USD },
+  );
   if (!existsSync(target)) {
     out(`target folder not found: ${target}`);
     process.exitCode = 1;
@@ -1338,6 +1341,8 @@ async function main(): Promise<void> {
     // flight goes (onFiringComplete, below) — the same number the dashboard's
     // firingStats() sums, just scoped to this flight instead of project lifetime.
     let spentSoFar = 0;
+    // Kept apart: a total of one firing would otherwise be used up before it.
+    let guardProofUsd = 0;
     // A contribution is ONE firing, also when the quota killed it: the loop
     // would wait such a firing out and fly it again on a fresh budget.
     let hasContributionFlown = false;
@@ -1650,7 +1655,7 @@ async function main(): Promise<void> {
                   primaryModel: reviewModel,
                   effort: reviewEffort,
                   maxTurns: 2,
-                  maxBudgetUsd: 0.5,
+                  maxBudgetUsd: COMMIT_REVIEW_CAP_USD,
                   allowedTools: TOOL_LESS_ALLOWED_TOOLS,
                   disallowedTools: TOOL_LESS_DISALLOWED_TOOLS,
                 },
@@ -1712,6 +1717,8 @@ async function main(): Promise<void> {
         auth,
         onActivity,
         onWebSearch: recordWebSearch,
+        onRateLimit: (reading) =>
+          recordUsageLimit(join(dirname(dbPath), USAGE_LIMIT_FILE), reading, Date.now()),
         settingsPath: guardSettingsPath,
         // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
         // invocation's child pid so a future startup's sweepStale can
@@ -1746,12 +1753,18 @@ async function main(): Promise<void> {
             undefined,
             GUARD_PROOF_CAPS,
           );
+          guardProofUsd += response.envelope?.costUsd ?? 0;
           return { response, activities };
         },
         // Codex has no file-reading tool: its shell is the only way out.
         engineRoute.engine === 'codex' ? ['shell'] : undefined,
       ),
     );
+    if (guardProof.outOfQuota === true) {
+      out(`⛔ No usage left for a flight: ${guardProof.reason}. Fire again after that.`);
+      process.exitCode = 1;
+      return;
+    }
     if (!guardProof.ok) {
       refuseUnguarded(guardProof.reason);
       return;
@@ -2010,6 +2023,17 @@ async function main(): Promise<void> {
           ...(routedModel !== undefined
             ? { maxBudgetUsd: firingBudgetForModel(firingBudgetUsd, routedModel, isContribution) }
             : {}),
+          // And never above what is left of a total. Codex and Gemini report no
+          // price, so there is nothing to hold them to (see budgetLine).
+          ...(totalBudgetUsd !== undefined && engineRoute.engine === 'claude'
+            ? {
+                firingCeilingUsd: firingCeiling(
+                  spentSoFar + guardProofUsd,
+                  totalBudgetUsd,
+                  reviewer === undefined ? 0 : COMMIT_REVIEW_CAP_USD,
+                ),
+              }
+            : {}),
         };
       },
       sleep: () => Promise.resolve(),
@@ -2034,7 +2058,8 @@ async function main(): Promise<void> {
           });
           if (said !== undefined) out(`  ♪ ${said}`);
         }
-        spentSoFar += outcome.record.costUsd ?? 0;
+        spentSoFar += outcome.chargedUsd ?? outcome.record.costUsd ?? 0;
+        spentSoFar += outcome.record.review?.costUsd ?? 0;
         // SAFETY-II NEAR-MISS RITUAL: this firing's own weak signals, folded
         // into the flight-level accumulators declared above.
         flightGuardDenials += outcome.record.guardDenials ?? 0;
@@ -2583,6 +2608,16 @@ async function main(): Promise<void> {
         if (isContribution) {
           return { ok: false, details: 'a contribution pays for no merge-escalation agent' };
         }
+        const agentCapUsd =
+          totalBudgetUsd === undefined
+            ? MERGE_AGENT_CAP_USD
+            : Math.min(
+                MERGE_AGENT_CAP_USD,
+                leftOfTotal(spentSoFar + guardProofUsd, totalBudgetUsd),
+              );
+        if (agentCapUsd < FLY_BUDGET_FLOOR_USD) {
+          return { ok: false, details: 'the total is used up, so no merge-escalation agent ran' };
+        }
         out(
           '  🤖 sync-back conflict survived union/rerere/fast-forward — trying the merge-escalation agent (rung 4)…',
         );
@@ -2603,8 +2638,9 @@ async function main(): Promise<void> {
           // the flight's full maxTurns/maxBudgetUsd ceiling.
           const resp = await model.invoke(config.primaryModel, prompt, undefined, {
             maxTurns: 15,
-            maxBudgetUsd: 3,
+            maxBudgetUsd: agentCapUsd,
           });
+          spentSoFar += resp.envelope?.costUsd ?? 0;
           if (resp.exitCode !== 0 || resp.envelope === null || resp.envelope.isError) {
             return {
               ok: false,

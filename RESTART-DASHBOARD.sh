@@ -5,13 +5,19 @@
 set -u
 cd "$(dirname "$0")"
 
-if ! command -v pnpm >/dev/null 2>&1; then
+# corepack comes with Node and runs pnpm even where nothing can be installed
+# into Node's own folders without root.
+if command -v pnpm >/dev/null 2>&1; then
+  run_pnpm() { pnpm "$@"; }
+elif command -v corepack >/dev/null 2>&1; then
+  run_pnpm() { corepack pnpm "$@"; }
+else
   echo "  pnpm was not found on PATH. Run ./SETUP.sh once -- it installs pnpm without admin rights."
   exit 1
 fi
 
 echo "Rebuilding AUTOPILOT..."
-pnpm run build
+run_pnpm run build
 if [ $? -ne 0 ]; then
   echo
   echo "  BUILD FAILED -- see the errors above. The dashboard was not restarted."
@@ -20,4 +26,6 @@ fi
 
 echo
 node apps/dashboard/dist/control/cli.js restart
+status=$?
 echo
+exit $status

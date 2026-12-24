@@ -52,4 +52,23 @@ describe('findPortOwnerPid', () => {
     expect(findPortOwnerPid(4317, 'win32', run)).toBeNull();
     expect(findPortOwnerPid(4317, 'linux', run)).toBeNull();
   });
+
+  it('names the process on 127.0.0.1, not one that has the same port on another address', () => {
+    const run = vi
+      .fn()
+      .mockReturnValue(
+        [
+          '  TCP    0.0.0.0:4317           0.0.0.0:0              LISTENING       10',
+          '  TCP    127.0.0.1:4317         0.0.0.0:0              LISTENING       20',
+          '  TCP    [::1]:4317             [::]:0                 LISTENING       30',
+        ].join('\r\n'),
+      );
+    expect(findPortOwnerPid(4317, 'win32', run)).toBe(20);
+    run.mockReturnValue('  TCP    [::1]:4317   [::]:0   LISTENING   30');
+    expect(findPortOwnerPid(4317, 'win32', run)).toBeNull();
+  });
+
+  it('names nobody when lsof lists several processes: it cannot say which one is meant', () => {
+    expect(findPortOwnerPid(4317, 'linux', () => '100\n200\n')).toBeNull();
+  });
 });

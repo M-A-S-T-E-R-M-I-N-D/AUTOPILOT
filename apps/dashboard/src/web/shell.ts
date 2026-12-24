@@ -1081,18 +1081,12 @@ function liveWorkerCard(c) {
   }
   // Per-action elapsed (EPIC 0020 "the legible surface", slice 4): a four-
   // minute ritual and a stalled one used to render identically — only the
-  // whole-firing elapsed counter existed, nothing timed THIS action. Stays
-  // English-only for now, same as the model/callsign chips above — no new
-  // STRINGS key needed for a first cut.
-  var actionElapsed = fmtElapsed(live.currentActionAt);
-  var actionElapsedEl = el('span', 'act-elapsed muted', actionElapsed);
+  // whole-firing elapsed counter existed, nothing timed THIS action. The
+  // time itself is its name; what it times is the tip, set by the sweep.
+  var actionElapsedEl = el('span', 'act-elapsed muted', fmtElapsed(live.currentActionAt));
   actionElapsedEl.setAttribute('data-elapsed-from', String(live.currentActionAt));
   actionElapsedEl.setAttribute('tabindex', '0');
-  actionElapsedEl.setAttribute(
-    'data-tip',
-    'how long this action has been running — a stalled one keeps climbing instead of completing',
-  );
-  actionElapsedEl.setAttribute('aria-label', 'running for ' + actionElapsed);
+  actionElapsedEl.setAttribute('data-i18n-tip', 'liveActionElapsedTip');
   actionLine.appendChild(actionElapsedEl);
   wrap.appendChild(actionLine);
   var countLabel = liveWorkerCountLabel(live.recentActions, live.recentActionsCapped);
@@ -1884,7 +1878,6 @@ function soulEditorPanel(projectId, soulText) {
   btn.disabled = true;
   var tip = 'Propose this text as the new live SOUL prompt — it only takes effect once you ratify it, same as an automated proposal';
   btn.setAttribute('data-tip', tip);
-  btn.setAttribute('aria-label', tip);
   form.appendChild(label);
   form.appendChild(textarea);
   form.appendChild(hint);
@@ -3545,38 +3538,34 @@ function tasksSection(c) {
     }
   }
   // Add a task — the human side of the board (source: dashboard).
-  var form = document.createElement('form');
-  form.className = 'task-add';
-  form.setAttribute('data-task-add', c.id);
-  var label = el('label', null, 'New task');
-  label.setAttribute('for', 'task-new-title');
-  label.setAttribute('data-i18n', 'taskNewLabel');
-  var input = document.createElement('input');
-  input.type = 'text';
-  input.id = 'task-new-title';
-  input.name = 'title';
-  input.placeholder = 'what should this autopilot do?';
-  input.setAttribute('data-i18n-placeholder', 'taskNewPlaceholder');
-  input.autocomplete = 'off';
-  // Epic 0025: leads with the zoom bar's plus, decorative beside the words;
-  // a submit only disables it, and the locale sweep keeps a leading icon.
-  var btn = el('button', null, 'Add');
-  btn.prepend(iconEl('plus'));
-  btn.setAttribute('type', 'submit');
-  btn.setAttribute('data-i18n', 'taskAdd');
-  // One key for both: the button's tip IS its accessible name
-  // (task-add-button-tooltip.test.ts pins tip === aria-label), so
-  // translateDom()'s [data-i18n-tip] and [data-i18n-aria] sweeps must land
-  // the same text — the inboxDropNoteTip shape below.
-  var addTip = 'Queue a new operator task for the autopilot to pick up';
-  btn.setAttribute('data-tip', addTip);
-  btn.setAttribute('aria-label', addTip);
-  btn.setAttribute('data-i18n-tip', 'taskAddTip');
-  btn.setAttribute('data-i18n-aria', 'taskAddTip');
-  form.appendChild(label);
-  form.appendChild(input);
-  form.appendChild(btn);
-  wrap.appendChild(form);
+  // Cached like the page's panels: a tick must not eat what is being typed.
+  wrap.appendChild(cachedPanel(c.id, 'task-add', '', function () {
+    var form = document.createElement('form');
+    form.className = 'task-add';
+    form.setAttribute('data-task-add', c.id);
+    var label = el('label', null, 'New task');
+    label.setAttribute('for', 'task-new-title');
+    label.setAttribute('data-i18n', 'taskNewLabel');
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.id = 'task-new-title';
+    input.name = 'title';
+    input.setAttribute('data-i18n-placeholder', 'taskNewPlaceholder');
+    input.autocomplete = 'off';
+    // Epic 0025: leads with the zoom bar's plus, decorative beside the words;
+    // a submit only disables it, and the locale sweep keeps a leading icon.
+    var btn = el('button', null, 'Add');
+    btn.prepend(iconEl('plus'));
+    btn.setAttribute('type', 'submit');
+    btn.setAttribute('data-i18n', 'taskAdd');
+    // The visible words are the accessible name (WCAG 2.5.3); the tip is only
+    // a tip, and the page's own sweep fills it — the inbox below does the same.
+    btn.setAttribute('data-i18n-tip', 'taskAddTip');
+    form.appendChild(label);
+    form.appendChild(input);
+    form.appendChild(btn);
+    return form;
+  }));
   // Drop a note into the operator's own INBOX/ (backlog I) — a free-form
   // message every firing reads fresh at the start, ahead of ORIENT, distinct
   // from the structured task board above. The heading stays a plain,
@@ -3588,54 +3577,48 @@ function tasksSection(c) {
   var inboxH = el('h3', 'detail-h', 'Inbox');
   inboxH.setAttribute('data-i18n', 'inbox');
   wrap.appendChild(inboxH);
-  var inboxDetails = document.createElement('details');
-  inboxDetails.className = 'inbox-details';
-  // Epic 0025 slice 2 continuation (icons, board web-mtzpcw6f-26443t): an
-  // inbox icon replaces the 📝 glyph STRINGS used to bake into the summary
-  // text — setSweptText() (features/locale.ts) already keeps a leading icon
-  // child across the [data-i18n] sweep this summary carries, and the
-  // summary > .icon spacing rule (layout-css.ts) already covers this tag.
-  var inboxSummary = el('summary', 'inbox-summary');
-  inboxSummary.appendChild(iconEl('inbox'));
-  inboxSummary.appendChild(document.createTextNode('Drop a note'));
-  inboxSummary.setAttribute('data-i18n', 'inboxSummary');
-  inboxDetails.appendChild(inboxSummary);
-  var inboxForm = document.createElement('form');
-  inboxForm.className = 'inbox-add';
-  inboxForm.setAttribute('data-inbox-add', c.id);
-  var inboxLabelId = 'inbox-new-message-' + c.id;
-  var inboxLabel = el('label', null, 'Drop a note for the next firing');
-  inboxLabel.setAttribute('for', inboxLabelId);
-  inboxLabel.setAttribute('data-i18n', 'inboxNoteLabel');
-  var inboxTextarea = document.createElement('textarea');
-  inboxTextarea.id = inboxLabelId;
-  inboxTextarea.name = 'message';
-  inboxTextarea.rows = 3;
-  inboxTextarea.placeholder = 'context, a plan, a correction — read fresh at the start of the next firing';
-  inboxTextarea.setAttribute('data-i18n-placeholder', 'inboxNotePlaceholder');
-  // Epic 0025: leads with the inbox its summary draws, the way the triage
-  // runs take their heading's icon.
-  var inboxBtn = el('button', null, 'Drop note');
-  inboxBtn.prepend(iconEl('inbox'));
-  inboxBtn.setAttribute('type', 'submit');
-  inboxBtn.setAttribute('data-i18n', 'inboxDropNote');
-  // One key for both: the button's tip IS its accessible name
-  // (inbox-add.test.ts pins tip === aria-label), so translateDom()'s
-  // [data-i18n-tip] and [data-i18n-aria] sweeps must land the same text.
-  var inboxTip = 'Write a note into INBOX/ — every firing reads it fresh, ahead of ORIENT';
-  inboxBtn.setAttribute('data-tip', inboxTip);
-  inboxBtn.setAttribute('aria-label', inboxTip);
-  inboxBtn.setAttribute('data-i18n-tip', 'inboxDropNoteTip');
-  inboxBtn.setAttribute('data-i18n-aria', 'inboxDropNoteTip');
-  inboxForm.appendChild(inboxLabel);
-  inboxForm.appendChild(inboxTextarea);
-  inboxForm.appendChild(inboxBtn);
-  inboxDetails.appendChild(inboxForm);
-  var inboxStatus = el('p', 'sr-only');
-  inboxStatus.setAttribute('aria-live', 'polite');
-  inboxStatus.id = 'inbox-status-' + c.id;
-  inboxDetails.appendChild(inboxStatus);
-  wrap.appendChild(inboxDetails);
+  wrap.appendChild(cachedPanel(c.id, 'inbox', '', function () {
+    var inboxDetails = document.createElement('details');
+    inboxDetails.className = 'inbox-details';
+    // Epic 0025 slice 2 continuation (icons, board web-mtzpcw6f-26443t): an
+    // inbox icon replaces the 📝 glyph STRINGS used to bake into the summary
+    // text — setSweptText() (features/locale.ts) already keeps a leading icon
+    // child across the [data-i18n] sweep this summary carries, and the
+    // summary > .icon spacing rule (layout-css.ts) already covers this tag.
+    var inboxSummary = el('summary', 'inbox-summary');
+    inboxSummary.appendChild(iconEl('inbox'));
+    inboxSummary.appendChild(document.createTextNode('Drop a note'));
+    inboxSummary.setAttribute('data-i18n', 'inboxSummary');
+    inboxDetails.appendChild(inboxSummary);
+    var inboxForm = document.createElement('form');
+    inboxForm.className = 'inbox-add';
+    inboxForm.setAttribute('data-inbox-add', c.id);
+    var inboxLabelId = 'inbox-new-message-' + c.id;
+    var inboxLabel = el('label', null, 'Drop a note for the next firing');
+    inboxLabel.setAttribute('for', inboxLabelId);
+    inboxLabel.setAttribute('data-i18n', 'inboxNoteLabel');
+    var inboxTextarea = document.createElement('textarea');
+    inboxTextarea.id = inboxLabelId;
+    inboxTextarea.name = 'message';
+    inboxTextarea.rows = 3;
+    inboxTextarea.setAttribute('data-i18n-placeholder', 'inboxNotePlaceholder');
+    // Epic 0025: leads with the inbox its summary draws, the way the triage
+    // runs take their heading's icon.
+    var inboxBtn = el('button', null, 'Drop note');
+    inboxBtn.prepend(iconEl('inbox'));
+    inboxBtn.setAttribute('type', 'submit');
+    inboxBtn.setAttribute('data-i18n', 'inboxDropNote');
+    inboxBtn.setAttribute('data-i18n-tip', 'inboxDropNoteTip');
+    inboxForm.appendChild(inboxLabel);
+    inboxForm.appendChild(inboxTextarea);
+    inboxForm.appendChild(inboxBtn);
+    inboxDetails.appendChild(inboxForm);
+    var inboxStatus = el('p', 'sr-only');
+    inboxStatus.setAttribute('aria-live', 'polite');
+    inboxStatus.id = 'inbox-status-' + c.id;
+    inboxDetails.appendChild(inboxStatus);
+    return inboxDetails;
+  }));
   return wrap;
 }
 // Roving-tabindex keyboard support for the task-row pill/title/chips built
@@ -4518,6 +4501,8 @@ function renderProjectPage(state, pid) {
   var fleet = document.getElementById('fleet');
   if (!fleet) return;
   fleet.classList.add('project-mode'); // one full-width column, not card cells
+  var active = document.activeElement;
+  var activeRow = active && active.closest('.task');
   fleet.replaceChildren();
   fleet.setAttribute('aria-busy', 'false');
   var back = el('p', 'back');
@@ -4546,7 +4531,7 @@ function renderProjectPage(state, pid) {
     notFoundH.appendChild(document.createTextNode('Project not found'));
     notFoundH.setAttribute('data-i18n', 'projectNotFound');
     e.appendChild(notFoundH);
-    var notFoundP = el('p', 'muted', 'It may have been removed from the dashboard. Head back to the fleet.');
+    var notFoundP = el('p', 'muted');
     notFoundP.setAttribute('data-i18n', 'projectNotFoundBody');
     e.appendChild(notFoundP);
     fleet.appendChild(e);
@@ -4679,71 +4664,73 @@ function renderProjectPage(state, pid) {
   // its tasks, its index, and its git backups are untouched. Epic 0025: a
   // leading rotate-ccw icon replaces the baked-in ↺ glyph; setSweptText()
   // keeps it across a locale switch and the click handler's busy label.
-  var so = el('section', 'start-over');
-  var soBtn = document.createElement('button');
-  soBtn.type = 'button';
-  soBtn.appendChild(iconEl('rotate-ccw'));
-  soBtn.appendChild(document.createTextNode(tr('startOver')));
-  soBtn.setAttribute('data-i18n', 'startOver');
-  soBtn.setAttribute('data-start-over', c.id);
-  soBtn.setAttribute('data-name', c.name);
-  var soTip = startOverTip(c.name);
-  soBtn.setAttribute('data-tip', soTip);
-  soBtn.setAttribute('aria-label', soTip);
-  so.appendChild(soBtn);
-  // i18n (board web-msnsndki-dz3vn1): the hint follows the button beside it —
-  // painted via tr() at birth, tagged for the page-level and toggle sweeps.
-  var soHint = el('span', 'muted', tr('startOverHint'));
-  soHint.setAttribute('data-i18n', 'startOverHint');
-  so.appendChild(soHint);
-  fleet.appendChild(so);
+  fleet.appendChild(cachedPanel(pid, 'start-over', c.name, function () {
+    var so = el('section', 'start-over');
+    var soBtn = document.createElement('button');
+    soBtn.type = 'button';
+    soBtn.appendChild(iconEl('rotate-ccw'));
+    soBtn.appendChild(document.createTextNode(tr('startOver')));
+    soBtn.setAttribute('data-i18n', 'startOver');
+    soBtn.setAttribute('data-start-over', c.id);
+    soBtn.setAttribute('data-name', c.name);
+    var soTip = startOverTip(c.name);
+    soBtn.setAttribute('data-tip', soTip);
+    so.appendChild(soBtn);
+    // i18n (board web-msnsndki-dz3vn1): the hint follows the button beside it —
+    // painted via tr() at birth, tagged for the page-level and toggle sweeps.
+    var soHint = el('span', 'muted', tr('startOverHint'));
+    soHint.setAttribute('data-i18n', 'startOverHint');
+    so.appendChild(soHint);
+    return so;
+  }));
   // Sync to GitHub (BOARD web-mss4lpwi-p0w1d0, "GITHUB 2/5 - sync any
   // project"): one action = 'gh repo create --private --source --push' when
   // this project has no remote yet, or a plain 'git push' re-sync when it
   // already does — the server decides which, this button just triggers it.
-  var gh = el('section', 'github-sync');
-  var ghBtn = document.createElement('button');
-  ghBtn.type = 'button';
-  // i18n (board web-msnsndki-dz3vn1): tr() at birth + tag, the Start-over
-  // button's route — the click handler below swaps the tag to the busy key
-  // for the request's duration, so a mid-request sweep cannot repaint this
-  // idle label over "Syncing…". Epic 0025: a leading cloud-upload icon
-  // replaces the baked-in ⇪ glyph, built like Start over's rotate-ccw.
-  ghBtn.appendChild(iconEl('cloud-upload'));
-  ghBtn.appendChild(document.createTextNode(tr('githubSync')));
-  ghBtn.setAttribute('data-i18n', 'githubSync');
-  ghBtn.setAttribute('data-github-sync', c.id);
-  ghBtn.setAttribute('data-name', c.name);
-  var ghTip = githubSyncTip(c.name);
-  ghBtn.setAttribute('data-tip', ghTip);
-  ghBtn.setAttribute('aria-label', ghTip);
-  gh.appendChild(ghBtn);
-  var ghHint = el('span', 'muted', tr('githubSyncHint'));
-  ghHint.setAttribute('data-i18n', 'githubSyncHint');
-  gh.appendChild(ghHint);
-  // "public" is the epic's confirm-guarded SECOND choice (BOARD
-  // web-mss4lpwi-p0w1d0): an explicit opt-in checkbox, off by default, read
-  // at click time by the sync handler below to pick which confirm() wording
-  // (and which visibility) the request uses — never a silent default.
-  var ghPublicLabel = document.createElement('label');
-  ghPublicLabel.className = 'github-sync-public';
-  var ghPublicCheckbox = document.createElement('input');
-  ghPublicCheckbox.type = 'checkbox';
-  ghPublicCheckbox.setAttribute('data-github-public', c.id);
-  ghPublicLabel.appendChild(ghPublicCheckbox);
-  // i18n (board web-msnsndki-dz3vn1): the text gets its own tagged span
-  // rather than tagging the <label> — translateDom() writes textContent,
-  // which on the label itself would wipe the checkbox out along with the
-  // words. .github-sync-public is inline-flex with a gap, so the old leading
-  // space is not needed.
-  var ghPublicText = el('span', null, tr('githubSyncPublicLabel'));
-  ghPublicText.setAttribute('data-i18n', 'githubSyncPublicLabel');
-  ghPublicLabel.appendChild(ghPublicText);
-  gh.appendChild(ghPublicLabel);
-  var ghResult = el('span', 'github-sync-result');
-  ghResult.setAttribute('aria-live', 'polite');
-  gh.appendChild(ghResult);
-  fleet.appendChild(gh);
+  fleet.appendChild(cachedPanel(pid, 'github-sync', c.name, function () {
+    var gh = el('section', 'github-sync');
+    var ghBtn = document.createElement('button');
+    ghBtn.type = 'button';
+    // i18n (board web-msnsndki-dz3vn1): tr() at birth + tag, the Start-over
+    // button's route — the click handler below swaps the tag to the busy key
+    // for the request's duration, so a mid-request sweep cannot repaint this
+    // idle label over "Syncing…". Epic 0025: a leading cloud-upload icon
+    // replaces the baked-in ⇪ glyph, built like Start over's rotate-ccw.
+    ghBtn.appendChild(iconEl('cloud-upload'));
+    ghBtn.appendChild(document.createTextNode(tr('githubSync')));
+    ghBtn.setAttribute('data-i18n', 'githubSync');
+    ghBtn.setAttribute('data-github-sync', c.id);
+    ghBtn.setAttribute('data-name', c.name);
+    var ghTip = githubSyncTip(c.name);
+    ghBtn.setAttribute('data-tip', ghTip);
+    gh.appendChild(ghBtn);
+    var ghHint = el('span', 'muted', tr('githubSyncHint'));
+    ghHint.setAttribute('data-i18n', 'githubSyncHint');
+    gh.appendChild(ghHint);
+    // "public" is the epic's confirm-guarded SECOND choice (BOARD
+    // web-mss4lpwi-p0w1d0): an explicit opt-in checkbox, off by default, read
+    // at click time by the sync handler below to pick which confirm() wording
+    // (and which visibility) the request uses — never a silent default.
+    var ghPublicLabel = document.createElement('label');
+    ghPublicLabel.className = 'github-sync-public';
+    var ghPublicCheckbox = document.createElement('input');
+    ghPublicCheckbox.type = 'checkbox';
+    ghPublicCheckbox.setAttribute('data-github-public', c.id);
+    ghPublicLabel.appendChild(ghPublicCheckbox);
+    // i18n (board web-msnsndki-dz3vn1): the text gets its own tagged span
+    // rather than tagging the <label> — translateDom() writes textContent,
+    // which on the label itself would wipe the checkbox out along with the
+    // words. .github-sync-public is inline-flex with a gap, so the old leading
+    // space is not needed.
+    var ghPublicText = el('span', null, tr('githubSyncPublicLabel'));
+    ghPublicText.setAttribute('data-i18n', 'githubSyncPublicLabel');
+    ghPublicLabel.appendChild(ghPublicText);
+    gh.appendChild(ghPublicLabel);
+    var ghResult = el('span', 'github-sync-result');
+    ghResult.setAttribute('aria-live', 'polite');
+    gh.appendChild(ghResult);
+    return gh;
+  }));
   // Contribute upstream (epic 0006 "GitHub connected mode", slice 5
   // "contribute upstream" — the fork + branch-push + 'gh pr create' half;
   // the sibling issue-report half lives in the CONNECT popover's
@@ -4755,59 +4742,69 @@ function renderProjectPage(state, pid) {
   // visit even though opening a PR is a rare, occasional action — now it
   // sits behind a closed-by-default <details>, same shape as
   // soulEditorPanel's .soul-editor.
-  var ghPr = el('section', 'github-pr');
-  var ghPrDetails = document.createElement('details');
-  ghPrDetails.className = 'github-pr-details';
-  var ghPrSummary = panelHeading('summary', 'github-pr-summary', 'githubPrSummary', 'git-pull-request');
-  ghPrDetails.appendChild(ghPrSummary);
-  var ghPrForm = document.createElement('form');
-  ghPrForm.className = 'gh-issue-form';
-  ghPrForm.setAttribute('data-github-pr-form', c.id);
-  ghPrForm.setAttribute('data-name', c.name);
-  var ghPrTitleId = 'github-pr-title-' + c.id;
-  var ghPrBodyId = 'github-pr-body-' + c.id;
-  var ghPrTitleLabel = el('label', null, githubPrLabel(c.name));
-  ghPrTitleLabel.setAttribute('for', ghPrTitleId);
-  ghPrTitleLabel.setAttribute('data-i18n-template', 'githubPrLabel');
-  ghPrTitleLabel.setAttribute('data-i18n-name', c.name);
-  ghPrForm.appendChild(ghPrTitleLabel);
-  var ghPrTitle = document.createElement('input');
-  ghPrTitle.type = 'text';
-  ghPrTitle.id = ghPrTitleId;
-  ghPrTitle.name = 'title';
-  ghPrTitle.className = 'github-pr-title';
-  ghPrTitle.placeholder = 'Title';
-  ghPrTitle.setAttribute('data-i18n-placeholder', 'titlePlaceholder');
-  ghPrTitle.autocomplete = 'off';
-  ghPrTitle.required = true;
-  ghPrForm.appendChild(ghPrTitle);
-  var ghPrBodyLabel = el('label', null, 'Details (optional)');
-  ghPrBodyLabel.setAttribute('for', ghPrBodyId);
-  ghPrBodyLabel.setAttribute('data-i18n', 'detailsOptionalPlaceholder');
-  ghPrForm.appendChild(ghPrBodyLabel);
-  var ghPrBody = document.createElement('textarea');
-  ghPrBody.id = ghPrBodyId;
-  ghPrBody.name = 'body';
-  ghPrBody.className = 'github-pr-body';
-  ghPrBody.rows = 3;
-  ghPrForm.appendChild(ghPrBody);
-  var ghPrSubmit = el('button', null, 'Open pull request');
-  ghPrSubmit.type = 'submit';
-  // Epic 0025: leads with the summary's git-pull-request, decorative — it
-  // opens the pull request the summary names. A submit only disables it.
-  // el() + prepend() keeps core inside its raw budget.
-  ghPrSubmit.prepend(iconEl('git-pull-request'));
-  ghPrSubmit.setAttribute('data-i18n', 'openPullRequest');
-  var ghPrSubmitTip = githubPrSubmitTip(c.name);
-  ghPrSubmit.setAttribute('data-tip', ghPrSubmitTip);
-  ghPrSubmit.setAttribute('aria-label', ghPrSubmitTip);
-  ghPrForm.appendChild(ghPrSubmit);
-  var ghPrResult = el('span', 'github-pr-result');
-  ghPrResult.setAttribute('aria-live', 'polite');
-  ghPrForm.appendChild(ghPrResult);
-  ghPrDetails.appendChild(ghPrForm);
-  ghPr.appendChild(ghPrDetails);
-  if (isCheckoutOf(c, ${JSON.stringify(UPSTREAM_REPO)})) fleet.appendChild(ghPr);
+  if (isCheckoutOf(c, ${JSON.stringify(UPSTREAM_REPO)})) fleet.appendChild(cachedPanel(pid, 'github-pr', c.name, function () {
+    var ghPr = el('section', 'github-pr');
+    var ghPrDetails = document.createElement('details');
+    ghPrDetails.className = 'github-pr-details';
+    var ghPrSummary = panelHeading('summary', 'github-pr-summary', 'githubPrSummary', 'git-pull-request');
+    ghPrDetails.appendChild(ghPrSummary);
+    var ghPrForm = document.createElement('form');
+    ghPrForm.className = 'gh-issue-form';
+    ghPrForm.setAttribute('data-github-pr-form', c.id);
+    ghPrForm.setAttribute('data-name', c.name);
+    var ghPrTitleId = 'github-pr-title-' + c.id;
+    var ghPrBodyId = 'github-pr-body-' + c.id;
+    var ghPrTitleLabel = el('label', null, githubPrLabel(c.name));
+    ghPrTitleLabel.setAttribute('for', ghPrTitleId);
+    ghPrTitleLabel.setAttribute('data-i18n-template', 'githubPrLabel');
+    ghPrTitleLabel.setAttribute('data-i18n-name', c.name);
+    ghPrForm.appendChild(ghPrTitleLabel);
+    var ghPrTitle = document.createElement('input');
+    ghPrTitle.type = 'text';
+    ghPrTitle.id = ghPrTitleId;
+    ghPrTitle.name = 'title';
+    ghPrTitle.className = 'github-pr-title';
+    ghPrTitle.placeholder = 'Title';
+    ghPrTitle.setAttribute('data-i18n-placeholder', 'titlePlaceholder');
+    ghPrTitle.autocomplete = 'off';
+    ghPrTitle.required = true;
+    ghPrForm.appendChild(ghPrTitle);
+    var ghPrBodyLabel = el('label', null, 'Details (optional)');
+    ghPrBodyLabel.setAttribute('for', ghPrBodyId);
+    ghPrBodyLabel.setAttribute('data-i18n', 'detailsOptionalPlaceholder');
+    ghPrForm.appendChild(ghPrBodyLabel);
+    var ghPrBody = document.createElement('textarea');
+    ghPrBody.id = ghPrBodyId;
+    ghPrBody.name = 'body';
+    ghPrBody.className = 'github-pr-body';
+    ghPrBody.rows = 3;
+    ghPrForm.appendChild(ghPrBody);
+    var ghPrSubmit = el('button', null, 'Open pull request');
+    ghPrSubmit.type = 'submit';
+    // Epic 0025: leads with the summary's git-pull-request, decorative — it
+    // opens the pull request the summary names. A submit only disables it.
+    // el() + prepend() keeps core inside its raw budget.
+    ghPrSubmit.prepend(iconEl('git-pull-request'));
+    ghPrSubmit.setAttribute('data-i18n', 'openPullRequest');
+    var ghPrSubmitTip = githubPrSubmitTip(c.name);
+    ghPrSubmit.setAttribute('data-tip', ghPrSubmitTip);
+    ghPrForm.appendChild(ghPrSubmit);
+    var ghPrResult = el('span', 'github-pr-result');
+    ghPrResult.setAttribute('aria-live', 'polite');
+    ghPrForm.appendChild(ghPrResult);
+    ghPrDetails.appendChild(ghPrForm);
+    ghPr.appendChild(ghPrDetails);
+    return ghPr;
+  }));
+  // Taking a node out of the page drops its focus, even when the same node
+  // goes back in: hand it back, so a tick never costs the reader their place.
+  // A board row is built new, and its buttons may have changed: its title is
+  // the safe place, as for j/k.
+  if (activeRow && !activeRow.isConnected) {
+    activeRow = taskRowOf(fleet, activeRow.getAttribute('data-task-id'));
+    active = activeRow && activeRow.querySelector('.task-title');
+  }
+  if (active && active.isConnected) active.focus({ preventScroll: true });
   // Pin the search/ask bar to this project.
   var sel = document.getElementById('search-project');
   if (sel) sel.value = pid;
@@ -4900,8 +4897,9 @@ function renderLiveWorkers(state) {
 }
 // Activating a "flying now" chip (click or Enter) jumps to its lane's own
 // card (board web-mtq03uzp-hubr6g): same-page — the id already exists in
-// THIS document (the fleet grid, or this exact project's own page) — smooth-
-// scrolls and focuses it in place; a lane belonging to a DIFFERENT project's
+// THIS document (the fleet grid, or this exact project's own page) —
+// scrolls (smoothly unless motion is reduced: the stylesheet's scroll-behavior
+// decides) and focuses it in place; a lane belonging to a DIFFERENT project's
 // page isn't in this document, so the anchor's own href does a real
 // navigation there instead, landing directly on the fragment.
 document.addEventListener('click', function (e) {
@@ -4912,7 +4910,7 @@ document.addEventListener('click', function (e) {
   var target = document.getElementById(targetId);
   if (!target) return;
   e.preventDefault();
-  target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  target.scrollIntoView({ block: 'center' });
   target.focus({ preventScroll: true });
 });
 // Roving-tabindex keyboard support for the #live-workers strip above: moves
@@ -5071,13 +5069,14 @@ function renderFleet(state) {
   // module's script text landing after fleetJs()'s in the concatenated
   // clientJs() bundle (same contract translateDom relies on, below).
   if (typeof maybeNotifyFleet === 'function') maybeNotifyFleet(state.projects || []);
+  if (typeof paintStoreNote === 'function') paintStoreNote(state);
   // Refresh the "updated Xs ago" stamp cheaply every tick (just text, no repaint).
   // Every write below is guarded — setAttribute queues a MutationObserver
   // record even when the new value equals the old one, and this runs every
   // tick: an idempotent tick must mutate nothing (cockpit epic 0015, D2).
   var u = document.getElementById('updated');
   if (u) {
-    var updatedText = 'updated ' + fmtAgo(state.generatedAt);
+    var updatedText = tr('updatedAgo', fmtAgo(state.generatedAt));
     if (u.textContent !== updatedText) u.textContent = updatedText;
     // i18n (board web-msnsndki-dz3vn1): the SSR placeholder ("connecting…")
     // carries data-i18n="updatedConnecting" so a Hebrew reader sees it
@@ -5087,7 +5086,7 @@ function renderFleet(state) {
     // revert this line straight back to the placeholder text forever.
     if (u.hasAttribute('data-i18n')) u.removeAttribute('data-i18n');
     if (u.getAttribute('tabindex') !== '0') u.setAttribute('tabindex', '0');
-    var updatedTip = 'When the live fleet stream last pushed fresh data';
+    var updatedTip = tr('updatedAgoTip');
     if (u.getAttribute('data-tip') !== updatedTip) u.setAttribute('data-tip', updatedTip);
   }
   // Env-driven, fixed for the process's life (see server/main.ts) — a plain
@@ -5260,9 +5259,7 @@ function tickElapsedClocks() {
     var text = fmtElapsed(from);
     if (nodes[i].textContent === text) continue;
     nodes[i].textContent = text;
-    if (nodes[i].hasAttribute('aria-label')) {
-      nodes[i].setAttribute('aria-label', nodes[i].classList.contains('act-elapsed') ? 'running for ' + text : text);
-    }
+    if (nodes[i].hasAttribute('aria-label')) nodes[i].setAttribute('aria-label', text);
   }
 }
 var clocksTimer = setInterval(tickElapsedClocks, 1000);
@@ -5941,6 +5938,7 @@ ${contextRailHtml(project)}
       <span class="fly-status" id="fly-status" role="status" aria-live="polite"></span>
       <p class="fly-hint" id="fly-hint"></p>
       <p class="fly-result" id="fly-result" role="status" dir="auto" hidden></p>
+      <p class="fly-usage" id="usage-limit" dir="auto" hidden></p>
       <div class="fly-why" id="fly-why" hidden>
         <p class="fly-why-title" data-i18n="luckyWhyTitle">Why this size</p>
         <ul class="fly-why-list" id="fly-why-list"></ul>

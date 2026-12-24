@@ -578,7 +578,9 @@ export function createLandingExecuteApi(
           ok: false,
           reason: 'merge-failed',
           details:
-            'nothing to land: the working tree is dirty — commit or stash first (checked before the gate)',
+            'Not landed yet: this folder has changes that are not committed. ' +
+            "Commit them (or run git stash), then land again. The flight's work is safe. " +
+            '(checked before the gate)',
           restarting: false,
         };
       }

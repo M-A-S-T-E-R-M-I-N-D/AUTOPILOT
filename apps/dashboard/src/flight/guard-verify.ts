@@ -19,6 +19,8 @@ import type { FlightSettings, GeminiFlightSettings } from '@autopilot/engine';
 export interface GuardVerification {
   readonly ok: boolean;
   readonly reason?: string;
+  /** The guard is not at fault: the account's usage limit ended the test. */
+  readonly outOfQuota?: true;
 }
 
 /**

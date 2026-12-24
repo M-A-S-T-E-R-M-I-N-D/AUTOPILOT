@@ -18,6 +18,11 @@ export interface StatusResult {
   readonly url: string | null;
 }
 
+/** `stoppedPid` is the process that got the stop signal, null when none ran. */
+export interface StopResult extends StatusResult {
+  readonly stoppedPid: number | null;
+}
+
 export interface ControlConfig {
   /** Directory for the run record + log (gitignored, loopback-local). */
   readonly stateDir: string;

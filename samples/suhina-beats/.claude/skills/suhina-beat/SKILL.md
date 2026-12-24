@@ -50,7 +50,9 @@ Any other command is refused. Opening, saving and exporting are done for you.
 
 - `kick.wav`, `snare.wav`, `hat.wav` are made by this card. Licence `Apache-2.0`.
 - Suhina's own presets, tried here: `subtractive/round-bass`, `subtractive/glass-keys`,
-  `subtractive/crisp-stereo-pluck`. Licence `CC0-1.0`.
+  `subtractive/crisp-stereo-pluck`, `fm-synth/struck-fm-keys`, `fm-synth/slow-warm-pad`,
+  `fm-synth/drawbar-organ`, `fm-synth/warm-fm-bass`. Licence `CC0-1.0`. The `fm-synth` ones are
+  quieter: start them at 0 dB when they play alone.
 - The person's own files go in `sounds/`. Use one only when its licence is known. If it is not, stop
   and ask. Never write a licence you did not read.
 

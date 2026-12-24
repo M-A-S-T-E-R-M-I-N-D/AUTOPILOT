@@ -47,6 +47,7 @@ export interface FlightProgress {
 export type FlightProgressKey =
   | 'flightProgressSpentOfTotal'
   | 'flightProgressFiringsSoFar'
+  | 'flightCostLater'
   | 'flightProgressSpentPartlyUnpriced'
   | 'flightProgressSpentAllUnpriced'
   | 'flightProgressEta'
@@ -109,7 +110,10 @@ export interface SessionFlightData {
  *  (ap-muh80db4-0). The total-spend ETA paces by the priced firings alone:
  *  an unpriced one (`costUnpriced`, epic 0036) still counts toward the
  *  duration average but not the $/firing one, and with none priced there is
- *  no ETA. The `{spent}` clause names such firings beside the priced spend
+ *  no ETA. A price arrives only when a firing lands: until the first one has,
+ *  the clause says so, because `$0.00` read as "this is free" for the whole of
+ *  a one-firing flight. The `{spent}` clause names such firings beside the
+ *  priced spend
  *  (`$2.00 + 2 unpriced`), or alone in fixed-firings mode when none was
  *  priced (`2 unpriced`); total-spend mode keeps the `$0.00` its target
  *  counted. These notes live up here, outside the body, because
@@ -158,6 +162,7 @@ export function flightProgressOf(
     });
   }
   if (pct === null) return null;
+  if (!firingsCompleted) progressBit = tr('flightCostLater');
 
   const durations: number[] = [];
   for (const f of sessionFirings) {

@@ -81,6 +81,33 @@ describe('proveGuard', () => {
     expect(await proveGuard(PROBE, run)).toEqual({ ok: true });
   });
 
+  it('says when the usage limit resets, does not blame the guard, and does not ask twice', async () => {
+    const rateLimit = {
+      status: 'rejected',
+      window: 'five_hour',
+      resetsAtEpoch: 1_798_000_000,
+      windows: [],
+    };
+    const limited = session([], []);
+    const response = { ...limited.response, exitCode: 1, rateLimit } as ModelResponse;
+    const run = vi.fn(() => Promise.resolve({ ...limited, response }));
+    expect(await proveGuard(PROBE, run)).toEqual({
+      ok: false,
+      reason: 'the five_hour limit resets at 2026-12-23T04:26:40Z',
+      outOfQuota: true,
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('still refuses an open guard as open during a usage limit', async () => {
+    const open = session([]);
+    const rateLimit = { status: 'rejected', window: null, resetsAtEpoch: null, windows: [] };
+    const response = { ...open.response, rateLimit } as ModelResponse;
+    const result = await proveGuard(PROBE, () => Promise.resolve({ ...open, response }));
+    expect(result.reason).toContain('was not denied');
+    expect(result).not.toHaveProperty('outOfQuota');
+  });
+
   it('names a usage limit in the refusal', async () => {
     const limited = session([], []);
     const response = {

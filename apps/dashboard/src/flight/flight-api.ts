@@ -11,10 +11,13 @@
  * only reachable through a live HTTP server.
  */
 
-import { relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
+import { resolveDbPath } from '../read/config.js';
+import { deriveFlyProjectId, flightLogFileName } from './lock.js';
 import type { FlightRunnerRegistry } from './registry.js';
 import {
   IDLE_STATUS,
+  type FlightExit,
   type FlightStatus,
   type PauseFlightResult,
   type StartFlightInput,
@@ -33,6 +36,12 @@ export interface FlightApi {
   statusAll(): readonly FlightStatus[];
 }
 
+/** Where a flight's output is: the file `server/main.ts` gives its spawn. */
+function flightLogOf(exit: FlightExit): string {
+  const file = flightLogFileName(deriveFlyProjectId(exit.folder), exit.instanceId ?? undefined);
+  return join(dirname(resolveDbPath()), file);
+}
+
 /** Wraps `registry` for `server.ts`. `folder ?? runningFolder()` preserves
  *  the legacy single-flight fly bar's behavior (it sends no folder at all):
  *  fall back to whichever folder is actually running. `instanceId` now rides
@@ -42,7 +51,16 @@ export function createFlightApi(registry: FlightRunnerRegistry, toolRoot?: strin
   const runningFolder = (): string => registry.statusAll().find((s) => s.running)?.folder ?? '';
 
   return {
-    status: () => registry.statusAll()[0] ?? IDLE_STATUS,
+    // The last exit rides here, not on a row: an ended flight has no row.
+    status: () => {
+      const lastExit = registry.lastExit();
+      return {
+        ...(registry.statusAll()[0] ?? IDLE_STATUS),
+        ...(lastExit === undefined
+          ? {}
+          : { lastExit: { ...lastExit, log: flightLogOf(lastExit) } }),
+      };
+    },
     start: (input) => registry.start(input),
     stop: (folder, instanceId) => registry.stop(folder ?? runningFolder(), instanceId),
     pause: (folder, instanceId) => registry.pause(folder ?? runningFolder(), instanceId),

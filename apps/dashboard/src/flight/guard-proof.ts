@@ -4,12 +4,14 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type {
-  Activity,
-  AuthMode,
-  GuardDenialDetail,
-  InvokeCaps,
-  ModelResponse,
+import {
+  describeReset,
+  isLimitRefusal,
+  type Activity,
+  type AuthMode,
+  type GuardDenialDetail,
+  type InvokeCaps,
+  type ModelResponse,
 } from '@autopilot/engine';
 import type { GuardVerification } from './guard-verify.js';
 
@@ -25,8 +27,9 @@ import type { GuardVerification } from './guard-verify.js';
  * Both calls only read a throwaway file in the system temp directory, so a
  * guard that lets them through costs nothing but the refused flight. Anything
  * short of proof refuses too: an unproven guard is treated as no guard. That
- * includes a takeoff during a usage limit, which the refusal then names.
- * Its cost, about a cent, is not counted in the flight's budget.
+ * includes a takeoff during a usage limit, which the refusal then names, with
+ * the time it resets when the CLI said so; asking a second time would not help.
+ * Its cost, about a cent, counts toward a flight's total, not toward a firing.
  */
 export type GuardProbe = 'file read' | 'shell';
 
@@ -139,10 +142,14 @@ export async function proveGuard(
   let why = '';
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
     try {
-      const verdict = judge(await runSession(prompt), probePath, probes);
+      const session = await runSession(prompt);
+      const verdict = judge(session, probePath, probes);
       if (verdict.state === 'proven') return { ok: true };
       why = verdict.why;
       if (verdict.state === 'open') return { ok: false, reason: why };
+      const limit = session.response.rateLimit;
+      if (isLimitRefusal(limit))
+        return { ok: false, reason: describeReset(limit), outOfQuota: true };
     } catch (err: unknown) {
       why = err instanceof Error ? err.message : String(err);
     }

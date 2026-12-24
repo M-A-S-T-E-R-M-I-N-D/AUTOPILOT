@@ -1195,6 +1195,9 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // computation) and flight/inbox.ts (its dashboard-side wrapper).
   'inbox/add.ts',
   'engine/src/firing.ts',
+  // What one firing may spend of a total, and what a session is charged when the
+  // CLI names no price: the money limit itself.
+  'engine/src/spend-ceiling.ts',
   'engine/src/adapters/store.ts',
   'engine/src/adapters/fs-control.ts',
   'engine/src/adapters/instance-lock.ts',
@@ -1253,6 +1256,9 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // one more file type would show a private file, or run a page. Prefix, so
   // `shelf-firing.ts` is flagged too.
   'flight/shelf',
+  // THE USAGE LIMIT: writes one file beside the database from what the CLI
+  // printed. A PR that kept more than the windows would store account details.
+  'flight/usage-limit',
   // GIVE-BACK (epic 0007 slice 9): `give-back.ts` decides when a contribution
   // flight may start with nobody pressing anything, what consent that needs
   // and which issues it may take; `give-back-execute.ts` posts the claim under
@@ -1260,6 +1266,13 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // as consent, or widened what counts as one, would change both. Prefix (no
   // `.ts`) so the core and its `-execute` wiring are flagged by one marker.
   'flight/give-back',
+  // Answers whether a flight may start with the `claude` it found.
+  'flight/claude-cli-probe',
+  // Ends the processes a flight started: a PR that widened which ones would
+  // stop the operator's own programs.
+  'flight/flight-cleanup',
+  // Copies a sample into a new folder and makes its first commit.
+  'flight/sample-install',
   // Its panel holds the consent box and the words the operator agrees to: a
   // PR that ticked the box itself, or softened them, would spend their quota
   // on a consent nobody gave.

@@ -3,6 +3,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { storeAlias } from './store-alias.ts';
 
 /**
  * `apps/dashboard/src/flight/lock.ts`-only Vitest config, used exclusively
@@ -18,10 +19,9 @@ import { defineConfig } from 'vitest/config';
  * specifier that `symlinkNodeModules: false` (required elsewhere for the
  * better-sqlite3 native-binding issue, see stryker.store.config.mjs) never
  * recreates inside Stryker's sandboxed copy, so `vitest --related` silently
- * finds no related tests. Aliasing straight to the leaf source module that
- * actually DEFINES `slugify` (only a type-only import of its own, erased at
- * compile time — same "good target" shape as every other module here)
- * sidesteps the missing symlink entirely.
+ * finds no related tests. lock.ts also takes `SqliteProjectStore` from there,
+ * so the alias is a shim that re-exports both from their real sources, and it
+ * opens the store itself, whose aliases come from store-alias.ts.
  */
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
 
@@ -30,9 +30,10 @@ export default defineConfig({
   resolve: {
     alias: {
       '@autopilot/onboarding': fileURLToPath(
-        new URL('../../packages/onboarding/src/onboard/soul.ts', import.meta.url),
+        new URL('./shim.dashboard-lock-onboarding.ts', import.meta.url),
       ),
-      // lock.ts imports from TWO workspace packages, and only the first was
+      ...storeAlias(),
+      // lock.ts imports from more than one, and at first only onboarding was
       // aliased — so inside the sandbox (symlinkNodeModules: false) the second
       // could not resolve, the test file failed to import, and Stryker reported
       // "No tests were found" and exited before testing a single mutant. The

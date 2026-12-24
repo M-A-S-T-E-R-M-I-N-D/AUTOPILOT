@@ -3,7 +3,11 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { STRINGS } from '@autopilot/tokens';
-import { flightNowKey, lastFlightResult } from '../../src/web/flight-result.js';
+import {
+  flightNowKey,
+  hasStoppedBeforeWork,
+  lastFlightResult,
+} from '../../src/web/flight-result.js';
 import { renderShell, clientJs } from '../../src/web/shell.js';
 
 const HOUR = 3_600_000;
@@ -62,6 +66,35 @@ describe('lastFlightResult', () => {
     expect(lastFlightResult([project], NOW, HOUR)?.key).toBe('flyResultNothing');
     expect(lastFlightResult([project], NOW + 2 * HOUR, HOUR)).toBeNull();
     expect(lastFlightResult([base], NOW, HOUR)).toBeNull();
+  });
+
+  it('is never older than the flight that just ended', () => {
+    const project = { ...base, flightLog: [shipped] };
+    expect(lastFlightResult([project], NOW, HOUR, shipped.at)?.at).toBe(shipped.at);
+    expect(lastFlightResult([project], NOW, HOUR, shipped.at + 1)).toBeNull();
+  });
+});
+
+describe('hasStoppedBeforeWork', () => {
+  const exit = { folder: base.rootPath, code: 1, startedAt: NOW - 5000, stopped: false };
+  const flown = (at: number) => [{ ...base, flightLog: [{ ...shipped, at }] }];
+
+  it('is so when the flight failed and no firing of its own landed there', () => {
+    expect(hasStoppedBeforeWork([], exit)).toBe(true);
+    expect(hasStoppedBeforeWork(flown(NOW - 9000), exit)).toBe(true);
+    expect(hasStoppedBeforeWork([], { ...exit, code: null })).toBe(true);
+    const elsewhere = [{ name: 'shop', rootPath: '/srv/shop', flightLog: [shipped] }];
+    expect(hasStoppedBeforeWork(elsewhere, exit)).toBe(true);
+  });
+
+  it('is not so after a firing, a clean end, a stop, or a flight nobody saw start', () => {
+    expect(hasStoppedBeforeWork(flown(NOW - 1000), exit)).toBe(false);
+    const windows = [{ ...base, rootPath: 'C:\\Users\\Operator\\App', flightLog: [shipped] }];
+    expect(hasStoppedBeforeWork(windows, { ...exit, folder: 'c:/users/operator/app' })).toBe(false);
+    expect(hasStoppedBeforeWork([], { ...exit, code: 0 })).toBe(false);
+    expect(hasStoppedBeforeWork([], { ...exit, stopped: true })).toBe(false);
+    expect(hasStoppedBeforeWork([], { ...exit, startedAt: null })).toBe(false);
+    expect(hasStoppedBeforeWork([], undefined)).toBe(false);
   });
 });
 
@@ -139,14 +172,19 @@ describe('the Fly bar after and during a flight', () => {
     died: null,
   };
 
-  async function boot(fly: object, project: object): Promise<void> {
+  async function boot(fly: object, project: object, connection: object = {}): Promise<void> {
     document.open();
     document.write(renderShell());
     document.close();
     const projects = [{ ...fields, ...base, activity: [], flightLog: [], ...project }];
     const state = { generatedAt: 1, totals: {}, projects, empty: false };
     globalThis.fetch = vi.fn(async (input: unknown) => {
-      const answer = String(input).endsWith('/api/fly') ? { paused: false, ...fly } : state;
+      const url = String(input);
+      const answer = url.endsWith('/api/fly')
+        ? { paused: false, ...fly }
+        : url.endsWith('/api/connection')
+          ? connection
+          : state;
       return { ok: true, json: async () => answer } as Response;
     });
     new Function(clientJs())();
@@ -169,6 +207,32 @@ describe('the Fly bar after and during a flight', () => {
     expect(result().textContent).toContain('“build the calculator”');
     expect(result().textContent).toContain(base.rootPath);
     expect(result().getAttribute('role')).toBe('status');
+  });
+
+  it('says in red that a flight died before any work, never an older success', async () => {
+    const lastExit = {
+      folder: base.rootPath,
+      code: 1,
+      startedAt: NOW - 500,
+      stopped: false,
+      log: '/srv/autopilot/.autopilot/flight-fly-calculator.log',
+    };
+    await boot({ running: false, flights: [], lastExit }, { flightLog: [entry] });
+    expect(result().hidden).toBe(false);
+    expect(result().textContent).toContain(lastExit.log);
+    expect(result().textContent).not.toContain('build the calculator');
+    expect(result().classList.contains('fly-err')).toBe(true);
+  });
+
+  it('says beside Fire that a subscription is not charged, and nothing with an API key', async () => {
+    const answer = { ready: true, description: 'x', cliPresent: true, cliVersion: '2.1.400' };
+    const note = () => document.getElementById('fly-list-price');
+    await boot({ running: false, flights: [] }, {}, { ...answer, mode: 'api-key' });
+    expect(note()).toBeNull();
+    await boot({ running: false, flights: [] }, {}, { ...answer, mode: 'subscription' });
+    expect(note()?.hidden).toBe(false);
+    expect(note()?.textContent).toBe(STRINGS.en.flyListPrice);
+    expect(note()?.previousElementSibling?.id).toBe('fly-hint');
   });
 
   it('says what happens now while it flies, and no result yet', async () => {

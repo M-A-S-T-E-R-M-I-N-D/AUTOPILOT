@@ -71,12 +71,13 @@ import { firingTimelineJs } from '../../src/web/features/firing-timeline.js';
 import { firingTimelineStateJs } from '../../src/web/features/firing-timeline-state.js';
 import { flightConsoleJs } from '../../src/web/features/flight-console.js';
 import { flightSummaryJs } from '../../src/web/features/flight-summary.js';
+import { flyNotesJs } from '../../src/web/features/fly-notes.js';
 import { flyJs } from '../../src/web/features/fly.js';
 import { foundationJs } from '../../src/web/features/foundation.js';
 import { giveBackJs } from '../../src/web/features/give-back.js';
 import { issueTriageJs } from '../../src/web/features/issue-triage.js';
 import { landingJs } from '../../src/web/features/landing.js';
-import { localeDataJs } from '../../src/web/features/locale-data.js';
+import { HEBREW_AGO_JS, localeDataJs } from '../../src/web/features/locale-data.js';
 import { localeJs } from '../../src/web/features/locale.js';
 import { metricsJs } from '../../src/web/features/metrics.js';
 import { mirrorPassJs } from '../../src/web/features/mirror-pass.js';
@@ -100,6 +101,7 @@ import { snackbarJs } from '../../src/web/features/snackbar.js';
 import { subjectNavJs } from '../../src/web/features/subject-nav.js';
 import { tourJs } from '../../src/web/features/tour.js';
 import { updateJs } from '../../src/web/features/update.js';
+import { usageLimitJs } from '../../src/web/features/usage-limit.js';
 import { versionsJs } from '../../src/web/features/versions.js';
 import { PRELOAD_FONT_PATHS } from '../../src/assets/fonts.js';
 import {
@@ -192,6 +194,8 @@ const SNACKBAR_TS = featureTs('snackbar');
 const SUBJECT_NAV_TS = featureTs('subject-nav');
 const TOUR_TS = featureTs('tour');
 const UPDATE_TS = featureTs('update');
+const FLY_NOTES_TS = featureTs('fly-notes');
+const USAGE_LIMIT_TS = featureTs('usage-limit');
 const VERSIONS_TS = featureTs('versions');
 
 const FIXTURE = `import { helperA as sharedHelperA } from './helper-a.js';
@@ -1439,6 +1443,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'firing-timeline.ts': ['firingTimelineJs'],
     'flight-console.ts': ['flightConsoleJs'],
     'flight-summary.ts': ['flightSummaryJs'],
+    'fly-notes.ts': ['flyNotesJs'],
     'fly.ts': ['flyJs'],
     'foundation.ts': ['foundationJs'],
     'give-back.ts': ['giveBackJs'],
@@ -1470,6 +1475,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'switcher.ts': ['switcherJs'],
     'tour.ts': ['tourJs'],
     'update.ts': ['updateJs'],
+    'usage-limit.ts': ['usageLimitJs'],
     'versions.ts': ['versionsJs'],
   };
 
@@ -1701,6 +1707,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
       directFiringTimelineManifest,
       directFlightConsoleManifest,
       directFlightSummaryManifest,
+      buildAssemblyManifest(readFileSync(FLY_NOTES_TS, 'utf8'), FLY_NOTES_TS, ['flyNotesJs']),
       directFlyManifest,
       directFoundationManifest,
       directGiveBackManifest,
@@ -1734,6 +1741,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
       directSwitcherManifest,
       directTourManifest,
       directUpdateManifest,
+      buildAssemblyManifest(readFileSync(USAGE_LIMIT_TS, 'utf8'), USAGE_LIMIT_TS, ['usageLimitJs']),
       directVersionsManifest,
     ]);
   });
@@ -1776,7 +1784,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     }
   });
 
-  it('fly.ts carries thirteen relative-import splices across five modules, resolved against its own directory', () => {
+  it('fly.ts carries twelve relative-import splices across five modules, resolved against its own directory', () => {
     // flightRowStatusText/flightActionAriaLabel left this list with the i18n
     // fly-rows slice (board web-msnsndki-dz3vn1): the rows read their STRINGS
     // keys via tr() instead of splicing the English helpers
@@ -1791,7 +1799,6 @@ describe('discoverFeatureModules against the real src/web/features directory —
       'flyHintText',
       'flySettingsFor',
       'folderOptionsSig',
-      'lastFlightResult',
       'parseFlySettingsStore',
       'rememberedHistory',
       'sessionFlightDataFor',
@@ -1808,7 +1815,6 @@ describe('discoverFeatureModules against the real src/web/features directory —
     expect(modulePaths.get('flySettingsFor')).toBe('../flights.js');
     expect(modulePaths.get('withFlySettings')).toBe('../flights.js');
     expect(modulePaths.get('flightNowKey')).toBe('../flight-result.js');
-    expect(modulePaths.get('lastFlightResult')).toBe('../flight-result.js');
     expect(modulePaths.get('flightProgressOf')).toBe('../flight-progress.js');
     expect(modulePaths.get('sessionFlightDataFor')).toBe('../flight-progress.js');
     for (const entry of entries) {
@@ -2088,6 +2094,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source).toContain("import { switcherJs } from './switcher.js';");
     expect(source).toContain("import { tourJs } from './tour.js';");
     expect(source).toContain("import { updateJs } from './update.js';");
+    expect(source).toContain("import { usageLimitJs } from './usage-limit.js';");
     expect(source).toContain("import { versionsJs } from './versions.js';");
     expect(source.indexOf("'./activity-heatmap.js'")).toBeLessThan(
       source.indexOf("'./activity.js'"),
@@ -2166,7 +2173,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source.indexOf("'./tour.js'")).toBeLessThan(source.indexOf("'./update.js'"));
     expect(source.indexOf("'./update.js'")).toBeLessThan(source.indexOf("'./versions.js'"));
     expect(source).toContain(
-      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, versionsJs];',
+      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyNotesJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, usageLimitJs, versionsJs];',
     );
 
     const result = ts.transpileModule(source, {
@@ -2776,6 +2783,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
       };
       return JSON.stringify(tokens.STRINGS['en']);
     }
+    if (fnName === 'localeDataJs' && exprText === 'HEBREW_AGO_JS') return HEBREW_AGO_JS;
     if (fnName === 'localeDataJs' && exprText === 'json') {
       const tokens = (await import('@autopilot/tokens')) as {
         STRINGS: Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -3398,6 +3406,44 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
 
   it('updateJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/update.ts (the zero-slot shape)', async () => {
     expect(await reconstructUpdateJs()).toBe(updateJs());
+  });
+
+  /** flyNotesJs's own reconstruction: two splices from ../flight-result.js. */
+  async function reconstructFlyNotesJs(): Promise<string> {
+    const source = readFileSync(FLY_NOTES_TS, 'utf8');
+    const bindings = await resolveManifestBindings(
+      findSpliceManifest(source, FLY_NOTES_TS),
+      FEATURES_DIR,
+    );
+    return (
+      await assembleFunctionFromManifest(source, 'flyNotesJs', bindings, undefined, FLY_NOTES_TS)
+    ).trim();
+  }
+
+  it('flyNotesJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/fly-notes.ts', async () => {
+    expect(await reconstructFlyNotesJs()).toBe(flyNotesJs());
+  });
+
+  /** usageLimitJs's own reconstruction: the zero-slot shape, no splices. */
+  async function reconstructUsageLimitJs(): Promise<string> {
+    const source = readFileSync(USAGE_LIMIT_TS, 'utf8');
+    const bindings = await resolveManifestBindings(
+      findSpliceManifest(source, USAGE_LIMIT_TS),
+      FEATURES_DIR,
+    );
+    return (
+      await assembleFunctionFromManifest(
+        source,
+        'usageLimitJs',
+        bindings,
+        undefined,
+        USAGE_LIMIT_TS,
+      )
+    ).trim();
+  }
+
+  it('usageLimitJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/usage-limit.ts', async () => {
+    expect(await reconstructUsageLimitJs()).toBe(usageLimitJs());
   });
 
   /** shelfJs's own reconstruction: the zero-slot shape, no splices. */
@@ -4528,6 +4574,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('firingTimelineStateJs', await reconstructFiringTimelineStateJs());
     nestedOutputs.set('flightConsoleJs', await reconstructFlightConsoleJs());
     nestedOutputs.set('flightSummaryJs', await reconstructFlightSummaryJs());
+    nestedOutputs.set('flyNotesJs', await reconstructFlyNotesJs());
     nestedOutputs.set('flyJs', await reconstructFlyJs());
     nestedOutputs.set('foundationJs', await reconstructFoundationJs());
     nestedOutputs.set('giveBackJs', await reconstructGiveBackJs());
@@ -4558,6 +4605,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('subjectNavJs', await reconstructSubjectNavJs());
     nestedOutputs.set('tourJs', await reconstructTourJs());
     nestedOutputs.set('updateJs', await reconstructUpdateJs());
+    nestedOutputs.set('usageLimitJs', await reconstructUsageLimitJs());
     nestedOutputs.set('versionsJs', await reconstructVersionsJs());
     // featureModulesJs() (web/features/index.ts, generated) is
     // `FEATURE_MODULE_FUNCTIONS.map((fn) => fn()).join('\n')` — the same join,

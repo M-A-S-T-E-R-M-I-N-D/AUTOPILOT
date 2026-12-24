@@ -4,6 +4,9 @@
 import { describe, it, expect } from 'vitest';
 import {
   totalBudgetExhausted,
+  firingCeiling,
+  leftOfTotal,
+  launchBudgets,
   cliTimeoutMsFromEnv,
   cliIdleTimeoutMsFromEnv,
   fleetGateSlotsFromEnv,
@@ -28,6 +31,55 @@ describe('totalBudgetExhausted', () => {
   it('stops exactly at the boundary (remainder equal to the per-firing budget still funds one)', () => {
     expect(totalBudgetExhausted(8, 10, 2)).toBe(false); // exactly $2 left → funds one more
     expect(totalBudgetExhausted(8.01, 10, 2)).toBe(true); // a cent short → stop
+  });
+});
+
+describe('leftOfTotal', () => {
+  it('is what a flight held to a total may still spend, in whole cents', () => {
+    expect(leftOfTotal(22, 30)).toBe(8);
+    expect(leftOfTotal(0.3, 1)).toBe(0.7);
+    expect(leftOfTotal(29.995, 30)).toBe(0);
+  });
+
+  it('is never below nothing', () => {
+    expect(leftOfTotal(31, 30)).toBe(0);
+  });
+});
+
+describe('firingCeiling', () => {
+  it('sets the review of the commit aside, so that the total holds with it', () => {
+    expect(firingCeiling(0, 10, 0.5)).toBe(9.5);
+    expect(firingCeiling(9, 10, 0.5)).toBe(0.5);
+    expect(firingCeiling(0, 10, 0)).toBe(10);
+  });
+
+  it('gives the firing as much as a review when there is no room for both', () => {
+    expect(firingCeiling(9.1, 10, 0.5)).toBe(0.5);
+    expect(firingCeiling(9.7, 10, 0.5)).toBe(0.3);
+  });
+
+  it('never gives less for a larger total', () => {
+    const ceilings = [0.5, 0.9, 0.99, 1, 1.05, 2].map((total) => firingCeiling(0, total, 0.5));
+    expect(ceilings).toEqual([0.5, 0.5, 0.5, 0.5, 0.55, 1.5]);
+  });
+});
+
+describe('launchBudgets', () => {
+  const limits = { defaultUsd: 2, floorUsd: 0.5 };
+
+  it('reads the per-firing amount as before when there is no total', () => {
+    expect(launchBudgets(undefined, undefined, limits)).toEqual({ perFiringUsd: 2 });
+    expect(launchBudgets('10', undefined, limits)).toEqual({ perFiringUsd: 10 });
+    expect(launchBudgets('0.1', undefined, limits)).toEqual({ perFiringUsd: 0.5 });
+  });
+
+  it('lowers a firing to the total, and never raises the total to a firing', () => {
+    expect(launchBudgets('10', '5', limits)).toEqual({ perFiringUsd: 5, totalUsd: 5 });
+    expect(launchBudgets('10', '30', limits)).toEqual({ perFiringUsd: 10, totalUsd: 30 });
+  });
+
+  it('reads an unusable total as one firing', () => {
+    expect(launchBudgets('10', 'lots', limits)).toEqual({ perFiringUsd: 10, totalUsd: 10 });
   });
 });
 

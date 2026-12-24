@@ -13,8 +13,15 @@ export const REPOSITORY = 'https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT';
 /** In reading order. `out` is for a part that still lives in the repository. */
 export const PAGES = [
   { file: 'index.md', title: 'Your first flight' },
+  { file: 'own-project.md', title: 'Fly your own project' },
+  { file: 'limits.md', title: 'Set limits' },
+  { file: 'stop-undo.md', title: 'Stop and undo' },
+  { file: 'landing.md', title: 'See and merge the work' },
   { file: 'guard.md', title: 'How the guard works' },
   { file: 'models.md', title: 'Models and cost' },
+  { file: 'privacy.md', title: 'What leaves your computer' },
+  { file: 'troubleshooting.md', title: 'When something is wrong' },
+  { file: 'remove.md', title: 'Remove AUTOPILOT' },
   { file: 'reference.md', title: 'Reference' },
   { file: 'contributing.md', title: 'Contributing' },
 ];

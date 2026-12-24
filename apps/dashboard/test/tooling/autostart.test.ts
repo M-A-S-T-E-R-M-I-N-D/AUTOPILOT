@@ -19,21 +19,15 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
+import {
+  plan,
+  unsupportedNote,
+  type AutostartPlan,
+} from '../../../../scripts/dashboard/autostart.mjs';
 
 const REPO = fileURLToPath(new URL('../../../../', import.meta.url)).replace(/[\\/]+$/, '');
 
-interface Plan {
-  readonly platform: string;
-  readonly supported: boolean;
-  readonly taskName: string;
-  readonly launcherPath: string;
-  readonly startupDir: string | null;
-  readonly startupPath: string | null;
-  readonly vbs: string;
-  readonly logPath: string;
-}
-
-function printPlan(env: NodeJS.ProcessEnv = process.env): Plan {
+function printPlan(env: NodeJS.ProcessEnv = process.env): AutostartPlan {
   const out = execFileSync(process.execPath, ['scripts/dashboard/autostart.mjs', '--print-plan'], {
     cwd: REPO,
     encoding: 'utf8',
@@ -41,7 +35,7 @@ function printPlan(env: NodeJS.ProcessEnv = process.env): Plan {
     stdio: ['ignore', 'pipe', 'ignore'],
     env,
   });
-  return JSON.parse(out) as Plan;
+  return JSON.parse(out) as AutostartPlan;
 }
 
 describe('dashboard autostart — the plan the Startup entry is written from', () => {
@@ -79,5 +73,23 @@ describe('dashboard autostart — the plan the Startup entry is written from', (
     const q = printPlan(env);
     expect(q.supported).toBe(false);
     expect(q.startupPath).toBeNull();
+  });
+});
+
+describe('dashboard autostart — the advice where nothing can be registered', () => {
+  const here = { nodeDir: '/opt/node/bin', path: '/opt/me/.local/bin:/opt/node/bin:/usr/bin' };
+  const linux = plan('/repo', { platform: 'linux' });
+  const mac = plan('/repo', { platform: 'darwin' });
+
+  it('gives the service a PATH with node first, and each folder once', () => {
+    const note = unsupportedNote(linux, '--install', here);
+    expect(note).toContain('"PATH=/opt/node/bin:/opt/me/.local/bin:/usr/bin"');
+    expect(note).toContain('/repo/KEEPALIVE-DASHBOARD.sh');
+  });
+
+  it('answers --remove with how to remove, not with how to register', () => {
+    expect(unsupportedNote(linux, '--remove', here)).toContain('systemctl --user disable --now');
+    expect(unsupportedNote(mac, '--remove', here)).toContain('launchctl bootout');
+    expect(unsupportedNote(mac, '--remove', here)).not.toContain('Register');
   });
 });

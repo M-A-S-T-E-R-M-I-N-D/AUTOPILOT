@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir, setPriority, constants as osConstants } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import type { FlightCleanup } from '../../src/flight/flight-cleanup.js';
 import type * as os from 'node:os';
 import {
   createSpawnFlight,
@@ -40,6 +41,11 @@ function fakeChild(): {
   on: ReturnType<typeof vi.fn>;
 } {
   return { pid: 4242, once: vi.fn(), unref: vi.fn(), on: vi.fn() };
+}
+
+/** The real one reads this checkout's own store and ends real processes. */
+function noCleanup(): FlightCleanup {
+  return { endClaude: vi.fn(), settleProject: vi.fn() };
 }
 
 describe('createSpawnFlight', () => {
@@ -139,11 +145,13 @@ describe('createSpawnFlight', () => {
     const kill = vi.fn();
     spawnMock.mockReturnValue({ ...child, kill });
 
-    const spawned = createSpawnFlight('/repo/dist/fly.js', () => join(dir, 'flight.log'))(
-      '/target',
-      1,
-      5,
-    );
+    const spawned = createSpawnFlight(
+      '/repo/dist/fly.js',
+      () => join(dir, 'flight.log'),
+      undefined,
+      undefined,
+      noCleanup(),
+    )('/target', 1, 5);
     expect(spawned.pid).toBe(4242);
 
     spawned.kill();
@@ -654,6 +662,8 @@ describe('createSpawnFlight', () => {
         '/repo/dist/fly.js',
         () => join(dir, 'flight.log'),
         forceKill,
+        undefined,
+        noCleanup(),
       )('/target', 1, 5);
 
       spawned.kill();
@@ -673,15 +683,19 @@ describe('createSpawnFlight', () => {
       const kill = vi.fn();
       spawnMock.mockReturnValue({ ...child, pid: undefined, kill });
       const forceKill = vi.fn();
+      const cleanup = noCleanup();
 
       const spawned = createSpawnFlight(
         '/repo/dist/fly.js',
         () => join(dir, 'flight.log'),
         forceKill,
+        undefined,
+        cleanup,
       )('/target', 1, 5);
 
       spawned.kill();
       expect(kill).toHaveBeenCalledOnce();
+      expect(cleanup.endClaude).not.toHaveBeenCalled();
 
       vi.advanceTimersByTime(STOP_GRACE_MS * 10);
       expect(forceKill).not.toHaveBeenCalled();
@@ -697,6 +711,8 @@ describe('createSpawnFlight', () => {
         '/repo/dist/fly.js',
         () => join(dir, 'flight.log'),
         forceKill,
+        undefined,
+        noCleanup(),
       )('/target', 1, 5);
 
       spawned.kill();
@@ -707,6 +723,38 @@ describe('createSpawnFlight', () => {
 
       vi.advanceTimersByTime(STOP_GRACE_MS * 10);
       expect(forceKill).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('what a stopped flight leaves behind', () => {
+    it('ends the Claude child before the flight that owns it, and settles the project at the exit', () => {
+      const child = fakeChild();
+      const order: string[] = [];
+      spawnMock.mockReturnValue({ ...child, kill: () => order.push('flight') });
+      const cleanup = {
+        endClaude: vi.fn(() => order.push('claude')),
+        settleProject: vi.fn(),
+      };
+
+      const spawned = createSpawnFlight(
+        '/repo/dist/fly.js',
+        () => join(dir, 'flight.log'),
+        vi.fn(),
+        undefined,
+        cleanup,
+      )('/target', 1, 5);
+      vi.useFakeTimers();
+      spawned.kill();
+      vi.useRealTimers();
+
+      expect(order).toEqual(['claude', 'flight']);
+      expect(cleanup.endClaude).toHaveBeenCalledExactlyOnceWith(4242);
+      expect(cleanup.settleProject).not.toHaveBeenCalled();
+
+      const exitCall = child.on.mock.calls.find(([event]) => event === 'exit') as
+        [string, () => void] | undefined;
+      exitCall?.[1]();
+      expect(cleanup.settleProject).toHaveBeenCalledExactlyOnceWith('/target', 4242);
     });
   });
 

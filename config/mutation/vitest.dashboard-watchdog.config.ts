@@ -3,6 +3,7 @@
 
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { storeAlias } from './store-alias.ts';
 
 /**
  * `apps/dashboard/src/control/watchdog.ts`-only Vitest config, used
@@ -22,18 +23,19 @@ export default defineConfig({
   resolve: {
     alias: {
       // watchdog.test.ts drives the real DashboardControl, and control.ts
-      // imports ../flight/spawn-flight.ts, which since 1628745e (epic 0036)
-      // imports ./firing-engine.ts, which imports @autopilot/engine for
-      // `isLocallyServed` and `resolveModelVendor` (both in
-      // packages/engine/src/model-vendor.ts, no imports of its own). Inside the
-      // Stryker sandbox (symlinkNodeModules: false) the package name cannot
-      // resolve — "Cannot find package '@autopilot/engine'" — so `vitest
-      // related` found no tests and the 2026-10-03 nightly went red with zero
-      // mutants run. Aliased straight to that source file, as
-      // vitest.dashboard-spawn-flight.config.ts does.
+      // imports ../flight/spawn-flight.ts. Inside the Stryker sandbox
+      // (symlinkNodeModules: false) no workspace package name can resolve:
+      // "Cannot find package '@autopilot/engine'", so `vitest related` found
+      // no tests and the 2026-10-03 nightly went red with zero mutants run.
+      // Same shims as vitest.dashboard-spawn-flight.config.ts.
       '@autopilot/engine': fileURLToPath(
-        new URL('../../packages/engine/src/model-vendor.ts', import.meta.url),
+        new URL('./shim.dashboard-flight-engine.ts', import.meta.url),
       ),
+      // ./flight-cleanup.ts and ./lock.ts also reach the store and onboarding.
+      '@autopilot/onboarding': fileURLToPath(
+        new URL('./shim.dashboard-lock-onboarding.ts', import.meta.url),
+      ),
+      ...storeAlias(),
     },
   },
   test: {

@@ -22,6 +22,7 @@ export * from './gemini-guard.js';
 export * from './codex-guard.js';
 export * from './stream.js';
 export * from './resilience.js';
+export * from './rate-limit.js';
 export * from './routing.js';
 export * from './pace.js';
 export * from './telemetry.js';

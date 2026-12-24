@@ -12,7 +12,7 @@
  * read in this app (`/api/docs`, `/api/file`) already relies on.
  */
 
-import { readdirSync, statSync } from 'node:fs';
+import { opendirSync, readdirSync, statSync, type Dirent } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 
@@ -56,9 +56,29 @@ function listWindowsDrives(): readonly string[] {
 }
 
 /**
+ * Whether a link leads to a folder that can be opened. `~/code` on another
+ * disk is a real place to pick from; a broken link, a link to a file, and the
+ * locked legacy links in a Windows home ("My Documents") are not.
+ */
+function opensAsFolder(path: string): boolean {
+  try {
+    opendirSync(path).closeSync();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isBrowsable(parent: string, entry: Dirent): boolean {
+  if (entry.name.startsWith('.') || entry.name === 'node_modules') return false;
+  if (entry.isDirectory()) return true;
+  return entry.isSymbolicLink() && opensAsFolder(join(parent, entry.name));
+}
+
+/**
  * Lists the subdirectories of `requestedPath` (defaulting to the operator's
- * home directory when absent/blank) — directories only, dotfiles and
- * `node_modules` skipped, alphabetical. Returns `null` for anything that
+ * home directory when absent/blank) — directories and links to directories
+ * only, dotfiles and `node_modules` skipped, alphabetical. Returns `null` for anything that
  * doesn't resolve to a readable directory (missing, a file, permission
  * denied) rather than throwing, so the HTTP handler always has a clean
  * success/failure shape to respond with.
@@ -83,7 +103,7 @@ export function listBrowsableFolder(requestedPath?: string | null): BrowseFolder
   }
 
   const entries = dirents
-    .filter((d) => d.isDirectory() && !d.name.startsWith('.') && d.name !== 'node_modules')
+    .filter((d) => isBrowsable(target, d))
     .map((d) => ({ name: d.name, path: join(target, d.name) }))
     .sort((a, b) => a.name.localeCompare(b.name));
 

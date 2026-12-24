@@ -50,6 +50,7 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['packages/engine/test/loop.test.ts'],
+    // spend-ceiling.test.ts drives loop.ts with a money limit, on fakes as well.
+    include: ['packages/engine/test/loop.test.ts', 'packages/engine/test/spend-ceiling.test.ts'],
   },
 });

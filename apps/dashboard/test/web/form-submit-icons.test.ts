@@ -168,12 +168,13 @@ describe('the write forms’ submit buttons lead with vendored icons (epic 0025 
   });
 
   for (const c of CASES) {
-    it(`${c.name} draws ${c.icon} before its words, keeping its tip as its name`, async () => {
+    it(`${c.name} draws ${c.icon} before its words, and is named by those words`, async () => {
       await boot(c.page);
 
       expectIconButton(c, 'en');
       const button = submitButton(c);
-      expect(button.getAttribute('aria-label')).toBe(button.getAttribute('data-tip'));
+      expect(button.getAttribute('data-tip')).toBeTruthy();
+      expect(button.hasAttribute('aria-label')).toBe(false);
     });
 
     it(`${c.name} keeps its icon beside Hebrew words, tick after tick`, async () => {

@@ -14,8 +14,8 @@
  * projectId from the template string) could silently reopen that
  * cross-project contention.
  *
- * Only imports are `node:path` (builtin) and `@autopilot/onboarding`'s
- * `slugify` (pure, already unit-tested there) — nothing to mock.
+ * Its workspace imports (onboarding, engine, store) are aliased to their
+ * sources in vitest.dashboard-lock.config.ts — nothing to mock.
  *
  * @type {import('@stryker-mutator/api/core').PartialStrykerOptions}
  */

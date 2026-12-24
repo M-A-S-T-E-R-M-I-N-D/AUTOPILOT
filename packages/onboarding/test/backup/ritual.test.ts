@@ -3,7 +3,7 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { lockRepo } from '../../src/backup/ritual.js';
@@ -98,22 +98,20 @@ describe('lockRepo (real git)', () => {
     expect(gitSync(dir, ['status', '--porcelain'])).toContain('wip.txt');
   });
 
-  it('refuses to baseline a folder containing a private key, and leaves it uncommitted', async () => {
+  it('refuses to baseline a folder containing a private key, and leaves it as it was', async () => {
     writeFileSync(join(dir, 'id_rsa'), 'not a real key, but named like one');
 
     await expect(lockRepo(new GitBackup(dir))).rejects.toThrow(/possible secret/i);
 
-    // git init may have run (unborn repo), but no baseline commit or tag ever landed.
-    expect(gitSync(dir, ['tag'])).toBe('');
+    expect(readdirSync(dir)).toEqual(['id_rsa']); // no .git either
   });
 
-  it('refuses to baseline a folder containing an oversized file, and leaves it uncommitted', async () => {
+  it('refuses to baseline a folder containing an oversized file, and leaves it as it was', async () => {
     writeFileSync(join(dir, 'huge.bin'), Buffer.alloc(1024));
 
     await expect(lockRepo(new GitBackup(dir, 512))).rejects.toThrow(/too large to stage/i);
 
-    // git init may have run (unborn repo), but no baseline commit or tag ever landed.
-    expect(gitSync(dir, ['tag'])).toBe('');
+    expect(readdirSync(dir)).toEqual(['huge.bin']); // no .git either
   });
 
   it('resumes a seen repo without re-backing-up', async () => {

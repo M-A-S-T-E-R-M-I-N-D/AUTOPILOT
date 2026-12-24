@@ -46,8 +46,10 @@ import type {
   CommitReviewPort,
 } from './ports.js';
 import type { EngineConfig } from './config.js';
+import type { RateLimitReading } from './rate-limit.js';
 import { evaluateDiffSize } from './diff-size-gate.js';
 import { runCommitReview } from './commit-review.js';
+import { capsWithinCeiling, chargedUsd } from './spend-ceiling.js';
 
 export interface FiringDeps {
   readonly model: ModelPort;
@@ -114,6 +116,12 @@ export interface FiringOutcome {
    * gets to kill the firing (docs/FAILURE-DOCTRINE.md row 87).
    */
   readonly recordError?: string;
+  /** What this firing counts for against the total it was held to, set only
+   *  with `EngineConfig.firingCeilingUsd`. Above the record's price when a
+   *  session died without one ({@link chargedUsd}). */
+  readonly chargedUsd?: number;
+  /** The account limit the final attempt ran under (`ModelResponse.rateLimit`). */
+  readonly rateLimit?: RateLimitReading;
 }
 
 /** Distill a raw CLI response into the pure quota-detection inputs (v2.4's probe). */
@@ -211,7 +219,12 @@ export async function runFiring(
   let quotaFallback = false;
   const resumeSessionId = input.resumeSessionId ?? undefined;
 
-  let resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId);
+  // Held to a total, every session gets what is left of it and is counted
+  // against it (spend-ceiling.ts). Without one nothing is passed, as before.
+  const isHeld = config.firingCeilingUsd !== undefined;
+  const firstCaps = capsWithinCeiling(config, 0);
+  let resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId, firstCaps);
+  let charged = chargedUsd(resp, firstCaps?.maxBudgetUsd ?? config.maxBudgetUsd);
 
   let state = input.state;
   const attemptedPrimary = modelTry === config.primaryModel;
@@ -226,11 +239,15 @@ export async function runFiring(
     });
   }
 
-  if (quotaHit && config.noQuotaRefire !== true) {
+  // The record keeps only the last session's price, so a paid attempt is not
+  // flown again under a total: its price would be lost.
+  const canRefire = config.noQuotaRefire !== true && !(isHeld && charged > 0);
+  if (quotaHit && canRefire) {
     modelTry = config.fallbackModel;
     attempts = 2;
     quotaFallback = true;
-    resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId);
+    resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId, firstCaps);
+    charged = chargedUsd(resp, firstCaps?.maxBudgetUsd ?? config.maxBudgetUsd);
   }
 
   // ---- un-fakeable cross-checks ----
@@ -254,14 +271,19 @@ export async function runFiring(
   // what made every wall-clock death skip it (2026-09-19, 22 firings).
   const ownSessionId = resp.envelope?.sessionId ?? resp.sessionId ?? null;
   let extended = false;
-  if (!headAdvanced && ownSessionId !== null && (await deps.vcs.isDirty())) {
+  const extensionCaps = capsWithinCeiling(config, charged, finishLineCaps(config)) ?? {};
+  // Under a total, too little may be left for an extension to be of use.
+  // Without one the caps never go below that minimum (finishLineCaps).
+  const canExtend = (extensionCaps.maxBudgetUsd ?? 0) >= FINISH_LINE_MIN_BUDGET_USD;
+  if (!headAdvanced && ownSessionId !== null && canExtend && (await deps.vcs.isDirty())) {
     extended = true;
     resp = await deps.model.invoke(
       modelTry,
       finishLinePrompt(input.firing),
       ownSessionId,
-      finishLineCaps(config),
+      extensionCaps,
     );
+    charged += chargedUsd(resp, extensionCaps.maxBudgetUsd ?? 0);
     headAfter = await deps.vcs.head();
     headAdvanced = headAfter !== '' && headAfter !== headBefore;
   }
@@ -579,6 +601,8 @@ export async function runFiring(
     sessionId: resp.envelope?.sessionId ?? resp.sessionId ?? null,
     guardDenials,
     ...(recordError !== null ? { recordError } : {}),
+    ...(isHeld ? { chargedUsd: charged } : {}),
+    ...(resp.rateLimit !== undefined ? { rateLimit: resp.rateLimit } : {}),
   };
 }
 

@@ -342,6 +342,60 @@ describe('runLoop', () => {
     expect(h.log[h.log.length - 1]).toBe('GLOBAL quota exhaustion — hibernating 60 min');
   });
 
+  describe('when the CLI said when the limit resets', () => {
+    const NOW = 1_798_000_000;
+    const dead = (minutes: number, status = 'rejected') =>
+      outcome({
+        globalExhaust: true,
+        rateLimit: {
+          status,
+          window: 'five_hour',
+          resetsAtEpoch: NOW + minutes * 60,
+          windows: [],
+        },
+      });
+    const atNow = (h: Harness): LoopDeps => ({
+      ...h.deps,
+      firing: {
+        clock: { nowEpochSec: () => NOW, nowIso: () => '' },
+      } as unknown as LoopDeps['firing'],
+    });
+
+    it('waits once until then, not 60, 120 and 240 minutes of guessing', async () => {
+      const h = harness([dead(180), outcome()]);
+      const summary = await runLoop(atNow(h), DEFAULT_ENGINE_CONFIG, { maxIterations: 1 });
+      expect(summary).toEqual({ firings: 1, stoppedBy: 'max-iterations' });
+      expect(h.sleeps).toEqual([181, 5]);
+      expect(h.log).toContain(
+        `GLOBAL quota exhaustion — the five_hour limit resets at 2026-12-23T07:26:40Z, waiting 181 min (this firing does not count; wait 1 of ${MAX_QUOTA_WAITS})`,
+      );
+    });
+
+    it('ends the flight at once when the reset is further off than it may wait', async () => {
+      const max = DEFAULT_ENGINE_CONFIG.resilience.hibernateMaxMin;
+      const h = harness([dead(max)]);
+      const summary = await runLoop(atNow(h), DEFAULT_ENGINE_CONFIG, { maxIterations: 5 });
+      expect(summary).toEqual({ firings: 0, stoppedBy: 'quota' });
+      expect(h.sleeps).toEqual([]);
+      expect(h.log[h.log.length - 1]).toMatch(
+        /^GLOBAL quota exhaustion — the five_hour limit resets at 2026-12-23T10:26:40Z, too far off to wait for: the flight ends here/,
+      );
+    });
+
+    it('still waits for a reset at the very edge of what it may wait', async () => {
+      const max = DEFAULT_ENGINE_CONFIG.resilience.hibernateMaxMin;
+      const h = harness([dead(max - 1), outcome()]);
+      await runLoop(atNow(h), DEFAULT_ENGINE_CONFIG, { maxIterations: 1 });
+      expect(h.sleeps).toEqual([max, 5]);
+    });
+
+    it('guesses as before when the reading does not name the refusal', async () => {
+      const h = harness([dead(180, 'allowed'), outcome()]);
+      await runLoop(atNow(h), DEFAULT_ENGINE_CONFIG, { maxIterations: 1 });
+      expect(h.sleeps).toEqual([60, 5]);
+    });
+  });
+
   it('hibernates through `hibernate` when given one, and paces through `sleep` (2026-09-30)', async () => {
     // fly.ts skips pacing with a no-op sleep; its hibernation must be real.
     const h = harness([outcome({ globalExhaust: true }), outcome()]);

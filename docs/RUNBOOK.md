@@ -28,9 +28,9 @@ Use the CLI, not raw `node`/`kill` — it owns the state file and does the stale
 |---|---|
 | `pnpm dashboard:start` / `START-DASHBOARD.cmd` / `./START-DASHBOARD.sh` | Build, then spawn the server detached, wait for `/api/health`, open the browser. |
 | `pnpm dashboard:status` / `STATUS-DASHBOARD.cmd` / `./STATUS-DASHBOARD.sh` | Report `running (pid …) → url` / `stopped` / `stale`, then run `doctor`. |
-| `pnpm dashboard:stop` / `STOP-DASHBOARD.cmd` / `./STOP-DASHBOARD.sh` | `SIGTERM` the recorded pid, clear the state file. |
+| `pnpm dashboard:stop` / `STOP-DASHBOARD.cmd` / `./STOP-DASHBOARD.sh` | `SIGTERM` the recorded server, wait until it is gone, clear the state file. |
 | `pnpm dashboard:restart` / `RESTART-DASHBOARD.cmd` / `./RESTART-DASHBOARD.sh` | Rebuild, then stop + start. |
-| `pnpm dashboard:watch` / `WATCH-DASHBOARD.cmd` / `./WATCH-DASHBOARD.sh` | Build, then run the RING-0 supervisor in the foreground; optional project, firing, and budget arguments pass through. |
+| `pnpm dashboard:watch` / `WATCH-DASHBOARD.cmd` / `./WATCH-DASHBOARD.sh` | Build, then run the RING-0 supervisor in the foreground: it restarts the dashboard, keeps flying, and lands finished work without asking (a merge, pushed if there is an `origin`). Without a folder it does so for every project you added; optional project, firing, and budget arguments pass through. |
 | `pnpm dashboard:keepalive` / `KEEPALIVE-DASHBOARD.cmd` / `./KEEPALIVE-DASHBOARD.sh` | The server-lifecycle watchdog and nothing else: every 15s, start the dashboard if it is not running. No build, no flights, no landings. Logs to `.autopilot/keepalive.log`. |
 | `pnpm dashboard:autostart` / `:off` / `:status` | Register, remove or show the Startup-folder entry that runs the keepalive hidden at your logon (Windows, no admin). Other platforms get the login-item recipe printed. |
 | `pnpm dashboard:doctor` | Node version, server-built, state-dir-writable checks. |
@@ -99,9 +99,10 @@ refusal reads `preflight refused: <check>: <what to do>` and names one of:
 
 | check          | why it blocks                                                      | fix                                                        |
 | -------------- | ------------------------------------------------------------------ | ---------------------------------------------------------- |
-| `target-clean` | changed or untracked paths in the live checkout — every sync-back into it would refuse | commit or stash them                                       |
+| `target-clean` | changed or untracked paths in the live checkout — every sync-back into it would refuse | commit them, or `git stash -u`                             |
+| `first-copy`   | the folder has no commit yet, and holds files that look like secrets or are over 100 MB: the first copy would put them in git | move them out, or list them in `.gitignore` and make the first commit yourself |
 | `git-identity` | `user.name` / `user.email` unset — every commit the flight makes fails | `git config user.name …` / `git config user.email …`       |
-| `claude-cli`   | `claude` is not on the PATH, or says it is not signed in           | install Claude Code, run `claude` once and sign in         |
+| `claude-cli`   | `claude` is not on the PATH, is too old, says it is not signed in, or is the npm copy on Windows, which a flight cannot start | do what the line says; then `claude` once to sign in       |
 | `engine`       | `AUTOPILOT_ENGINE` names a setting the flight would refuse, or a `codex`/`gemini` that is not on the PATH | fix the setting the line names, or install that CLI and sign in once |
 | `disk-space`   | under 1 GiB free                                                   | free space; the gate, the snapshot and a lane need it      |
 
@@ -117,17 +118,42 @@ prints the whole report from the terminal, `[!!]` for blocking lines.
 
 ## 2. The stale-4317-server ritual (when the CLI can't see it)
 
-The gap: `DashboardControl` only knows about processes it started itself (tracked in
-`.autopilot-run/dashboard.json`). A process that ends up holding port `4317` some other way — a
-terminal killed without letting `SIGTERM` reach the child, a second `pnpm dashboard` run in a
-plain shell (bypasses the CLI and its state file entirely), a crashed IDE task — is invisible to
-`status`/`stop`. `apps/dashboard/src/server/main.ts` registers no `server.on('error', …)` handler,
-so the next `start` hits `EADDRINUSE` and **crashes with an uncaught exception** instead of a clean
-error message.
+The gap: `DashboardControl` only tracks processes it started itself (in
+`.autopilot-run/dashboard.json`). A process that holds port `4317` some other way — a terminal
+killed without letting `SIGTERM` reach the child, a second `pnpm dashboard` run in a plain shell, a
+crashed IDE task, or a program that has nothing to do with AUTOPILOT — is not in that record.
 
-**Symptom:** `pnpm dashboard:start` (or the `.cmd`) fails immediately, or the browser opens to a
-page that doesn't match the code you just built, or `dashboard:status` says `stopped` but the URL
-still answers in another tab.
+What the commands do about it:
+
+| Command | The port is held by another AUTOPILOT dashboard | The port is held by any other program |
+|---|---|---|
+| `start` | Starts nothing. Names the process and offers `restart` or another port. | Starts nothing. Names the process and shows how to choose another port. |
+| `restart` | Ends it and prints `Stopped an older AUTOPILOT server (process …).` | Ends nothing and refuses. |
+| `stop` | Says that nothing was stopped, and names the process. | Says that nothing was stopped, and names the process. |
+
+"Another AUTOPILOT dashboard" means that `/api/health` on the port answers with the name
+`autopilot-dashboard`, as every version does. That includes a dashboard of another checkout, so do
+not `restart` here to free a port that another checkout uses. A server that is stuck and does not
+answer counts as any other program: end it by hand, below.
+
+The recorded process is checked too. After a reboot its number may belong to another program, so
+`stop` and `restart` signal it only when it holds the recorded port or its command line runs this
+checkout's server. When the system does not say what the process is, they refuse and name the file
+to delete.
+
+To use another port, set `AUTOPILOT_DASHBOARD_PORT` for `start`, and also for a later `restart`:
+
+```
+$env:AUTOPILOT_DASHBOARD_PORT='4318'; pnpm dashboard:start      # PowerShell
+set AUTOPILOT_DASHBOARD_PORT=4318&& pnpm dashboard:start        # Windows Command Prompt
+AUTOPILOT_DASHBOARD_PORT=4318 pnpm dashboard:start              # macOS, Linux, Git Bash
+```
+
+A server that dies while it starts, for this or any other reason, ends the wait at once: `start`
+prints the last useful line of `.autopilot-run/dashboard.log` and exits 1.
+
+**When to do it by hand:** `start` or `restart` names a process that you know is a stuck dashboard,
+or the page does not match the code you just built although `dashboard:status` says `stopped`.
 
 **Recovery (Windows):**
 
@@ -673,6 +699,19 @@ would otherwise pay that cost every tick. Cached for 60s, read-only, degrades to
 Keeper-tab-adjacent stat tile (`web/features/ci-status.ts`) polls the endpoint on its
 own timer and renders one chip per workflow, staying hidden entirely when the report
 is empty.
+
+### When the Claude account runs dry
+
+Claude Code tells every session how full the account's windows are and when they reset. A
+flight keeps the last answer in `usage-limit.json` beside the database, and the Fly bar shows
+it. When a window is used up, the flight waits until that reset plus a minute; a reset more
+than six hours away ends the flight at once, and a takeoff in that time is refused with the
+hour to come back. An API key gets no such answer: then the wait is a guess of 60, 120 and
+240 minutes, as before.
+
+Once a tenth of the week has passed, the same line also says where the week is going: room for
+more flights, running out before the reset, or nearly used up. It is advice from a reading less
+than an hour old. It starts no flight and slows none down.
 
 ## 10. OTLP span export (wiring an OTel collector)
 

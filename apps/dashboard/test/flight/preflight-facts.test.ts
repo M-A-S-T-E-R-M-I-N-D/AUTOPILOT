@@ -21,6 +21,7 @@ import {
   HOT_SOURCES,
   FLIGHT_STAMP_FILE,
 } from '../../src/flight/preflight-facts.js';
+import { SHELL_ONLY_CLAUDE } from '../../src/flight/claude-cli-probe.js';
 
 function git(cwd: string, args: string[]): string {
   return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim();
@@ -260,6 +261,12 @@ describe('gatherPreflightFacts against a real scratch repository', () => {
     expect(facts.authDescription).toBe('Claude subscription (Claude Code login)');
     expect(facts.laneCount).toBe(1);
     expect(facts.cli).toEqual({ found: false, version: null });
+    const npmCopy = gatherPreflightFacts(repo, dbDir, {
+      ...noCli,
+      env: {},
+      cliVersion: () => SHELL_ONLY_CLAUDE,
+    });
+    expect(npmCopy.cli).toEqual({ found: false, version: null, shellOnly: true });
   });
 
   it('without an override, reads the REAL configured auth mode from connection.json beside the store', () => {
@@ -327,6 +334,24 @@ describe('gatherPreflightFacts against a real scratch repository', () => {
     expect(facts.gitIdentity).toEqual({ name: null, email: null });
     expect(facts.dirtyLanes).toEqual([]);
     expect(facts.parkedHeads).toBe(0);
+  });
+
+  it('names what a first commit must not take in, only while there is no commit', () => {
+    const plain = join(scratch, 'plain');
+    mkdirSync(plain);
+    writeFileSync(join(plain, '.env'), 'x');
+    writeFileSync(join(repo, '.env'), 'x');
+    const probes = {
+      ...noCli,
+      // No git above the scratch folder may answer for the plain one.
+      runGit: (cwd: string, args: readonly string[]) =>
+        cwd === plain ? null : defaultGitRun(cwd, args),
+    };
+    expect(gatherPreflightFacts(plain, dbDir, probes).unsafeBaseline).toEqual({
+      secrets: ['.env'],
+      oversized: [],
+    });
+    expect(gatherPreflightFacts(repo, dbDir, probes)).not.toHaveProperty('unsafeBaseline');
   });
 
   it('names a lane worktree with leftovers, ignores the main checkout and clean lanes, and counts parked heads', () => {

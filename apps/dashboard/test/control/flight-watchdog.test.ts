@@ -339,12 +339,12 @@ describe('parseWatchArgs (pure)', () => {
     });
   });
 
-  it('floors totalBudgetUsd at the resolved budgetUsd, never below it', () => {
+  it('keeps a total below the firing budget: the total is the ceiling', () => {
     expect(parseWatchArgs(['./repo', undefined, '5', '2'], 10)).toEqual({
       flyFolder: './repo',
       firings: 1,
       budgetUsd: 5,
-      totalBudgetUsd: 5,
+      totalBudgetUsd: 2,
     });
   });
 });

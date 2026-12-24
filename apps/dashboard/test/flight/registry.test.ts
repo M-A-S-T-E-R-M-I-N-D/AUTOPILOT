@@ -896,3 +896,32 @@ describe('padded ids and folders are trimmed everywhere they are keyed', () => {
     );
   });
 });
+
+describe('lastExit', () => {
+  /** Ends the flights in the given order, one tick apart unless `tick` is 0. */
+  function endInOrder(folders: readonly string[], tick = 1000): FlightRunnerRegistry {
+    let clock = 1000;
+    const { deps, childFor } = makeDeps({ now: () => clock });
+    const registry = new FlightRunnerRegistry(deps);
+    for (const folder of ['/work/a', '/work/b', '/work/still-flying']) registry.start({ folder });
+    for (const folder of folders) {
+      clock += tick;
+      childFor.get(folder)?.fireExit(0);
+    }
+    return registry;
+  }
+
+  it('is not there while nothing has ended', () => {
+    expect(new FlightRunnerRegistry(makeDeps().deps).lastExit()).toBeUndefined();
+    expect(endInOrder([]).lastExit()).toBeUndefined();
+  });
+
+  it('is the flight that ended last, whichever was started first', () => {
+    expect(endInOrder(['/work/a', '/work/b']).lastExit()?.folder).toBe('/work/b');
+    expect(endInOrder(['/work/b', '/work/a']).lastExit()?.folder).toBe('/work/a');
+  });
+
+  it('is the one started later when two ended at the same moment', () => {
+    expect(endInOrder(['/work/a', '/work/b'], 0).lastExit()?.folder).toBe('/work/b');
+  });
+});

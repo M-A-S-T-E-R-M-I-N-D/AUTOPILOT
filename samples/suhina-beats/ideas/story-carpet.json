@@ -1,0 +1,27 @@
+{
+  "title": "A calm carpet of sound to read a story over",
+  "bpm": 60,
+  "bars": 8,
+  "ingredients": [
+    {"name": "fm-synth/slow-warm-pad", "licence": "CC0-1.0", "from": "Suhina's own presets"}
+  ],
+  "calls": [
+    ["track.add", {"stock": "fm-synth/slow-warm-pad", "name": "Pad"}],
+    ["clip.create", {"track": "Pad", "start": 0, "length": 32}],
+    ["note.add", {"track": "Pad", "index": 0, "notes": [
+      {"time": 0, "length": 7.8, "key": 57, "velocity": 64},
+      {"time": 0, "length": 7.8, "key": 60, "velocity": 64},
+      {"time": 0, "length": 7.8, "key": 64, "velocity": 64},
+      {"time": 8, "length": 7.8, "key": 53, "velocity": 64},
+      {"time": 8, "length": 7.8, "key": 57, "velocity": 64},
+      {"time": 8, "length": 7.8, "key": 60, "velocity": 64},
+      {"time": 16, "length": 7.8, "key": 48, "velocity": 64},
+      {"time": 16, "length": 7.8, "key": 55, "velocity": 64},
+      {"time": 16, "length": 7.8, "key": 64, "velocity": 64},
+      {"time": 24, "length": 7.8, "key": 55, "velocity": 64},
+      {"time": 24, "length": 7.8, "key": 59, "velocity": 64},
+      {"time": 24, "length": 7.8, "key": 62, "velocity": 64}
+    ]}],
+    ["track.setVolume", {"tracks": ["Pad"], "db": 0}]
+  ]
+}

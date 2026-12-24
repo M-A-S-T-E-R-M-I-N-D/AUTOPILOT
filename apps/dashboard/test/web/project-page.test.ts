@@ -554,6 +554,65 @@ describe('client-built panels survive live-state ticks (the flicker, 2026-09-12)
     expect(document.querySelector('.plan-editor')).toBe(plan1);
     expect(document.querySelector('.console-panel')).toBe(console1);
   });
+
+  const upstream = { ...PROJECT, githubRepo: 'M-A-S-T-E-R-M-I-N-D/AUTOPILOT' };
+  const firstTick = { ...STATE, projects: [upstream] };
+  const secondTick = { ...firstTick, totals: { ...STATE.totals, cost: 0.2 } };
+
+  it('keeps what the operator typed, ticked and opened across a tick', async () => {
+    bootWithStates([firstTick, secondTick]);
+    await vi.advanceTimersByTimeAsync(1);
+    const pick = <T extends Element>(selector: string): T => document.querySelector<T>(selector)!;
+    const board = pick('.tasks, .task-add').parentElement;
+    pick<HTMLInputElement>('[data-github-public="p1"]').checked = true;
+    pick<HTMLDetailsElement>('.github-pr-details').open = true;
+    pick<HTMLInputElement>('.github-pr-title').value = 'Fix the chart';
+    pick<HTMLInputElement>('.task-add input').value = 'a new task';
+    pick<HTMLTextAreaElement>('.inbox-add textarea').value = 'a note';
+    const syncResult = pick('.github-sync-result');
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    // The tick did rebuild the page around them.
+    expect(pick('.task-add').parentElement).not.toBe(board);
+    expect(pick<HTMLInputElement>('[data-github-public="p1"]').checked).toBe(true);
+    expect(pick<HTMLDetailsElement>('.github-pr-details').open).toBe(true);
+    expect(pick<HTMLInputElement>('.github-pr-title').value).toBe('Fix the chart');
+    expect(pick<HTMLInputElement>('.task-add input').value).toBe('a new task');
+    expect(pick<HTMLTextAreaElement>('.inbox-add textarea').value).toBe('a note');
+    // A reply that lands after the tick still writes where the reader looks.
+    expect(syncResult.isConnected).toBe(true);
+  });
+
+  it('gives keyboard focus back to the control a tick took it from', async () => {
+    bootWithStates([firstTick, secondTick]);
+    await vi.advanceTimersByTimeAsync(1);
+    const startOver = document.querySelector<HTMLButtonElement>('[data-start-over="p1"]')!;
+    startOver.focus();
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(document.activeElement).toBe(startOver);
+  });
+
+  it('puts focus on the same board row when the row itself was built new', async () => {
+    const task = { id: 't1', title: 'First', status: 'queued', source: 'dashboard', at: 1 };
+    const withTask = (state: typeof firstTick): unknown => ({
+      ...state,
+      projects: [{ ...upstream, tasks: [task] }],
+    });
+    bootWithStates([withTask(firstTick), withTask(secondTick)]);
+    await vi.advanceTimersByTimeAsync(1);
+    const before = document.querySelector<HTMLElement>('[data-task-id="t1"] .task-title')!;
+    before.focus();
+    expect(document.activeElement).toBe(before);
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    const after = document.querySelector('[data-task-id="t1"] .task-title');
+    expect(after).not.toBe(before);
+    expect(document.activeElement).toBe(after);
+  });
 });
 
 describe('the board as columns (epic 0021 slice 9)', () => {

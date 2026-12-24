@@ -105,6 +105,7 @@ ${poolClaimFlyTip.toString()}
 ${poolClaimFlyResult.toString()}
 var POOL_CLIENT_POLL_MS = 30000;
 var poolClientEntriesByNumber = {};
+var poolClientSig = '';
 // The "fly locally" leg's project picker (epic 0007 slice 6): the operator's
 // own registered projects, kept in sync from the live fleet state the same
 // way syncSearchProjects/syncFlyFolderOptions are — a plain top-level cache
@@ -174,6 +175,12 @@ function renderPoolClientPanel(entries) {
   var section = document.getElementById('pool-client-panel');
   if (!section) return;
   entries = entries || [];
+  // A poll that brings nothing new must not take the reader's place: rebuild
+  // only when the data or the language (the buttons are built with tr())
+  // changed. A finished action clears the signature to force a rebuild.
+  var sig = JSON.stringify([entries, document.documentElement.lang]);
+  if (sig === poolClientSig) return;
+  poolClientSig = sig;
   poolClientEntriesByNumber = {};
   section.replaceChildren();
   // Guarded write: assigning the same boolean still queues a MutationObserver
@@ -334,6 +341,7 @@ document.addEventListener('click', function (e) {
         // posted) — reload the panel so it reflects reality instead of the
         // stale entry, same "success re-fetches" convention pr-review
         // execute uses.
+        poolClientSig = '';
         loadPoolClientPanel();
         return;
       }

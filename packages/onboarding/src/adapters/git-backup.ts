@@ -5,9 +5,8 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { HugeFileDetectedError, PossibleSecretsDetectedError } from '../backup/errors.js';
-import { scanForSecrets } from '../backup/secret-guard.js';
-import { MAX_STAGED_FILE_BYTES, scanForHugeFiles } from '../backup/size-guard.js';
+import { assertSafeBaseline } from '../backup/baseline-guard.js';
+import { MAX_STAGED_FILE_BYTES } from '../backup/size-guard.js';
 import type { BackupVcs, RepoStatus } from '../backup/types.js';
 import { BACKUP_GIT_PINS } from './git-pins.js';
 
@@ -68,12 +67,14 @@ async function withMessageTempFile<T>(
  * Git adapter for the backup ritual. Every write is additive (init/commit/tag/
  * branch/checkout) — never `reset --hard`, force-push, or history rewrite. A
  * self-supplied identity + `--no-gpg-sign` make the baseline commit work even on
- * a freshly-inited folder with no configured git user. `commitAll` runs
- * {@link scanForSecrets} and {@link scanForHugeFiles} before `git add -A`: an
+ * a freshly-inited folder with no configured git user. `initRepo` and
+ * `commitAll` run {@link assertSafeBaseline} first: an
  * onboarding target may have no .gitignore at all, so nothing else stops a
  * stray private key, credential file, or oversized blob from staging straight
  * into the baseline commit — history that can never be rewritten under the
- * additive-only rule above.
+ * additive-only rule above. `initRepo` asks too, so that a refused folder stays
+ * as it was: a `.git` without a commit used to stay behind, and the next flight
+ * then refused it for "changed files" in a repository its owner never made.
  */
 export class GitBackup implements BackupVcs {
   constructor(
@@ -108,15 +109,13 @@ export class GitBackup implements BackupVcs {
   }
 
   async initRepo(): Promise<void> {
+    assertSafeBaseline(this.repo, this.maxStagedFileBytes);
     const r = await git(this.repo, ['init']);
     if (r.exitCode !== 0) throw new Error(`git init failed: ${gitFailureReason(r)}`);
   }
 
   async commitAll(message: string): Promise<string> {
-    const secrets = scanForSecrets(this.repo);
-    if (secrets.length > 0) throw new PossibleSecretsDetectedError(secrets);
-    const huge = scanForHugeFiles(this.repo, this.maxStagedFileBytes);
-    if (huge.length > 0) throw new HugeFileDetectedError(huge);
+    assertSafeBaseline(this.repo, this.maxStagedFileBytes);
 
     const add = await git(this.repo, ['add', '-A']);
     if (add.exitCode !== 0) throw new Error(`git add failed: ${gitFailureReason(add)}`);

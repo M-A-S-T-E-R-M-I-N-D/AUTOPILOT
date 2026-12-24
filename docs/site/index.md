@@ -15,7 +15,7 @@ This page takes you from nothing to a first commit, in a practice folder and not
 - Node {{node}} or newer.
 - Claude Code {{claudeCode}} or newer, signed in. A Claude subscription is enough; you do not need an API key.
 
-The setup script checks these and tells you how to fix what is missing.
+The setup script checks all three. On macOS and Linux it installs Claude Code if it is missing; on Windows it tells you how. Whether you are signed in is checked when you press Fire.
 
 ## 1. Set up
 
@@ -33,11 +33,13 @@ If you have never used Claude Code on this computer, run `claude` once and sign 
 
 ## 2. Open the dashboard
 
+On Windows, double-click `START-DASHBOARD.cmd`. On macOS or Linux:
+
 ```bash
 pnpm dashboard:start
 ```
 
-Then open [http://127.0.0.1:4317](http://127.0.0.1:4317). The dashboard runs on your computer and answers only to it.
+Your browser opens [http://127.0.0.1:4317](http://127.0.0.1:4317) by itself. The dashboard runs on your computer and answers only to it.
 
 ## 3. Add the practice folder
 
@@ -48,7 +50,9 @@ This makes a folder named `AUTOPILOT-samples` in your home folder. Inside it is 
 
 ## 4. Press Fire
 
-One press runs {{firings}} firing. A firing is one attempt at one task, from reading the folder to a commit.
+One press runs {{firings}} firing. A firing is one attempt at one task, from reading the folder to a commit. The line under the Fly bar names each step, and at the end it says what was made and in which folder.
+
+Press **Fire** again for the next task. When there is a page, open `index.html` in that folder.
 
 When we recorded this, the first firing wrote the tests and the logic, and the second built the page with the keys. All five firings together cost $3.60 at list price. [Read what happened in each one](../CASE-STUDIES/calculator-five-firings.md), including what went wrong. Your run will differ.
 
@@ -58,14 +62,14 @@ On a subscription you do not pay that amount. It shows how much of your plan's u
 
 ## What you get
 
-- **A commit, or nothing.** If the tests fail, the change is undone.
-- **A separate branch.** Flights never touch your main branch. You decide when to merge, under **Landing**.
+- **A commit, or nothing.** If the tests fail, the change is undone. A project without any checks still gets commits, but they are marked `unchecked`: nothing tested them.
+- **A separate branch.** Flights commit to `autopilot/flight` and never touch your main branch. You decide when to [merge](landing.md).
 - **A record.** The flight log shows the cost, the model and the test result of every firing.
 
-To undo a commit you do not like, run `git revert` with its number, as with any other commit.
+Do not like it? [Stop and undo](stop-undo.md) takes a minute.
 
 ## Fly your own project
 
-Type the path of your project into the Fly bar and press Fire. Before the first flight AUTOPILOT saves a backup point in the project's git history.
+[This page](own-project.md) gets a folder of yours ready and flies it once.
 
 Start with a project that has tests. They are how AUTOPILOT knows whether its work is good, so weak tests mean weak checks. And start with code you have a backup of: read [what the guard does not cover](guard.md#what-the-guard-is-not) first.

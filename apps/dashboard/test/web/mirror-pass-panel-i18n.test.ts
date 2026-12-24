@@ -125,7 +125,7 @@ describe('the MIRROR PASS execute button i18n wiring (board web-msnsndki-dz3vn1)
   beforeEach(() => localStorage.removeItem('ap-locale'));
   afterEach(() => vi.restoreAllMocks());
 
-  it('renders the English label, tip and accessible name byte-identical, each tagged with its STRINGS key', async () => {
+  it('renders the English label and tip byte-identical, each tagged with its STRINGS key', async () => {
     boot();
     const button = await executeButton();
 
@@ -133,11 +133,10 @@ describe('the MIRROR PASS execute button i18n wiring (board web-msnsndki-dz3vn1)
     expect(button.getAttribute('data-i18n')).toBe('mirrorPassExecute');
     expect(button.getAttribute('data-tip')).toBe(STRINGS.en.mirrorPassExecuteTip);
     expect(button.getAttribute('data-i18n-tip')).toBe('mirrorPassExecuteTip');
-    expect(button.getAttribute('aria-label')).toBe(STRINGS.en.mirrorPassExecuteTip);
-    expect(button.getAttribute('data-i18n-aria')).toBe('mirrorPassExecuteTip');
+    expect(button.hasAttribute('aria-label')).toBe(false);
   });
 
-  it('switching to Hebrew flips the label, tip and accessible name in place', async () => {
+  it('switching to Hebrew flips the label and tip in place', async () => {
     boot();
     const button = await executeButton();
 
@@ -145,7 +144,7 @@ describe('the MIRROR PASS execute button i18n wiring (board web-msnsndki-dz3vn1)
 
     expect(button.textContent).toBe(STRINGS.he.mirrorPassExecute);
     expect(button.getAttribute('data-tip')).toBe(STRINGS.he.mirrorPassExecuteTip);
-    expect(button.getAttribute('aria-label')).toBe(STRINGS.he.mirrorPassExecuteTip);
+    expect(button.hasAttribute('aria-label')).toBe(false);
     expect(document.querySelector('[data-mirror-pass-execute]')).toBe(button);
   });
 
@@ -155,7 +154,7 @@ describe('the MIRROR PASS execute button i18n wiring (board web-msnsndki-dz3vn1)
     const button = await executeButton();
 
     expect(button.textContent).toBe(STRINGS.he.mirrorPassExecute);
-    expect(button.getAttribute('aria-label')).toBe(STRINGS.he.mirrorPassExecuteTip);
+    expect(button.getAttribute('data-tip')).toBe(STRINGS.he.mirrorPassExecuteTip);
   });
 
   it('asks the confirm question in Hebrew, and a declined confirm posts nothing', async () => {
