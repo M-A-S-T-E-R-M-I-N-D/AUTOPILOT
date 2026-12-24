@@ -160,14 +160,14 @@ describe('flightProgressOf', () => {
       fmtDuration,
       translatorFor('he'),
     );
-    expect(result?.progressBit).toBe('2 / 5 הפעלות · $2.00 + 1 ללא מחיר עד כה');
+    expect(result?.progressBit).toBe('הפעלות: 2 מתוך 5 · $2.00 + 1 ללא מחיר עד כה');
   });
 
   it('falls back to the historical average duration before any firing lands this session', () => {
     const result = flightProgressOf({ firings: 4 }, [], 50_000, fmtCost, fmtDuration, enTr);
 
     expect(result?.pct).toBe(0);
-    expect(result?.progressBit).toBe('0 / 4 firing(s) · $0.00 so far');
+    expect(result?.progressBit).toBe('cost known once it lands');
     // remaining 4 firings * 50s historical avg = 200s = 3m 20s
     expect(result?.etaBit).toBe(' · ETA ~3m 20s');
   });
@@ -223,6 +223,18 @@ describe('flightProgressOf', () => {
     });
     expect(tr).toHaveBeenCalledWith('flightProgressEta', { eta: '5m 0s' });
   });
+
+  it.each([{ firings: 1 }, { totalBudgetUsd: 30 }])(
+    'does not call a flight free while its first firing is still in the air: %o',
+    (target) => {
+      const result = flightProgressOf(target, [], null, fmtCost, fmtDuration, enTr);
+      expect(result).toEqual({
+        pct: 0,
+        progressBit: 'cost known once it lands',
+        etaBit: '',
+      });
+    },
+  );
 
   it('lands the numbers where the Hebrew table puts them', () => {
     const result = flightProgressOf(

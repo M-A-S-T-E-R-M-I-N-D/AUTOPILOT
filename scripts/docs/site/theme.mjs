@@ -41,6 +41,8 @@ main:focus{outline:0}
 .top{display:flex;flex-wrap:wrap;gap:.5rem 2rem;justify-content:space-between;align-items:center;padding:1.1rem clamp(1.1rem,4vw,3rem);border-bottom:1px solid var(--line)}
 .brand{display:flex;align-items:center;gap:.6rem;color:var(--text);text-decoration:none;font-size:1.45rem;letter-spacing:.02em}
 .brand img{display:block}
+figure{margin:1.5rem 0}
+figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:.5rem}
 .frame{display:grid;grid-template-columns:15rem minmax(0,44rem) 13rem;gap:clamp(1.5rem,4vw,4rem);padding:2.5rem clamp(1.1rem,4vw,3rem) 3rem;justify-content:center}
 nav ul{list-style:none;margin:0;padding:0}
 .site a,.toc a{display:block;padding:.45rem 0;text-decoration:none;color:var(--muted)}

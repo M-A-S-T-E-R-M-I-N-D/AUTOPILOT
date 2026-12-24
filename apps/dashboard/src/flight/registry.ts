@@ -37,6 +37,7 @@
 import {
   FlightRunner,
   IDLE_STATUS,
+  type FlightExit,
   type FlightRunnerDeps,
   type FlightStatus,
   type PauseFlightResult,
@@ -307,6 +308,16 @@ export class FlightRunnerRegistry {
       };
     }
     return this.#existing(folder, instanceId)?.status() ?? IDLE_STATUS;
+  }
+
+  /** How the flight that ended last ended, of all folders and instances. */
+  lastExit(): FlightExit | undefined {
+    return [...this.#runners.values()]
+      .flatMap((runner) => runner.status().lastExit ?? [])
+      .reduce<FlightExit | undefined>(
+        (a, b) => (a !== undefined && a.at > b.at ? a : b),
+        undefined,
+      );
   }
 
   /** Every folder/instance this registry currently has anything to report

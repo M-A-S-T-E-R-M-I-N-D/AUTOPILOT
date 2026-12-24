@@ -48,6 +48,7 @@ export default defineConfig({
   test: {
     globals: false,
     environment: 'node',
-    include: ['packages/engine/test/firing.test.ts'],
+    // spend-ceiling.test.ts drives firing.ts with a money limit, on fakes as well.
+    include: ['packages/engine/test/firing.test.ts', 'packages/engine/test/spend-ceiling.test.ts'],
   },
 });

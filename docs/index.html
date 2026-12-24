@@ -249,7 +249,7 @@ SPDX-License-Identifier: Apache-2.0
           src="https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT/actions/workflows/ci.yml/badge.svg"
           alt="CI status"
         />
-        <img src="https://img.shields.io/badge/status-public%20alpha-orange" alt="Public alpha" />
+        <img src="https://img.shields.io/badge/status-public%20beta-orange" alt="Public beta" />
         <img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache-2.0" />
         <img src="https://img.shields.io/badge/tests-8%2C500%2B-brightgreen" alt="8,500+ tests" />
       </p>
@@ -283,8 +283,8 @@ SPDX-License-Identifier: Apache-2.0
         </p>
         <div class="card-grid">
           <div class="card">
-            <h3>Nothing lands unverified</h3>
-            <p>A firing that fails the gate reverts — bad work never reaches your history.</p>
+            <h3>Failed checks never land</h3>
+            <p>A firing that fails the gate reverts. Without checks, commits are marked unchecked.</p>
           </div>
           <div class="card">
             <h3>Fleets parallelize it</h3>
@@ -320,18 +320,18 @@ pnpm dashboard:start    # → http://127.0.0.1:4317 (localhost-only, hardened)</
         <ul>
           <li><strong>Backup before first touch</strong> — locking onto a repo snapshots it first.</li>
           <li><strong>Everything is a git commit</strong> — no force-pushes, no history rewrites, no touching remotes on its own.</li>
-          <li><strong>Nothing lands unverified</strong> — the gate runs before every commit; red means revert.</li>
-          <li><strong>Landing is your click</strong> — merging to <code>main</code> is an explicit operator action, never automatic.</li>
+          <li><strong>Failed checks never land</strong> — the gate judges every commit; red means revert, and a project without checks gets commits marked unchecked.</li>
+          <li><strong>Landing is your click</strong> — merging to <code>main</code> is an explicit operator action, and it pushes if there is an <code>origin</code>. Only <code>pnpm dashboard:watch</code>, a separate command you start yourself, lands without asking.</li>
           <li><strong>Containment is seatbelts, not a cage</strong> — isolated worktrees and a containment guard, stated plainly as not a kernel sandbox.</li>
           <li><strong>Nothing phones home</strong> — telemetry is a local SQLite file; no analytics, no tracking.</li>
         </ul>
       </section>
 
       <section aria-labelledby="alpha-heading">
-        <h2 id="alpha-heading">Honest about alpha</h2>
+        <h2 id="alpha-heading">Honest about beta</h2>
         <p>
           AUTOPILOT is public before 1.0 on purpose, for real-world testing while the system is still forming. It's a
-          0.x alpha: APIs, the dashboard, and flight rituals may change without migration paths. Every commit
+          0.x beta: APIs, the dashboard, and flight rituals may change without migration paths. Every commit
           requires a DCO sign-off, PRs merge only through a gated review ritual, and dependency/security-sensitive
           changes always queue for a human. Use it on code you have backups of.
         </p>

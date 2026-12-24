@@ -1486,6 +1486,58 @@ describe('StreamingClaudeCliModel', () => {
     expect(res.guardDenials).toBe(res.guardDenialDetails?.length);
   });
 
+  it('hands on what the CLI says about the account limit, and keeps the refusal', async () => {
+    const child = fakeChild();
+    spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+    const seen: string[] = [];
+    const model = new StreamingClaudeCliModel({
+      repo: '/work/sbx',
+      config: DEFAULT_ENGINE_CONFIG,
+      onRateLimit: (reading) => seen.push(reading.status),
+    });
+    const promise = model.invoke('sonnet', 'do it');
+    for (const [status, rateLimitType] of [
+      ['rejected', 'five_hour'],
+      ['allowed', 'seven_day'],
+    ]) {
+      const rate_limit_info = { status, rateLimitType, resetsAt: 1798077600 };
+      child.stdout.emit(
+        'data',
+        JSON.stringify({ type: 'rate_limit_event', rate_limit_info }) + '\n',
+      );
+    }
+    child.emit('close', 1);
+
+    expect((await promise).rateLimit).toMatchObject({ status: 'rejected', window: 'five_hour' });
+    expect(seen).toEqual(['rejected', 'allowed']);
+  });
+
+  it('keeps the limit when later events say nothing of it, with no one listening', async () => {
+    const child = fakeChild();
+    spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+    const model = new StreamingClaudeCliModel({ repo: '/work/sbx', config: DEFAULT_ENGINE_CONFIG });
+    const promise = model.invoke('sonnet', 'do it');
+    const rate_limit_info = { status: 'allowed', rateLimitType: 'five_hour', resetsAt: 1798077600 };
+    for (const event of [
+      { type: 'rate_limit_event', rate_limit_info },
+      { type: 'result', result: 'done', is_error: false },
+    ]) {
+      child.stdout.emit('data', JSON.stringify(event) + '\n');
+    }
+    child.emit('close', 0);
+
+    expect((await promise).rateLimit).toMatchObject({ status: 'allowed', window: 'five_hour' });
+  });
+
+  it('says nothing about a limit it was not told of', async () => {
+    const child = fakeChild();
+    spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+    const model = new StreamingClaudeCliModel({ repo: '/work/sbx', config: DEFAULT_ENGINE_CONFIG });
+    const promise = model.invoke('sonnet', 'do it');
+    child.emit('close', 0);
+    expect(await promise).not.toHaveProperty('rateLimit');
+  });
+
   it('requests --include-partial-messages only when onText is provided', async () => {
     const child = fakeChild();
     spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);

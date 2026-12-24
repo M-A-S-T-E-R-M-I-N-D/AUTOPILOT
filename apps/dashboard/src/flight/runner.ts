@@ -169,6 +169,22 @@ export interface FlightRunnerDeps {
   readonly isPaused: (folder: string) => boolean;
 }
 
+/** How the last flight of a runner ended. A flight that dies at takeoff writes
+ *  its reason to its log alone; this is what lets the page say that it died. */
+export interface FlightExit {
+  readonly folder: string;
+  readonly instanceId: string | null;
+  /** Null when no code is known: a signal, a failed spawn, an adopted flight. */
+  readonly code: number | null;
+  /** Null for an adopted flight: this process never saw it start. */
+  readonly startedAt: number | null;
+  readonly at: number;
+  /** The operator asked for this end, so it is not a failure. */
+  readonly stopped: boolean;
+  /** Where its output is (`createFlightApi`); a bare runner does not know. */
+  readonly log?: string;
+}
+
 /** The runner's public status — no secrets, safe to serve to the dashboard. */
 export interface FlightStatus {
   readonly running: boolean;
@@ -226,6 +242,9 @@ export interface FlightStatus {
    */
   readonly backend?: ClaudeBackend['kind'];
   readonly backendHost?: string;
+  /** How the flight before this idle or paused state ended; omitted while one
+   *  runs, and before the first. */
+  readonly lastExit?: FlightExit;
 }
 
 export interface StartFlightInput {
@@ -237,7 +256,7 @@ export interface StartFlightInput {
    * Operator-chosen TOTAL spend target for the whole flight, in USD. When set,
    * `firings` is ignored — the flight keeps firing (up to MAX_DASHBOARD_FIRINGS)
    * until the remaining budget can't fund another `budgetUsd` firing. Floored at
-   * `budgetUsd` so the target can always fund at least one firing.
+   * MIN_BUDGET_USD; a firing that would cost more is lowered to it.
    */
   readonly totalBudgetUsd?: number;
   /** Who is starting this flight — omitted (→ 'operator') by every existing
@@ -391,16 +410,20 @@ function flyTargetFromRequest(raw: unknown): FlyTarget | undefined | null {
   return typeof raw === 'string' ? parseFlyTarget(raw) : null;
 }
 
-/** Floored at `budgetUsd` — a total target below one firing's cost is nonsense. */
+/** Never raised to one firing's budget: the total is what the operator agreed to
+ *  spend. `launchBudgets` (flight/budget.ts) lowers the firing to it instead. */
 function clampTotalBudget(requested: number, budgetUsd: number): number {
   const n = Number(requested);
   if (!Number.isFinite(n)) return budgetUsd;
-  return Math.max(n, budgetUsd);
+  return Math.max(n, MIN_BUDGET_USD);
 }
 
 export class FlightRunner {
   #status: FlightStatus = IDLE;
   #child: SpawnedFlight | null = null;
+  // Stryker disable next-line BooleanLiteral: equivalent, #wireExit sets it
+  // before the first exit can read it.
+  #isStopAsked = false;
 
   constructor(private readonly deps: FlightRunnerDeps) {}
 
@@ -413,10 +436,14 @@ export class FlightRunner {
    *  (a freshly spawned child) and `adopt()` (a pre-existing pid this
    *  runner never spawned) so the two can never wire this differently. */
   #wireExit(child: SpawnedFlight, folder: string, instanceId: string | null): void {
-    child.onExit(() => {
+    this.#isStopAsked = false;
+    const { startedAt } = this.#status;
+    child.onExit((code) => {
+      const stopped = this.#isStopAsked;
+      const lastExit = { folder, instanceId, code, startedAt, at: this.deps.now(), stopped };
       this.#status = this.deps.isPaused(folder)
-        ? { ...IDLE, folder, paused: true, instanceId }
-        : IDLE;
+        ? { ...IDLE, folder, paused: true, instanceId, lastExit }
+        : { ...IDLE, lastExit };
       this.#child = null;
     });
   }
@@ -473,6 +500,7 @@ export class FlightRunner {
     // guard only proceeds when running) — the '?? "the flight"' fallback is
     // provably unreachable, so its literal text is unobservable.
     const label = folder ?? 'the flight';
+    this.#isStopAsked = true;
     this.#child.kill();
     return { stopping: true, message: `stopping ${label}…`, status: this.#status };
   }

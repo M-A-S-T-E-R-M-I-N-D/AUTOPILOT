@@ -115,6 +115,26 @@ async function claimAgainstProjectP1(): Promise<void> {
   });
 }
 
+describe('the pool panel across its own poll', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('keeps the focused Claim button when a poll brings the same issues', async () => {
+    vi.useFakeTimers();
+    boot();
+    await vi.advanceTimersByTimeAsync(1);
+    const claim = document.querySelector('[data-pool-client-execute="42"]') as HTMLButtonElement;
+    claim.focus();
+
+    await vi.advanceTimersByTimeAsync(31_000);
+
+    expect(document.querySelector('[data-pool-client-execute="42"]')).toBe(claim);
+    expect(document.activeElement).toBe(claim);
+  });
+});
+
 describe('pool client "fly locally" affordance', () => {
   beforeEach(() => vi.spyOn(window, 'confirm').mockReturnValue(true));
   afterEach(() => vi.restoreAllMocks());

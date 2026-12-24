@@ -118,6 +118,16 @@ describe('ensureSelfOnboarded', () => {
     }
   }, 30000);
 
+  it('registers a second folder of the same name beside the first', async () => {
+    const dbPath = newDbPath();
+    const [first, second] = [join(newRepo(), 'api'), join(newRepo(), 'api')];
+    for (const folder of [first, second]) mkdirSync(folder);
+    const one = await ensureSelfOnboarded(dbPath, first);
+    const two = await ensureSelfOnboarded(dbPath, second);
+    expect(one.projectId).toBe('self-api');
+    expect(two.projectId).toMatch(/^self-api-[0-9a-f]{8}$/);
+  }, 30000);
+
   it('re-indexes a doc landed after the root was already registered (not just at first boot)', async () => {
     const repo = newRepo();
     const dbPath = newDbPath();

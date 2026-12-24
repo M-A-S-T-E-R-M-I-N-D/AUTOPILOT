@@ -28,7 +28,12 @@ import {
   DEFAULT_CLI_TIMEOUT_MS,
   DEFAULT_CLI_IDLE_TIMEOUT_MS,
 } from '@autopilot/engine';
-import { detectGate, readFsSnapshot } from '@autopilot/onboarding';
+import {
+  detectGate,
+  readFsSnapshot,
+  scanBaseline,
+  type UnsafeBaseline,
+} from '@autopilot/onboarding';
 import { gateCommands } from '../gate-commands.js';
 import { gatherWorkshopFact } from './workshop-facts.js';
 import { flightGateSpec } from './flight-gate.js';
@@ -36,6 +41,7 @@ import { cliTimeoutMsFromEnv, cliIdleTimeoutMsFromEnv } from './budget.js';
 import { sha256Of } from '../landing/freshness.js';
 import { readConnectionConfig } from '../connection/config.js';
 import { parseCliVersion } from '../connection/cli-probe.js';
+import { defaultCliVersionProbe, type CliVersionProbe } from './claude-cli-probe.js';
 import { firingEngineFromEnv } from './firing-engine.js';
 import type { EngineFact, PreflightFacts } from './preflight.js';
 
@@ -53,31 +59,6 @@ export const defaultGitRun: GitRun = (cwd, args) => {
   } catch {
     return null;
   }
-};
-
-/** The `claude --version` line, or null when the binary is not there. */
-export type CliVersionProbe = () => string | null;
-
-let cachedCliVersion: { value: string | null } | null = null;
-
-export const defaultCliVersionProbe: CliVersionProbe = () => {
-  // One probe per process: the answer does not change while the dashboard
-  // runs, and a second `claude --version` costs a second nobody asked for.
-  if (cachedCliVersion !== null) return cachedCliVersion.value;
-  let value: string | null;
-  try {
-    value = execFileSync('claude', ['--version'], {
-      encoding: 'utf8',
-      windowsHide: true,
-      timeout: 15_000,
-      shell: process.platform === 'win32',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    value = null;
-  }
-  cachedCliVersion = { value };
-  return value;
 };
 
 /** What `claude auth status` printed: its JSON says `loggedIn`. Anything else
@@ -103,7 +84,6 @@ export const defaultClaudeLoginProbe: ClaudeLoginProbe = (env) => {
         encoding: 'utf8',
         windowsHide: true,
         timeout: 15_000,
-        shell: process.platform === 'win32',
         stdio: ['ignore', 'pipe', 'ignore'],
         env,
       }),
@@ -493,6 +473,14 @@ export function gateLabelsOf(target: string, savedGate?: string | null): readonl
   }
 }
 
+/** What the first commit of a folder must not take in; undefined when there is
+ *  nothing such, or when the folder has a commit, which is never scanned. */
+function unsafeBaselineOf(target: string, hasCommit: boolean): UnsafeBaseline | undefined {
+  if (hasCommit) return undefined;
+  const found = scanBaseline(target);
+  return found.secrets.length + found.oversized.length > 0 ? found : undefined;
+}
+
 export function gatherPreflightFacts(
   target: string,
   dbDir: string,
@@ -503,6 +491,8 @@ export function gatherPreflightFacts(
 
   const status = runGit(target, ['status', '--porcelain']);
   const targetDirty = status === null ? null : countLines(status);
+  const hasCommit = runGit(target, ['rev-parse', '--verify', '--quiet', 'HEAD']) !== null;
+  const unsafeBaseline = unsafeBaselineOf(target, hasCommit);
 
   const name = runGit(target, ['config', 'user.name']);
   const email = runGit(target, ['config', 'user.email']);
@@ -529,7 +519,8 @@ export function gatherPreflightFacts(
   const parked = runGit(target, ['for-each-ref', 'refs/autopilot/parked']);
   const parkedHeads = countLines(parked);
 
-  const version = (opts.cliVersion ?? defaultCliVersionProbe)();
+  const answer = (opts.cliVersion ?? defaultCliVersionProbe)();
+  const version = typeof answer === 'string' ? answer : null;
   const workshop = gatherWorkshopFact(target, env);
 
   const auth = readConnectionConfig(join(dbDir, 'connection.json'));
@@ -540,13 +531,20 @@ export function gatherPreflightFacts(
 
   return {
     targetDirty,
+    ...(unsafeBaseline === undefined ? {} : { unsafeBaseline }),
+    ...(targetDirty !== null && !hasCommit ? { hasNoCommit: true as const } : {}),
     gitIdentity,
     freeBytes: (opts.freeBytes ?? defaultFreeBytes)(target),
     distOlderThanSource: opts.repoRoot === undefined ? null : distOlderThanSource(opts.repoRoot),
     staleLocks: staleEngineLocks(dbDir),
     dirtyLanes,
     parkedHeads,
-    cli: { found: version !== null, version, ...(signedIn === null ? {} : { signedIn }) },
+    cli: {
+      found: version !== null,
+      version,
+      ...(signedIn === null ? {} : { signedIn }),
+      ...(typeof answer === 'object' ? answer : {}),
+    },
     engine: gatherEngineFact(
       env,
       opts.engineCli ?? defaultEngineCliProbe,

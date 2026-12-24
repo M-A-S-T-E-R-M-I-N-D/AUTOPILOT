@@ -85,6 +85,12 @@ export interface EngineConfig {
    * (a GIVE-BACK contribution) would pay for both. Unset, it is refired.
    */
   readonly noQuotaRefire?: boolean;
+  /**
+   * The most this one firing may spend over all its sessions
+   * (`spend-ceiling.ts`): what is left of a flight held to one total. Unset,
+   * each session has only its own cap.
+   */
+  readonly firingCeilingUsd?: number;
 }
 
 /** Tools a flying autopilot may use (ported from the proven v2.4 args). */

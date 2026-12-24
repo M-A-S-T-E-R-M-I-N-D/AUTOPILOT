@@ -116,6 +116,28 @@ describe('the contributor issue list panel', () => {
     expect(steps?.[0]?.textContent).toContain('Fork it');
   });
 
+  it('keeps the open walkthrough and the focus when a poll brings the same list', async () => {
+    vi.useFakeTimers();
+    try {
+      bootWithEntries([ENTRY]);
+      await vi.advanceTimersByTimeAsync(1);
+      const details = document.querySelector(
+        '.contributor-claim-walkthrough',
+      ) as HTMLDetailsElement;
+      const link = document.querySelector('.contributor-issue-list-number') as HTMLAnchorElement;
+      details.open = true;
+      link.focus();
+
+      await vi.advanceTimersByTimeAsync(31_000);
+
+      expect(document.querySelector('.contributor-claim-walkthrough')).toBe(details);
+      expect(details.open).toBe(true);
+      expect(document.activeElement).toBe(link);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('renders no walkthrough at all when there is nothing open to claim', async () => {
     bootWithEntries([]);
 

@@ -13,7 +13,13 @@
  * command values, so every shape is testable without spawning anything.
  */
 
-import { type LaunchCommand, type LoginSpawn, realLoginSpawn } from './login.js';
+import {
+  type LaunchCommand,
+  type LoginSpawn,
+  type TerminalLaunch,
+  realLoginSpawn,
+  terminalMessage,
+} from './login.js';
 
 export type GhAuthKind = 'login' | 'switch' | 'logout';
 
@@ -58,13 +64,14 @@ export function ghTerminalCommand(platform: NodeJS.Platform, kind: GhAuthKind): 
   return { bin: 'x-terminal-emulator', args: ['-e', gh] };
 }
 
-/** Launch the verb in a terminal. Returns the command that was launched (for guidance). */
-export function launchGhAuth(
+/** Launch the verb in a terminal, and say truly whether one could be opened. */
+export async function launchGhAuth(
   kind: GhAuthKind,
   platform: NodeJS.Platform = process.platform,
   spawnImpl: LoginSpawn = realLoginSpawn,
-): LaunchCommand {
-  const command = ghTerminalCommand(platform, kind);
-  spawnImpl(command.bin, command.args);
-  return command;
+): Promise<TerminalLaunch & { readonly kind: GhAuthKind }> {
+  const { bin, args } = ghTerminalCommand(platform, kind);
+  const launched = await spawnImpl(bin, args);
+  const next = 'Finish it there; the GitHub line above refreshes on its own.';
+  return { launched, kind, message: terminalMessage(launched, GH_INVOCATION[kind], next) };
 }

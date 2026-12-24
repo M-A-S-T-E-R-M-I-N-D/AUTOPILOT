@@ -79,10 +79,10 @@ describe('langSegMeta', () => {
     ).toBe('typescript — 75%');
   });
 
-  it('formats the aria-label as "<language>: <pct> percent, <fmtBytes>" via the injected fmtBytes', () => {
+  it('formats the aria-label as "<language>: <pct>%, <fmtBytes>" via the injected fmtBytes', () => {
     expect(
       langSegMeta({ language: 'json', bytes: 1024, pct: 25, opacity: 0.82 }, fmtBytes).ariaLabel,
-    ).toBe('json: 25 percent, BYTES(1024)');
+    ).toBe('json: 25%, BYTES(1024)');
   });
 });
 

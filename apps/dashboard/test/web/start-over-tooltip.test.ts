@@ -73,14 +73,15 @@ describe('start-over button explains itself on hover/focus', () => {
     vi.restoreAllMocks();
   });
 
-  it('gives the start-over button a data-tip matching its aria-label', async () => {
+  it('gives the start-over button a data-tip, and leaves its visible words as its name', async () => {
     boot('p1');
     await vi.advanceTimersByTimeAsync(1);
 
     const so = document.querySelector('[data-start-over="p1"]');
     expect(so).toBeTruthy();
     expect(so?.getAttribute('data-tip')).toBe("Reset Alpha's firings + ship-rate counters to 0/0");
-    expect(so?.getAttribute('data-tip')).toBe(so?.getAttribute('aria-label'));
+    // Voice control finds a button by what it says (WCAG 2.5.3).
+    expect(so?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('renders the localized label from first paint, tagged for a later locale switch', async () => {

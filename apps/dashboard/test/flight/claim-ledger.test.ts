@@ -570,3 +570,31 @@ describe('claimStanding', () => {
     expect(CLAIM_WINDOW_DAYS).toBe(14);
   });
 });
+
+describe('what the claim workflows check before they answer', () => {
+  const workflow = (name: string): string =>
+    readFileSync(join(process.cwd(), '.github/workflows', name), 'utf8');
+
+  it('one claim at a time per issue, on an open issue that is no epic, and only a real assignment is confirmed', () => {
+    const claim = workflow('claim.yml');
+    expect(claim).toContain('group: claim-${{ github.event.issue.number }}');
+    const order = [
+      'if [ "$STATE" != "open" ]',
+      'elif [ "$EPIC" != "0" ]',
+      'elif [ -n "$ASSIGNEES" ]',
+      '-X POST "repos/$REPO/issues/$NUM/assignees"',
+      'if ! assignees | tr',
+      "it's yours",
+    ].map((step) => claim.indexOf(step));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it('a push to an open pull request that names the issue keeps the claim, and a failed search releases nobody', () => {
+    const reaper = workflow('stale-claim-reaper.yml');
+    expect(reaper).toContain('gh pr list --repo "$REPO" --state open --author "$ASSIGNEE"');
+    expect(reaper).toContain('pull-requests: read');
+    expect(reaper).toContain('"$ASSIGNED_AT" "$LAST_ACTIVITY" "$LAST_PUSH"');
+    expect(reaper).toMatch(/could not read the pull requests[^\n]*; continue; }/);
+  });
+});

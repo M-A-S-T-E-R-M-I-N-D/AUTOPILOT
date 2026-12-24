@@ -21,6 +21,32 @@ You should read something like this, and find the sound in `out/`:
   Made with Suhina (GPL-3.0). Ingredients: kick.wav (Apache-2.0), …
 ```
 
+Four beats are here to start from, each made with the real program:
+
+| Recipe | Tempo | What it is |
+| --- | --- | --- |
+| `first-beat` | 90 | calm drums and a bass |
+| `rain-on-the-window` | 72 | slow and soft, with keys |
+| `walk-in-the-city` | 112 | steady and bright, with a plucked sound |
+| `half-time` | 140 | heavy and empty |
+
+The check makes every recipe in `recipes/` again. Delete the ones you do not need, and it is faster.
+
+## Five ideas for a first task
+
+Each one is a finished recipe in `ideas/`. Copy it into `recipes/` and run `npm test`, or put its line
+on the board and let AUTOPILOT write its own.
+
+| Idea | A line for the board |
+| --- | --- |
+| `phone-signal`, 4 seconds | _a short, friendly signal for my phone, 2 bars_ |
+| `ode-to-joy`, 17 seconds | _Ode to Joy with a plucked sound and a bass, 8 bars_ |
+| `story-carpet`, 32 seconds | _a warm, quiet carpet of sound to read a story over_ |
+| `drum-roll`, 7 seconds | _a drum roll that grows into a beat, 3 bars_ |
+| `between-the-beats`, 25 seconds | _a slow beat with an organ between the beats_ |
+
+Pick old tunes, as here. The melody of a song from the radio belongs to somebody.
+
 ## Let AUTOPILOT make one
 
 1. Lock AUTOPILOT onto your copy. It reads the card in `.claude/skills/`, so it knows that this is a

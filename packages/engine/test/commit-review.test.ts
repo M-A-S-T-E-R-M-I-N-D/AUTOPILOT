@@ -176,6 +176,24 @@ describe('ModelCommitReviewer', () => {
     expect(await rambling.review(REQUEST)).toEqual({
       status: 'skipped',
       reason: 'the reviewer reply carried no REVIEW line',
+      costUsd: 0.01,
+    });
+  });
+
+  it('says what a call that failed still cost', async () => {
+    const overCap = new ModelCommitReviewer({
+      model: new FakeModel({
+        stdout: '',
+        exitCode: 1,
+        envelope: envelope({ isError: true, costUsd: 0.5 }),
+      }),
+      modelName: 'haiku',
+      diffText: () => Promise.resolve(DIFF),
+    });
+    expect(await overCap.review(REQUEST)).toEqual({
+      status: 'skipped',
+      reason: 'the reviewer call failed (exit 1)',
+      costUsd: 0.5,
     });
   });
 });

@@ -60,7 +60,7 @@ export interface TourStepStringKeys {
 export const TOUR_STEPS: readonly TourStep[] = [
   {
     title: 'Lock on a folder',
-    body: 'Point AUTOPILOT at a git repository. Everything it does happens inside that folder, on its own branch — it never pushes and never merges on its own.',
+    body: 'Point AUTOPILOT at a git repository. Everything it does happens inside that folder, on its own branch — a flight never pushes, and never merges into your main branch.',
     selector: '#fly-folder',
     placement: 'bottom',
   },

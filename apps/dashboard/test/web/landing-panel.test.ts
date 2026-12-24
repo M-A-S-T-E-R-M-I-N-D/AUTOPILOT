@@ -183,7 +183,7 @@ describe('the post-flight LANDING card', () => {
   });
 
   it('shows an honest "nothing to land" state when the branch is level with its base', async () => {
-    bootWithLanding(null);
+    bootWithLanding({ branch: 'autopilot/flight', base: 'main', commits: [] });
 
     await waitFor(() => {
       expect(document.querySelector('.landing-panel')).not.toBeNull();
@@ -192,6 +192,20 @@ describe('the post-flight LANDING card', () => {
       expect(document.querySelector('.landing-body')?.textContent).toContain('Nothing to land');
     });
     expect(document.querySelector('.landing-commits')).toBeNull();
+  });
+
+  it.each([
+    [{ blocked: 'no-base', branch: 'trunk', base: '' }, 'Your work is safe on trunk.'],
+    [{ blocked: 'on-base', branch: 'main', base: 'main' }, 'git checkout autopilot/flight'],
+    [{ blocked: 'unreadable', branch: '', base: '' }, 'Could not read this project’s git history'],
+    [null, 'Could not read this project’s git history'],
+  ])('gives the real reason for no preview: %j', async (landing, words) => {
+    bootWithLanding(landing);
+
+    await waitFor(() => {
+      expect(document.querySelector('.landing-blocked')?.textContent).toContain(words);
+    });
+    expect(document.querySelector('.landing-body')?.textContent).not.toContain('Nothing to land');
   });
 
   it('warns when a sibling flight branch has its own unlanded work touching the same file (fleet anti-duplication, defense-stack item 3)', async () => {

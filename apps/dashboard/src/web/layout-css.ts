@@ -372,7 +372,7 @@ textarea { field-sizing: content; min-block-size: 3lh; max-block-size: 40vh; res
   padding: var(--space-4); box-shadow: var(--elevation-level-1);
   transition: box-shadow var(--duration-short4) var(--easing-standard);
 }
-.stat-tile:hover, .stat-tile:focus-visible { box-shadow: var(--elevation-level-2); outline: none; }
+.stat-tile:hover, .stat-tile:focus-visible { box-shadow: var(--elevation-level-2); }
 .stat-tile-n { font-size: var(--text-2xl); font-weight: 700; font-variant-numeric: tabular-nums; }
 .stat-tile-l { font-size: var(--text-xs); color: var(--color-text-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 
@@ -471,6 +471,7 @@ textarea { field-sizing: content; min-block-size: 3lh; max-block-size: 40vh; res
 .fly-status.fly-ok { color: var(--color-success); font-weight: 600; }
 .fly-status.fly-err { color: var(--color-sev-high); font-weight: 600; }
 .fly-hint { flex-basis: 100%; margin: 0; font-size: var(--text-xs); color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.fly-usage { flex-basis: 100%; margin: 0; font-size: var(--text-sm); color: var(--color-text-muted); overflow-wrap: anywhere; }
 .fly-result { flex-basis: 100%; margin: 0; font-size: var(--text-sm); color: var(--color-text); overflow-wrap: anywhere; }
 /* 🍀 WHAT to fly (issue #44): the fit shortlist under the bar — one issue per
    line with its score and the why; the attention toggle re-rolls. Titles and
@@ -2494,7 +2495,7 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
 .keeper-queue-item:last-child { border-block-end: 0; }
 .keeper-queue-source { grid-area: source; min-inline-size: 4.5rem; font-size: var(--text-xs); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--color-text-muted); }
 .keeper-queue-open { grid-area: open; background: none; border: 0; padding: 0; min-block-size: 1.5rem; font: inherit; color: var(--color-text); text-align: start; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.keeper-queue-open:hover, .keeper-queue-open:focus-visible { color: var(--color-accent); text-decoration: underline; outline: none; }
+.keeper-queue-open:hover, .keeper-queue-open:focus-visible { color: var(--color-accent); text-decoration: underline; }
 .keeper-queue-why { grid-area: why; font-size: var(--text-xs); color: var(--color-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .keeper-queue-act { grid-area: act; }
 .keeper-queue-act > .icon { margin-inline-end: 0.35em; }
@@ -2556,7 +2557,7 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
    paths are always LTR. unicode-bidi: plaintext is the stylesheet's form of
    dir="auto"; text-align: start then follows the resolved direction. */
 .keeper-queue-open, .keeper-queue-why, .pool-client-issue-title, .pr-review-pr-title, .issue-triage-issue-title, .task-title, .mirror-pass-item, .palette-input, #search-q { unicode-bidi: plaintext; text-align: start; }
-.plan-step-label, .plan-prop input[type="text"], #fly-folder, .search-path, .palette-btn, code, pre, kbd { direction: ltr; unicode-bidi: isolate; text-align: start; }
+.plan-step-label, .plan-prop input[type="text"], #fly-folder, .search-path, .browse-path, .palette-btn, code, pre, kbd { direction: ltr; unicode-bidi: isolate; text-align: start; }
 .context-rail { display: none; }
 .context-rail-empty { margin: var(--space-4) var(--space-3); color: var(--color-text-muted); font-size: var(--text-sm); }
 @media (min-width: 80rem) {
@@ -2587,7 +2588,7 @@ body { padding-block-end: calc(var(--shell-nav-size) + env(safe-area-inset-botto
   background: color-mix(in srgb, var(--color-surface-raised) 84%, transparent);
   -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: var(--elevation-level-2);
 }
-.focus-exit:hover, .focus-exit:focus-visible { border-color: var(--color-accent); outline: none; }
+.focus-exit:hover, .focus-exit:focus-visible { border-color: var(--color-accent); }
 /* Its minimize icon (epic 0025) is spaced by a margin: a display on the pill
    would beat the UA's [hidden]{display:none} outside focus mode. */
 .focus-exit > .icon { margin-inline-end: 0.35em; }
@@ -2623,7 +2624,7 @@ body[data-focus="on"] { padding-block-end: 0; padding-inline-start: 0; }
 .pipeline-canvas.is-panning { cursor: grabbing; }
 .plan-zoom { display: inline-flex; gap: var(--space-1); margin: 0 0 var(--space-2); }
 .plan-zoom button { font: inherit; font-size: var(--text-sm); min-inline-size: 2rem; min-block-size: 1.75rem; cursor: pointer; border: 1px solid var(--color-border); border-radius: var(--shape-extra-small); background: transparent; color: var(--color-text-muted); }
-.plan-zoom button:hover, .plan-zoom button:focus-visible { color: var(--color-text); border-color: var(--color-accent); outline: none; }
+.plan-zoom button:hover, .plan-zoom button:focus-visible { color: var(--color-text); border-color: var(--color-accent); }
 /* KEEPER BADGE (epic 0021 slice 4, first cut): how many things wait on a
    human, shown on the place where they wait. Needs-you ink, by definition. */
 .subject-link { position: relative; }
@@ -2644,7 +2645,7 @@ body[data-focus="on"] { padding-block-end: 0; padding-inline-start: 0; }
 .onboarding.is-collapsed .ob-tip, .onboarding.is-collapsed .ob-tour-link, .onboarding.is-collapsed .ob-snooze { display: none; }
 .ob-body[hidden] { display: none; }
 .ob-minimize { margin-inline-start: var(--space-1); inline-size: 2rem; block-size: 2rem; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--radius-full); background: transparent; color: var(--color-text-muted); cursor: pointer; }
-.ob-minimize:hover, .ob-minimize:focus-visible { color: var(--color-text); border-color: var(--color-border); outline: none; }
+.ob-minimize:hover, .ob-minimize:focus-visible { color: var(--color-text); border-color: var(--color-border); }
 .ob-minimize .icon { transform: rotate(90deg); transition: transform var(--duration-fast, 150ms) ease; }
 .ob-minimize[aria-expanded='false'] .icon { transform: rotate(-90deg); }
 .ob-strip { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); margin: var(--space-2) 0 0; font-size: var(--text-sm); }
@@ -2663,9 +2664,9 @@ body[data-focus="on"] { padding-block-end: 0; padding-inline-start: 0; }
 .ob-title .icon { color: var(--color-accent); flex: none; }
 .ob-tip { margin: 0; font-size: var(--text-sm); flex: 1 1 12rem; }
 .ob-tour-link { margin-inline-start: auto; font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-2); border: 0; background: transparent; color: var(--color-accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.ob-tour-link:hover, .ob-tour-link:focus-visible { text-decoration-thickness: 2px; outline: none; }
+.ob-tour-link:hover, .ob-tour-link:focus-visible { text-decoration-thickness: 2px; }
 .ob-snooze {  font: inherit; font-size: var(--text-sm); padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--shape-extra-small); background: transparent; color: var(--color-text-muted); cursor: pointer; }
-.ob-snooze:hover, .ob-snooze:focus-visible { color: var(--color-text); border-color: var(--color-border); outline: none; }
+.ob-snooze:hover, .ob-snooze:focus-visible { color: var(--color-text); border-color: var(--color-border); }
 .ob-tour-link > .icon, .ob-snooze > .icon { margin-inline-end: 0.35em; }
 
 /* Progress: a hairline, not a chunky meter — it reports, it does not shout. */

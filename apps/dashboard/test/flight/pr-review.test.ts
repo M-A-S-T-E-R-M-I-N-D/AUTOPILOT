@@ -133,6 +133,9 @@ const BENIGN_FLIGHT_EXECUTE = new Set<string>([]);
  *  operator's approval gate. `guard-verify.ts` needs no entry — the broad
  *  `guard` substring marker already flags it. */
 const BENIGN_FLIGHT = new Set([
+  // Pure arithmetic on the weekly window: the words of the usage line. No flight
+  // reads it, so weakening it changes what the page SHOWS, never what is spent.
+  'usage-pace.ts',
   // Read-only: the workshops in samples/, from their cards, for the first-run
   // list. What a click copies is planned by sample-project.ts.
   'sample-workshops.ts',
@@ -400,7 +403,14 @@ const BENIGN_FLIGHT = new Set([
  *  reads, and no decision of its own; the escalation agent that will
  *  consume this context and decide/write a resolution is unbuilt follow-on
  *  work that will need its own marker once it ships. */
-const BENIGN_ADAPTERS = new Set(['index.ts', 'clock.ts', 'pacer.ts', 'merge-conflict-context.ts']);
+const BENIGN_ADAPTERS = new Set([
+  'index.ts',
+  'clock.ts',
+  'pacer.ts',
+  'merge-conflict-context.ts',
+  // The sentences of a refused or failed landing. Text only, no git.
+  'land-wording.ts',
+]);
 
 /** Flat `engine/src` files with no write/decide power of their own: static
  *  descriptors and config constants (`info.ts`, `config.ts`), a pure
@@ -476,6 +486,9 @@ const BENIGN_ENGINE_SRC = new Set([
   'index.ts',
   'inbox.ts',
   'pace.ts',
+  // rate-limit.ts: pure reading of the CLI's own limit event and the arithmetic
+  // of the wait. loop.ts, which acts on it, is flagged.
+  'rate-limit.ts',
   'prompt-position-audit.ts',
   'repo-map.ts',
   'routing.ts',
@@ -598,6 +611,8 @@ const BENIGN_ONBOARDING_ONBOARD = new Set([
   'organize.ts',
   'backlog.ts',
   'task-id.ts',
+  // A name made from a folder's path, by hash. No I/O.
+  'path-slug.ts',
 ]);
 
 /** `packages/onboarding/src/index` files with no write/decide power of their
@@ -1143,9 +1158,14 @@ const BENIGN_WEB = new Set([
  *  `child_process`): zero I/O of any kind anywhere in the directory, the same
  *  architectural guarantee `web/`'s own census establishes one level up. */
 const BENIGN_WEB_FEATURES = new Set([
+  // Two notes on the Fly bar: how the last flight ended, and that the dollars
+  // are no bill on a subscription. Text only, no request.
+  'fly-notes.ts',
   // Plays or shows a made file and posts "keep" or "try again" to this computer.
   // Which files exist at all is decided by flight/shelf.ts, which is flagged.
   'shelf.ts',
+  // One line of text from GET /api/usage-limit, set as textContent; no write.
+  'usage-limit.ts',
   // Confirm-gated panel clients whose own `POST .../execute` (or, for
   // connect.ts/fly.ts, their write action) targets a server endpoint this
   // census already flags under a directory or `flight/*` marker — the panel
@@ -1376,6 +1396,8 @@ const BENIGN_SCRIPTS = new Set([
   'docs/site/markdown.mjs',
   'docs/site/pages.d.mts',
   'docs/site/pages.mjs',
+  'docs/site/pictures.d.mts',
+  'docs/site/pictures.mjs',
   'docs/site/reference.d.mts',
   'docs/site/reference.mjs',
   'docs/site/theme.mjs',
@@ -1466,6 +1488,10 @@ const BENIGN_SCRIPTS = new Set([
   'self-study/generate-data.mjs',
   'self-study/pin-eval-suite.mjs',
   'setup.mjs',
+  // What setup says about `claude --version`. The refusal itself is
+  // flight/preflight.ts, which is flagged.
+  'setup-claude.d.mts',
+  'setup-claude.mjs',
   'threat-model/generate-table.mjs',
   // The pure render half of generate-table.mjs — string formatting only: no
   // fs, no built output, no credentials, no decisions. It exists so the unit

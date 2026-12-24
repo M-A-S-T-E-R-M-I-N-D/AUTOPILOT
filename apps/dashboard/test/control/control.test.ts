@@ -6,7 +6,8 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer, type AddressInfo } from 'node:net';
-import { DashboardControl } from '../../src/control/control.js';
+import { DashboardControl, type ControlProbes } from '../../src/control/control.js';
+import type { PortHolder } from '../../src/control/port-check.js';
 import type { ControlConfig } from '../../src/control/types.js';
 import { STOP_GRACE_MS } from '../../src/flight/spawn-flight.js';
 
@@ -17,6 +18,24 @@ const s = createServer((_, res) => { res.writeHead(200); res.end('{"ok":true}');
 s.listen(port, '127.0.0.1');
 process.on('SIGTERM', () => process.exit(0));
 `;
+
+/** Answers without asking the real system; `holders` are what the port check
+ *  finds, one per question, then a free port. */
+function fakeProbes(
+  overrides: Partial<ControlProbes> = {},
+  ...holders: readonly PortHolder[]
+): ControlProbes {
+  const left = [...holders];
+  return {
+    inspectPort: () => Promise.resolve(left.shift() ?? { kind: 'free' }),
+    commandLineOf: () => null,
+    uptimeSeconds: () => 1,
+    ...overrides,
+  };
+}
+
+/** The recorded pid of the tests with a mocked kill listens on its port. */
+const ownsPort = (): number => 987654;
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -153,7 +172,7 @@ describe('DashboardControl (real spawn lifecycle)', () => {
       // instance + injected forceKill keeps this off the real OS `taskkill`
       // the shared `control`'s default would otherwise spawn.
       const forceKill = vi.fn();
-      const stubborn = new DashboardControl(config, () => 1000, forceKill);
+      const stubborn = new DashboardControl(config, () => 1000, forceKill, ownsPort, fakeProbes());
       startSpy = vi.spyOn(DashboardControl.prototype, 'start').mockReturnValue({
         state: 'running',
         pid: 555,
@@ -185,6 +204,7 @@ describe('DashboardControl (real spawn lifecycle)', () => {
 
     it('spawns the replacement promptly once the OLD pid is confirmed exited, without waiting the full grace period', async () => {
       let probes = 0;
+      const quick = new DashboardControl(config, () => 1000, vi.fn(), ownsPort, fakeProbes());
       killSpy = vi.spyOn(process, 'kill').mockImplementation(((
         pid: number,
         signal?: string | number,
@@ -198,7 +218,7 @@ describe('DashboardControl (real spawn lifecycle)', () => {
       }) as typeof process.kill);
       mockStart();
 
-      const restarting = control.restart();
+      const restarting = quick.restart();
       await vi.advanceTimersByTimeAsync(0);
       expect(startSpy).not.toHaveBeenCalled();
 
@@ -246,7 +266,7 @@ describe('DashboardControl (real spawn lifecycle)', () => {
       // to actually kill it) — the field failure this recurred as.
       killSpy = vi.spyOn(process, 'kill').mockImplementation((() => true) as typeof process.kill);
       const forceKill = vi.fn();
-      const stubborn = new DashboardControl(config, () => 1000, forceKill);
+      const stubborn = new DashboardControl(config, () => 1000, forceKill, ownsPort, fakeProbes());
       mockStart();
 
       const restarting = stubborn.restart();
@@ -275,7 +295,13 @@ describe('DashboardControl (real spawn lifecycle)', () => {
         }
         return true; // SIGTERM "succeeds" but the process ignores it
       }) as typeof process.kill);
-      const escalating = new DashboardControl(config, () => 1000, forceKill);
+      const escalating = new DashboardControl(
+        config,
+        () => 1000,
+        forceKill,
+        ownsPort,
+        fakeProbes(),
+      );
       mockStart();
 
       const restarting = escalating.restart();
@@ -288,45 +314,155 @@ describe('DashboardControl (real spawn lifecycle)', () => {
       expect(result.pid).toBe(555);
     });
 
-    it('kills whoever is squatting the port when the recorded pid is already gone (RUNBOOK "stale server" gap — an untracked process)', async () => {
+    /** A control whose recorded server is gone, with `holders` on the port. */
+    function afterCrash(...holders: readonly PortHolder[]) {
+      return afterCrashWith({}, ...holders);
+    }
+    function afterCrashWith(overrides: Partial<ControlProbes>, ...holders: readonly PortHolder[]) {
+      const ended: number[] = [];
       killSpy = vi.spyOn(process, 'kill').mockImplementation(((
-        _pid: number,
+        pid: number,
         signal?: string | number,
       ) => {
-        if (signal === 0) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' }); // recorded pid already gone
+        if (signal === 0) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+        ended.push(pid);
         return true;
       }) as typeof process.kill);
       const forceKill = vi.fn();
-      const findPortOwner = vi.fn().mockReturnValue(424242);
-      const squatterAware = new DashboardControl(config, () => 1000, forceKill, findPortOwner);
+      const commandLineOf = () => 'node apps/dashboard/dist/server/main.js';
+      const probes = fakeProbes({ commandLineOf, ...overrides }, ...holders);
       mockStart();
+      const crashed = new DashboardControl(
+        config,
+        () => 1000,
+        forceKill,
+        () => null,
+        probes,
+      );
+      return { crashed, ended, forceKill };
+    }
 
-      const result = await squatterAware.restart();
+    it('replaces a stale AUTOPILOT server that it never tracked, and says so (RUNBOOK "stale server" gap)', async () => {
+      const { crashed, ended } = afterCrash({ kind: 'autopilot', pid: 424242 });
+      const lines: string[] = [];
 
-      expect(findPortOwner).toHaveBeenCalledWith(config.port);
-      expect(forceKill).toHaveBeenCalledWith(424242);
+      const result = await crashed.restart((line) => lines.push(line));
+
+      expect(ended).toEqual([424242]);
+      expect(lines).toEqual(['Stopped an older AUTOPILOT server (process 424242).']);
       expect(startSpy).toHaveBeenCalledTimes(1);
       expect(result.pid).toBe(555);
     });
 
-    it('never kills a squatter pid when none is found (port genuinely free)', async () => {
-      killSpy = vi.spyOn(process, 'kill').mockImplementation(((
-        _pid: number,
-        signal?: string | number,
-      ) => {
-        if (signal === 0) throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
-        return true;
-      }) as typeof process.kill);
-      const forceKill = vi.fn();
-      const findPortOwner = vi.fn().mockReturnValue(null);
-      const clean = new DashboardControl(config, () => 1000, forceKill, findPortOwner);
+    it.each<PortHolder>([
+      { kind: 'other', pid: 424242 },
+      { kind: 'other', pid: null },
+      { kind: 'autopilot', pid: null },
+    ])('ends nothing and refuses when the port is held by %o', async (holder) => {
+      const { crashed, ended, forceKill } = afterCrash(holder);
+
+      await expect(crashed.restart()).rejects.toThrow(`ort ${config.port}`);
+
+      expect(ended).toEqual([]);
+      expect(forceKill).not.toHaveBeenCalled();
+      expect(startSpy).not.toHaveBeenCalled();
+    });
+
+    it.each([['ssh -L 4317:localhost:4317 devbox'], [null]])(
+      'ends nothing when the process on the port only passes it on (%s)',
+      async (commandLine) => {
+        const { crashed, ended, forceKill } = afterCrashWith(
+          { commandLineOf: () => commandLine },
+          { kind: 'autopilot', pid: 424242 },
+        );
+        await expect(crashed.restart()).rejects.toThrow('used by another program (process 424242)');
+        expect(ended).toEqual([]);
+        expect(forceKill).not.toHaveBeenCalled();
+        expect(startSpy).not.toHaveBeenCalled();
+      },
+    );
+
+    it('does not claim to have replaced a server that still holds the port', async () => {
+      const stale: PortHolder = { kind: 'autopilot', pid: 424242 };
+      const { crashed } = afterCrash(stale, stale);
+      const say = vi.fn();
+      await expect(crashed.restart(say)).rejects.toThrow('could not be stopped');
+      expect(say).not.toHaveBeenCalled();
+      expect(startSpy).not.toHaveBeenCalled();
+    });
+
+    it('refuses before it stops its own server when the new port is taken', async () => {
+      killSpy = vi.spyOn(process, 'kill').mockReturnValue(true);
       mockStart();
+      const moved = { ...config, port: config.port + 1 };
+      const probes = fakeProbes({}, { kind: 'other', pid: 5 });
+      const moving = new DashboardControl(moved, () => 1000, vi.fn(), ownsPort, probes);
+      await expect(moving.restart()).rejects.toThrow('already used by another program');
+      expect(killSpy).not.toHaveBeenCalledWith(987654, 'SIGTERM');
+    });
 
-      await clean.restart();
-
-      expect(findPortOwner).toHaveBeenCalledWith(config.port);
+    it('ends nothing when the port is free', async () => {
+      const { crashed, ended, forceKill } = afterCrash();
+      await crashed.restart();
+      expect(ended).toEqual([]);
       expect(forceKill).not.toHaveBeenCalled();
       expect(startSpy).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('a process number that now belongs to another program', () => {
+    let killSpy: ReturnType<typeof vi.spyOn>;
+    const signalled = () =>
+      (killSpy.mock.calls as unknown[][]).filter(([, signal]) => signal !== 0);
+
+    beforeEach(() => {
+      mkdirSync(config.stateDir, { recursive: true });
+      writeFileSync(
+        join(config.stateDir, 'dashboard.json'),
+        JSON.stringify({ pid: 987654, port: config.port, startedAt: 50_000 }),
+      );
+      killSpy = vi.spyOn(process, 'kill').mockReturnValue(true); // the number is in use
+    });
+    afterEach(() => killSpy.mockRestore());
+
+    const at = (probes: ControlProbes) =>
+      new DashboardControl(
+        config,
+        () => 100_000,
+        vi.fn(),
+        () => null,
+        probes,
+      );
+
+    it('is not signalled when the record is older than the last boot', () => {
+      const rebooted = at(fakeProbes({ uptimeSeconds: () => 10 }));
+      expect(rebooted.stop().stoppedPid).toBeNull();
+      expect(signalled()).toEqual([]);
+    });
+
+    it('is not signalled when its command line is not our server', () => {
+      const probes = fakeProbes({ uptimeSeconds: () => 1000, commandLineOf: () => 'chrome.exe' });
+      expect(at(probes).stop().stoppedPid).toBeNull();
+      expect(signalled()).toEqual([]);
+    });
+
+    it('reads as stopped, so a keepalive starts the dashboard again', () => {
+      const probes = fakeProbes({ uptimeSeconds: () => 1000, commandLineOf: () => 'chrome.exe' });
+      expect(at(probes).status().state).toBe('stopped');
+    });
+
+    it('is not signalled when nobody can say what it is: stop and restart refuse and explain', async () => {
+      const probes = fakeProbes({ uptimeSeconds: () => 1000 });
+      expect(() => at(probes).stop()).toThrow(/process 987654 .*not stopped/);
+      await expect(at(probes).restart()).rejects.toThrow('dashboard.json');
+      expect(signalled()).toEqual([]);
+    });
+
+    it('is stopped when its command line is our server, even before it listens', () => {
+      const commandLineOf = () => `node ${config.serverEntry}`;
+      const ours = at(fakeProbes({ uptimeSeconds: () => 1000, commandLineOf }));
+      expect(ours.stop().stoppedPid).toBe(987654);
+      expect(signalled()).toEqual([[987654, 'SIGTERM']]);
     });
   });
 
@@ -375,7 +511,13 @@ describe('DashboardControl (real spawn lifecycle)', () => {
     it('escalates via forceKill once the pid is still alive past the grace window', () => {
       killSpy = vi.spyOn(process, 'kill').mockReturnValue(true); // SIGTERM "succeeds"; signal-0 probes never throw = still alive
       const forceKill = vi.fn();
-      const escalating = new DashboardControl(config, () => 1000, forceKill);
+      const escalating = new DashboardControl(
+        config,
+        () => 1000,
+        forceKill,
+        ownsPort,
+        fakeProbes(),
+      );
 
       const result = escalating.stop();
       expect(result.state).toBe('stopped'); // the record clears immediately, unchanged contract
@@ -394,7 +536,13 @@ describe('DashboardControl (real spawn lifecycle)', () => {
         return true;
       }) as typeof process.kill);
       const forceKill = vi.fn();
-      const escalating = new DashboardControl(config, () => 1000, forceKill);
+      const escalating = new DashboardControl(
+        config,
+        () => 1000,
+        forceKill,
+        ownsPort,
+        fakeProbes(),
+      );
 
       escalating.stop();
       vi.advanceTimersByTime(STOP_GRACE_MS);

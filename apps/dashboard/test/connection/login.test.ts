@@ -54,12 +54,22 @@ describe('loginTerminalCommand', () => {
 });
 
 describe('launchClaudeLogin', () => {
-  it('spawns the platform command and returns it', () => {
+  it('spawns the platform command and says what to do when no window appears', async () => {
     const calls: { bin: string; args: readonly string[] }[] = [];
-    const cmd = launchClaudeLogin('login', 'linux', (bin, args) => calls.push({ bin, args }));
-    expect(cmd).toEqual({ bin: 'x-terminal-emulator', args: ['-e', 'claude'] });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]).toEqual({ bin: 'x-terminal-emulator', args: ['-e', 'claude'] });
+    const result = await launchClaudeLogin('setup-token', 'linux', (bin, args) => {
+      calls.push({ bin, args });
+      return Promise.resolve(true);
+    });
+    expect(calls).toEqual([{ bin: 'x-terminal-emulator', args: ['-e', 'claude setup-token'] }]);
+    expect(result.launched).toBe(true);
+    expect(result.message).toContain('"claude setup-token". If none appears, run that command');
+  });
+
+  it('does not claim a terminal when none could be opened: it gives the command', async () => {
+    const result = await launchClaudeLogin('setup-token', 'linux', () => Promise.resolve(false));
+    expect(result.launched).toBe(false);
+    expect(result.message).toContain('No terminal could be opened');
+    expect(result.message).toContain('run: claude setup-token.');
   });
 });
 
@@ -68,37 +78,37 @@ describe('realLoginSpawn', () => {
     spawnMock.mockReset();
   });
 
-  it('spawns detached + ignored stdio and unrefs the child', () => {
-    const on = vi.fn();
-    const unref = vi.fn();
-    spawnMock.mockImplementation(() => ({ on, unref }));
+  /** A child that reports one event as soon as somebody listens for it. */
+  function childThat(event: 'spawn' | 'error') {
+    const listen = vi.fn((name: string, listener: () => void) => {
+      if (name === event) listener();
+    });
+    return { on: listen, once: listen, unref: vi.fn() };
+  }
 
-    realLoginSpawn('x-terminal-emulator', ['-e', 'claude']);
+  it('spawns detached + ignored stdio and unrefs the child', async () => {
+    const child = childThat('spawn');
+    spawnMock.mockImplementation(() => child);
+
+    expect(await realLoginSpawn('x-terminal-emulator', ['-e', 'claude'])).toBe(true);
 
     expect(spawnMock.mock.calls).toHaveLength(1);
     const [bin, args, options] = spawnMock.mock.calls[0] as [string, string[], object];
     expect(bin).toBe('x-terminal-emulator');
     expect(args).toEqual(['-e', 'claude']);
     expect(options).toMatchObject({ detached: true, stdio: 'ignore', windowsHide: false });
-    expect(on).toHaveBeenCalledWith('error', expect.any(Function));
-    expect(unref).toHaveBeenCalledOnce();
+    expect(child.unref).toHaveBeenCalledOnce();
   });
 
-  it('swallows a missing-terminal error event instead of crashing', () => {
-    const on = vi.fn();
-    spawnMock.mockImplementation(() => ({ on, unref: vi.fn() }));
-
-    realLoginSpawn('missing-terminal', []);
-
-    const errorHandler = on.mock.calls.find((call) => call[0] === 'error')?.[1] as () => void;
-    expect(() => errorHandler()).not.toThrow();
+  it('reports a missing terminal instead of crashing or staying silent', async () => {
+    spawnMock.mockImplementation(() => childThat('error'));
+    expect(await realLoginSpawn('missing-terminal', [])).toBe(false);
   });
 
-  it('is best-effort when spawn throws synchronously', () => {
+  it('reports false when spawn throws synchronously', async () => {
     spawnMock.mockImplementationOnce(() => {
       throw new Error('EACCES');
     });
-
-    expect(() => realLoginSpawn('claude', [])).not.toThrow();
+    expect(await realLoginSpawn('claude', [])).toBe(false);
   });
 });

@@ -43,28 +43,50 @@ export function loginTerminalCommand(platform: NodeJS.Platform, kind: LoginKind)
   return { bin: 'x-terminal-emulator', args: ['-e', claude] };
 }
 
-export type LoginSpawn = (bin: string, args: readonly string[]) => void;
+/** Starts a program; resolves to whether it started at all. */
+export type LoginSpawn = (bin: string, args: readonly string[]) => Promise<boolean>;
 
-/** Real spawn: detached + unref, best-effort (a missing terminal must not crash us). */
-export const realLoginSpawn: LoginSpawn = (bin, args) => {
-  try {
-    const child = spawn(bin, [...args], { detached: true, stdio: 'ignore', windowsHide: false });
-    child.on('error', () => {
-      /* no terminal available; the UI guidance covers the manual path */
-    });
-    child.unref();
-  } catch {
-    /* best-effort only */
-  }
+/** What the page tells the person after the click. */
+export interface TerminalLaunch {
+  readonly launched: boolean;
+  readonly message: string;
+}
+
+/** Real spawn: detached + unref. A missing terminal must not crash us, but it
+ *  must be known: many Linux systems have no `x-terminal-emulator`. */
+export const realLoginSpawn: LoginSpawn = (bin, args) =>
+  new Promise((resolve) => {
+    try {
+      const child = spawn(bin, [...args], { detached: true, stdio: 'ignore', windowsHide: false });
+      child.once('spawn', () => resolve(true));
+      // `on`, not `once`: a later error without a listener would end the server.
+      child.on('error', () => resolve(false));
+      child.unref();
+    } catch {
+      resolve(false);
+    }
+  });
+
+/** The terminal program can start and still show no window, so even the good
+ *  answer names the command to run by hand. */
+export function terminalMessage(launched: boolean, command: string, next: string): string {
+  return launched
+    ? `Opening a terminal that runs "${command}". If none appears, run that command yourself. ${next}`
+    : `No terminal could be opened from here. Open one yourself and run: ${command}. ${next}`;
+}
+
+const NEXT_STEP: Readonly<Record<LoginKind, string>> = {
+  'setup-token': 'Authorize in the browser, then copy the token it prints and paste it below.',
+  login: 'Finish the login there.',
 };
 
-/** Launch the login in a terminal. Returns the command that was launched (for guidance). */
-export function launchClaudeLogin(
+/** Launch the login in a terminal, and say truly whether one could be opened. */
+export async function launchClaudeLogin(
   kind: LoginKind,
   platform: NodeJS.Platform = process.platform,
   spawnImpl: LoginSpawn = realLoginSpawn,
-): LaunchCommand {
-  const command = loginTerminalCommand(platform, kind);
-  spawnImpl(command.bin, command.args);
-  return command;
+): Promise<TerminalLaunch> {
+  const { bin, args } = loginTerminalCommand(platform, kind);
+  const launched = await spawnImpl(bin, args);
+  return { launched, message: terminalMessage(launched, claudeInvocation(kind), NEXT_STEP[kind]) };
 }

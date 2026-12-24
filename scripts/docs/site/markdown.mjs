@@ -107,6 +107,9 @@ function render(block, href) {
       return `<${tag}>${items(lines, marker)
         .map((item) => `<li>${inline(item, href)}</li>`)
         .join('')}</${tag}>`;
+  const picture = /^!\[([^\]]+)\]\((img\/[a-z0-9-]+\.png)\)$/.exec(block);
+  if (picture)
+    return `<figure><img src="${picture[2]}" alt="${escapeHtml(picture[1] ?? '')}" loading="lazy"></figure>`;
   if (/^(#|<|!\[|\s{4}|---)/.test(first))
     throw new Error(`a block this renderer does not know: "${first}"`);
   return `<p>${inline(lines.map((line) => line.trim()).join(' '), href)}</p>`;

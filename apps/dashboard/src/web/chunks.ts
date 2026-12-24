@@ -101,6 +101,8 @@ export const DEFERRED_OPERATOR_FEATURES: readonly string[] = [
   'notifications',
   'pool-client',
   'give-back',
+  'usage-limit',
+  'fly-notes',
   'ci-status',
   'contributor-issue-list',
   'publicity',

@@ -102,6 +102,29 @@ describe('createFlightApi', () => {
     expect(api.statusAll?.()).toHaveLength(2);
   });
 
+  it('says how the flight that ended last ended, and where its log is', () => {
+    let clock = 1000;
+    const exits: ((code: number | null) => void)[] = [];
+    const registry = new FlightRunnerRegistry({
+      ...makeDeps().deps,
+      now: () => clock,
+      spawnFlight: () => ({ pid: 1, kill: () => {}, onExit: (cb) => void exits.push(cb) }),
+    });
+    const api = createFlightApi(registry);
+    expect(api.status()).not.toHaveProperty('lastExit');
+
+    registry.start({ folder: '/work/a' });
+    registry.start({ folder: '/work/b' });
+    clock = 2000;
+    exits[1]?.(1);
+    clock = 3000;
+    exits[0]?.(0);
+
+    const { lastExit } = api.status();
+    expect(lastExit).toMatchObject({ folder: '/work/a', code: 0, at: 3000 });
+    expect(lastExit?.log).toMatch(/flight-fly-a\.log$/);
+  });
+
   it("says when the default folder is the tool's own checkout", () => {
     const registry = new FlightRunnerRegistry(makeDeps().deps);
     expect(createFlightApi(registry, process.cwd()).defaultFolderIsTool()).toBe(true);

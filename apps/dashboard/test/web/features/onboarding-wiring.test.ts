@@ -71,6 +71,60 @@ describe('the GitHub step opens the thing it is asking about', () => {
   });
 });
 
+describe('the first visit in a narrow window', () => {
+  const source = /var OB_LED_KEY[\s\S]*?\n}\n/.exec(ob)?.[0] ?? '';
+  const visit = (options: {
+    projects?: readonly unknown[];
+    isWide?: boolean;
+    hash?: string;
+    subject?: string;
+    mode?: string;
+  }) => {
+    const shown: string[] = [];
+    const memory = new Map<string, string>();
+    const lead = new Function(
+      'document',
+      'localStorage',
+      'location',
+      'subjectIsStacked',
+      'showSubject',
+      `${source}\nreturn obLeadToFly;`,
+    )(
+      { body: { dataset: { subject: options.subject, subjectMode: options.mode } } },
+      {
+        getItem: (key: string) => memory.get(key) ?? null,
+        setItem: (key: string, value: string) => void memory.set(key, value),
+      },
+      { hash: options.hash ?? '' },
+      () => options.isWide === true,
+      (name: string) => void shown.push(name),
+    ) as (state: unknown) => void;
+    lead(null);
+    lead({ projects: options.projects ?? [] });
+    lead({ projects: [] });
+    return shown;
+  };
+
+  it('opens Fly, where the first steps are, and only once', () => {
+    expect(visit({})).toEqual(['fly']);
+  });
+
+  it('stays where it is when there is a project, a link, a choice, or room for everything', () => {
+    expect(visit({ projects: [{}] })).toEqual([]);
+    expect(visit({ hash: '#health' })).toEqual([]);
+    expect(visit({ subject: 'community' })).toEqual([]);
+    expect(visit({ isWide: true })).toEqual([]);
+    expect(visit({ mode: 'tabs' })).toEqual([]);
+  });
+});
+
+describe('adding the sample while the dashboard does not answer', () => {
+  it('says what to do, not the title of the button', () => {
+    expect(ob).toContain("snack(tr('obAddSampleDown'), 'err')");
+    expect(ob).not.toContain("tr('obAddSample')");
+  });
+});
+
 describe('the tour and the ladder are one path', () => {
   it('the tour’s last step hands over to the checklist', () => {
     expect(tour).toContain("tr('tourToLadder')");

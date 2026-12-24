@@ -17,6 +17,7 @@ on:
   workflow_dispatch: {}
 permissions:
   issues: write
+  pull-requests: read
 concurrency:
   group: stale-claim-reaper
   cancel-in-progress: false
@@ -30,7 +31,7 @@ jobs:
     steps:
       - name: Release quiet claims
         run: |
-          set -e
+          set -eo pipefail
           QUIET_DAYS=14
           NOW_EPOCH=$(date -u +%s)
 
@@ -62,10 +63,17 @@ jobs:
               -q ".[] | select(.actor.login==\"$ASSIGNEE\") | .created_at" \
               | sort | tail -1)
 
+            # A push to a pull request does not show on the issue's timeline, so
+            # the last change of the assignee's open pull requests that name
+            # this issue counts too. A failed search must not release anybody.
+            LAST_PUSH=$(gh pr list --repo "$REPO" --state open --author "$ASSIGNEE" --limit 100 --json body,title,updatedAt \
+              | jq -r --arg n "$NUM" '[.[] | select((.title + "\n" + (.body // "")) | test("#" + $n + "(?![0-9])")) | .updatedAt] | max // empty') \
+              || { echo "issue #$NUM: could not read the pull requests of @$ASSIGNEE — leaving claimed"; continue; }
+
             # ISO 8601 timestamps sort lexicographically in chronological
-            # order, so a plain text sort finds the later of the two without
+            # order, so a plain text sort finds the latest of them without
             # any date parsing.
-            BASELINE=$(printf '%s\n%s\n' "$ASSIGNED_AT" "$LAST_ACTIVITY" | sed '/^$/d' | sort | tail -1)
+            BASELINE=$(printf '%s\n%s\n%s\n' "$ASSIGNED_AT" "$LAST_ACTIVITY" "$LAST_PUSH" | sed '/^$/d' | sort | tail -1)
             if [ -z "$BASELINE" ]; then
               echo "issue #$NUM: no assignment event found for @$ASSIGNEE — skipping"
               continue

@@ -6,6 +6,41 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.60.1] — 2026-12-24
+
+For people who try it for the first time. Reviews by readers who did not know the project found these.
+
+### Fixed: the first ten minutes
+
+- Setup says when Claude Code is too old, or is the npm copy that cannot be started on Windows. Before, it said OK and the first Fire refused.
+- The README names the file to double-click on Windows, the version of Claude Code it needs, and the $10 ceiling the form starts with.
+- An error says what to do next. A flight that ends at takeoff says so on the page, and why.
+- Start, stop and restart end only a process that is sure to be AUTOPILOT.
+
+### Fixed: money
+
+- A total for a flight is held: every firing gets only what is left of it, and the review of a commit counts, also when it fails.
+- The page no longer says "$0.00 so far" before the first cost is known.
+- When the limit of your Claude plan is reached, a flight waits for the reset that Claude Code names.
+
+### Fixed: what it promises
+
+- The texts now say exactly what lands. A flight never merges into your main branch; landing is your click; `pnpm dashboard:watch` lands without asking, and its launchers say so before they start.
+- "Failed checks never land" replaces "Nothing lands unverified": a project without checks gets commits marked `unchecked`.
+- The comparison with Claude Code follows its documentation of today.
+
+### Added to the guide
+
+- Seven pages: your own project, limits, landing, stop and undo, what leaves your computer, when something does not work, and removing it.
+- Under the Fly bar: how full the limits of your Claude plan are, and when they reset.
+- Eight more recipes for the Suhina workshop, made with the real program. Nobody has judged yet how they sound.
+- The pictures in the README show the look of this version, from the demo data.
+
+### For contributors
+
+- `/claim` handles two claims at the same moment, refuses closed issues and epics, and keeps the claim of someone who still pushes.
+- `minimatch` without two open advisories. Only the mutation tests use it.
+
 ## [0.60.0] — 2026-12-24
 
 ### For people who already use it

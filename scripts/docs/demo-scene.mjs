@@ -21,6 +21,9 @@
  *   (`web/flight-progress.ts`'s sessionFlightDataFor) keeps only a flight's
  *   own firings and a bare id would leave the bar at zero of four. The folder
  *   is a neutral `~/src/checkout-web`, never a real operator path.
+ * - The fixture's projects have no git folder, which the Landing card would
+ *   rightly call unreadable, so `/api/landing` answers `levelLanding`: a
+ *   branch with nothing waiting.
  *
  * Imports nothing from Playwright: every function here takes the Browser or
  * Page its caller launched, so a unit test can import the payloads without a
@@ -92,6 +95,15 @@ export const shippedFiring = {
   died: null,
   at: NOW - 1 * MINUTE,
   durationMs: 2 * MINUTE,
+};
+export const levelLanding = {
+  landing: {
+    branch: 'autopilot/flight',
+    base: 'main',
+    commits: [],
+    worktreeAhead: [],
+  },
+  socialDebrief: null,
 };
 export const luckyRoll = {
   probe: { cpuLoadPct: 23, logicalCores: 12, freeRamGb: 19.4, queuedTasks: 7, runningFlights: 0 },
@@ -181,6 +193,10 @@ export async function open(
   await page.route(
     (u) => u.pathname === '/api/lucky',
     (route) => route.fulfill({ json: luckyRoll }),
+  );
+  await page.route(
+    (u) => u.pathname === '/api/landing',
+    (route) => route.fulfill({ json: levelLanding }),
   );
   if (stageProgress) {
     await page.route(

@@ -53,6 +53,24 @@ describe('masthead "updated" status', () => {
     );
   });
 
+  it('says when the data came in, in Hebrew, on a Hebrew page', async () => {
+    document.open();
+    document.write(renderShell());
+    document.close();
+    document.documentElement.lang = 'he';
+    const generatedAt = Date.now() - 300_000;
+    globalThis.fetch = vi.fn(
+      async () =>
+        ({ ok: true, json: async () => ({ ...STATE, generatedAt }) }) as unknown as Response,
+    );
+    new Function(clientJs())();
+    await vi.advanceTimersByTimeAsync(1);
+
+    const updated = document.getElementById('updated');
+    expect(updated?.textContent).toBe('עודכן לפני 5 דק׳');
+    expect(updated?.getAttribute('data-tip')).toMatch(/[א-ת]/);
+  });
+
   it('explains the offline state when the stream drops', async () => {
     document.open();
     document.write(renderShell());

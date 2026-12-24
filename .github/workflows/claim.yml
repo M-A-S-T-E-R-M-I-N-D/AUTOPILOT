@@ -15,6 +15,12 @@ permissions:
 jobs:
   claim:
     if: ${{ !github.event.issue.pull_request && (startsWith(github.event.comment.body, '/claim') || startsWith(github.event.comment.body, '/unclaim')) }}
+    # One claim at a time per issue: two that read the assignees together would
+    # both find nobody there. On the job, not the workflow: only one run may wait
+    # in a group, and an ordinary comment would push a waiting claim out.
+    concurrency:
+      group: claim-${{ github.event.issue.number }}
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -27,7 +33,10 @@ jobs:
       - name: Apply claim protocol
         run: |
           set -e
-          ASSIGNEES=$(gh api "repos/$REPO/issues/$NUM" -q '[.assignees[].login] | join(",")')
+          assignees() { gh api "repos/$REPO/issues/$NUM" -q '[.assignees[].login] | join(",")'; }
+          ASSIGNEES=$(assignees)
+          STATE=$(gh api "repos/$REPO/issues/$NUM" -q '.state')
+          EPIC=$(gh api "repos/$REPO/issues/$NUM" -q '[.labels[].name | ascii_downcase | select(. == "epic")] | length')
           case "$BODY" in
             /unclaim*)
               if echo ",$ASSIGNEES," | grep -q ",$WHO,"; then
@@ -37,10 +46,19 @@ jobs:
               fi
               ;;
             /claim*)
-              if [ -n "$ASSIGNEES" ]; then
+              if [ "$STATE" != "open" ]; then
+                gh issue comment "$NUM" --repo "$REPO" --body "@$WHO this issue is closed, so there is nothing to claim here. If you think it should be open again, say why in a comment. Open tasks are in the [help-wanted list](https://github.com/$REPO/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22+no%3Aassignee)."
+              elif [ "$EPIC" != "0" ]; then
+                gh issue comment "$NUM" --repo "$REPO" --body "@$WHO this is an epic: an overview of several tasks, too big for one person. Please claim one of the tasks it links to. If none fits, say here which part you want and it can become its own task."
+              elif [ -n "$ASSIGNEES" ]; then
                 gh issue comment "$NUM" --repo "$REPO" --body "@$WHO this task is already claimed by @${ASSIGNEES%%,*} — that's the one-assignee rule doing its job (no duplicate work). Watch for it to free up, or pick another [help-wanted issue](https://github.com/$REPO/issues?q=is%3Aissue+is%3Aopen+label%3A%22help+wanted%22+no%3Aassignee)."
               else
                 gh api -X POST "repos/$REPO/issues/$NUM/assignees" -f "assignees[]=$WHO" > /dev/null
+                # GitHub answers this call with success even when it did not assign.
+                if ! assignees | tr ',' '\n' | grep -Fxq -- "$WHO"; then
+                  gh issue comment "$NUM" --repo "$REPO" --body "@$WHO GitHub did not accept the assignment, so this task is not yours yet. Please try \`/claim\` once more; if it fails again, a maintainer has to assign you."
+                  exit 0
+                fi
                 gh issue edit "$NUM" --repo "$REPO" --add-label "claimed" 2>/dev/null || true
                 gh issue comment "$NUM" --repo "$REPO" --body "@$WHO it's yours — you are now the visible, single assignee (the fleet and other contributors will steer around it). Fork-first, keep to the issue's scoped paths, \`pnpm run verify\` green, squash-PR referencing this issue. If life happens, \`/unclaim\` hands it back with zero hard feelings; 14 quiet days auto-release it. Good flying! ✈️"
               fi

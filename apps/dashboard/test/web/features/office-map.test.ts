@@ -67,6 +67,18 @@ describe('officeMapJs', () => {
     expect(out).toContain('function officeMapSection(c) {');
   });
 
+  it('holds still for the in-app "reduce motion" setting, not only for the system one', () => {
+    const source = /function prefersReducedMotion\(\) \{[\s\S]*?\n\}/.exec(officeMapJs())?.[0];
+    const reduced = new Function(`${source}\nreturn prefersReducedMotion();`) as () => boolean;
+    try {
+      expect(reduced()).toBe(false);
+      document.documentElement.dataset['motion'] = 'reduce';
+      expect(reduced()).toBe(true);
+    } finally {
+      delete document.documentElement.dataset['motion'];
+    }
+  });
+
   it('keeps its own module-level state — officeMapPos/officeMapRaf, keyed by project id, survive full-card rebuilds', () => {
     const out = officeMapJs();
     expect(out).toContain('var officeMapPos = {};');

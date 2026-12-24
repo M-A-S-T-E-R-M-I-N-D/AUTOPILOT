@@ -35,7 +35,7 @@ import {
   withFlySettings,
 } from '../flights.js';
 import { flightProgressOf, sessionFlightDataFor } from '../flight-progress.js';
-import { flightNowKey, lastFlightResult } from '../flight-result.js';
+import { flightNowKey } from '../flight-result.js';
 import { rememberedHistory } from '../search-history.js';
 
 /** The Fly bar client — vanilla, external (keeps CSP script-src 'self'). */
@@ -768,26 +768,16 @@ ${flightProgressOf.toString()}
   // longer drift apart. averageFiringDurationMs is injected, same reason
   // fmtCost/fmtDuration are above.
 ${sessionFlightDataFor.toString()}
-  // What it does now, and what it left behind (web/flight-result.ts).
+  // What it does now (web/flight-result.ts).
 ${flightNowKey.toString()}
-${lastFlightResult.toString()}
-  var RESULT_SHOWN_MS = 24 * 3600 * 1000;
-  var resultEl = document.getElementById('fly-result');
   var wasFlying = false;
-  function renderFlightResult(running) {
+  function flightPainted(s, running) {
     // "flying …" is what the launch answered. After the landing it is not true any
     // more, and it stood in bold under the line that says "Finished".
     if (wasFlying && !running && lastKind === 'ok') setMsg();
     wasFlying = running;
-    if (!resultEl) return;
-    var projects = (lastFleetState && lastFleetState.projects) || [];
-    var result = running ? null : lastFlightResult(projects, Date.now(), RESULT_SHOWN_MS);
-    var time = result ? new Date(result.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-    var resultKey = result ? result.key : '';
-    var text = result ? tr(resultKey, { time: time, made: result.made, folder: result.folder, name: result.name }) : '';
-    // Guarded: runs every poll tick.
-    if (resultEl.textContent !== text) resultEl.textContent = text;
-    if (resultEl.hidden !== !text) resultEl.hidden = !text;
+    // What it left behind: features/fly-notes.ts, in the deferred chunk.
+    if (typeof paintFlightResult === 'function') paintFlightResult(s, running);
   }
   // The TOTAL flight-level progress bar (the other half of web-msnt5ccp-9bx2ix
   // — per-firing progress lives on the live worker card). At most one flight
@@ -990,6 +980,9 @@ ${lastFlightResult.toString()}
   // Without flights (an older single-flight FlightApi), behaviour is
   // unchanged from before this slice.
   function paint(s) {
+    // "stopping …" is over once the flight is (features/usage-limit.ts).
+    var stopped = typeof stopNote === 'function' && stopNote(s, lastMsg);
+    if (stopped) { lastMsg = stopped; lastKind = ''; }
     // The server owns the per-firing caps — surface them the moment we learn them.
     if (s && s.maxTurnsPerFiring && s.maxTurnsPerFiring !== flyMaxTurns) {
       flyMaxTurns = s.maxTurnsPerFiring;
@@ -1035,7 +1028,7 @@ ${lastFlightResult.toString()}
       } else {
         renderTotalProgress(null, false);
       }
-      renderFlightResult(status.runningFlights.length > 0);
+      flightPainted(s, status.runningFlights.length > 0);
       return;
     }
     var running = !!(s && s.running);
@@ -1078,7 +1071,7 @@ ${lastFlightResult.toString()}
       if (statusEl.className !== flyStatusClass) statusEl.className = flyStatusClass;
     }
     renderTotalProgress(s, running);
-    if (s) renderFlightResult(running);
+    if (s) flightPainted(s, running);
   }
   // #fly-go's markup carries data-i18n="flyIt" (shell.ts) and translateDom()
   // re-sweeps the whole document after every fleet patch — so every label

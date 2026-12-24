@@ -174,9 +174,24 @@ function obGithubConnected() {
   return apGhAuthenticated === true;
 }
 
+// THE FIRST VISIT IN A NARROW WINDOW. One place shows at a time there, and it
+// starts on Fleet, which is empty: the first steps are on Fly. Once only, and
+// never against a reader who already went somewhere.
+var OB_LED_KEY = 'ap-ob-led';
+function obLeadToFly(state) {
+  if (!state || document.body.dataset.subjectMode === 'tabs') return;
+  try {
+    if (localStorage.getItem(OB_LED_KEY)) return;
+    localStorage.setItem(OB_LED_KEY, '1');
+  } catch (err) { return; }
+  if ((state.projects || []).length || location.hash || subjectIsStacked()) return;
+  if ((document.body.dataset.subject || 'fleet') === 'fleet') showSubject('fly');
+}
+
 // ── painting ───────────────────────────────────────────────────────────────
 function syncOnboarding(state) {
   obLastState = state || obLastState;
+  obLeadToFly(state);
   var panel = document.getElementById('onboarding');
   if (!panel) return;
   // Only worth asking once the operator has got as far as connecting —
@@ -349,7 +364,7 @@ function obAddSample(btn, sample) {
     .then(function (res) {
       btn.disabled = false;
       if (!res || res.ok !== true) {
-        snack((res && res.message) || (res && res.error) || tr('obAddSample'), 'err');
+        snack((res && res.message) || (res && res.error) || tr('obAddSampleDown'), 'err');
         return;
       }
       obMark('add-sample');
@@ -364,7 +379,7 @@ function obAddSample(btn, sample) {
       // fleetJs()'s own poll — a hoisted global in the concatenated bundle.
       if (typeof refresh === 'function') refresh();
     })
-    .catch(function () { btn.disabled = false; snack(tr('obAddSample'), 'err'); });
+    .catch(function () { btn.disabled = false; snack(tr('obAddSampleDown'), 'err'); });
 }
 
 // MAKE SOMETHING. The workshops are read when the reader opens the list, each

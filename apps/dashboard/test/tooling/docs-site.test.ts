@@ -9,13 +9,16 @@
 import { describe, it, expect } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as engine from '@autopilot/engine';
+import { STRINGS } from '@autopilot/tokens';
 import { markdownToHtml } from '../../../../scripts/docs/site/markdown.mjs';
 import { fillFacts, makeFacts } from '../../../../scripts/docs/site/facts.mjs';
 import { readCode, referenceFacts } from '../../../../scripts/docs/site/reference.mjs';
+import { withPictureSizes } from '../../../../scripts/docs/site/pictures.mjs';
 import { PAGES, ELSEWHERE, pageHtml, siteHref } from '../../../../scripts/docs/site/pages.mjs';
 import * as routing from '../../src/flight/model-routing.js';
 import * as proof from '../../src/flight/guard-proof.js';
 import * as preflight from '../../src/flight/preflight.js';
+import * as runner from '../../src/flight/runner.js';
 
 const ROOT = new URL('../../../../', import.meta.url);
 const read = (path: string): string => readFileSync(new URL(path, ROOT), 'utf8');
@@ -29,6 +32,7 @@ const sources = {
   routing,
   proof,
   preflight,
+  runner,
   shellSource: read('apps/dashboard/src/web/shell.ts'),
   cliSource: read('apps/dashboard/src/control/cli.ts'),
   code: readCode(ROOT),
@@ -56,6 +60,26 @@ describe('markdownToHtml', () => {
       expect(() => markdownToHtml(source)).toThrow(/does not know/);
     },
   );
+});
+
+describe('pictures', () => {
+  const page = markdownToHtml('![The Fly bar with "one" task](img/fly-bar.png)');
+  const png = Buffer.alloc(24);
+  png.write('89504e470d0a1a0a', 0, 'hex');
+  png.writeUInt32BE(640, 16);
+  png.writeUInt32BE(360, 20);
+
+  it('carry a description and their size', () => {
+    expect(withPictureSizes(page, () => png)).toBe(
+      '<figure><img src="img/fly-bar.png" width="640" height="360" alt="The Fly bar with &quot;one&quot; task" loading="lazy"></figure>',
+    );
+  });
+
+  it('come only from our own folder, described, and really are PNG', () => {
+    for (const source of ['![](img/a.png)', '![a](https://x.test/a.png)', '![a](img/../a.png)'])
+      expect(() => markdownToHtml(source)).toThrow(/does not know/);
+    expect(() => withPictureSizes(page, () => Buffer.from('GIF89a'))).toThrow(/not a PNG/);
+  });
 });
 
 describe('facts', () => {
@@ -105,6 +129,20 @@ it('names only pnpm scripts that exist', () => {
   expect(named.length).toBeGreaterThan(20);
   for (const name of named)
     expect([...Object.keys(sources.pkg.scripts), ...builtIn]).toContain(name);
+});
+
+it('names every button in the steps as the dashboard writes it', () => {
+  const labels = Object.values(STRINGS.en).map((text) => text.replace('{base}', 'main'));
+  const steps = pages.flatMap(({ html }) =>
+    [...html.matchAll(/<ol>([\s\S]*?)<\/ol>/g)].map((match) => match[1] ?? ''),
+  );
+  const named = steps.flatMap((step) =>
+    [...step.matchAll(/<strong>([^<]+)<\/strong>/g)].map((match) =>
+      (match[1] ?? '').replaceAll('&amp;', '&'),
+    ),
+  );
+  expect(named.length).toBeGreaterThan(20);
+  expect(named.filter((name) => !labels.includes(name))).toEqual([]);
 });
 
 describe.each(pages)('$file', ({ html }) => {

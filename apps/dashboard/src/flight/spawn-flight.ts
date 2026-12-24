@@ -30,6 +30,7 @@ import { mkdirSync, openSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { setPriority, constants as osConstants } from 'node:os';
 import { firingEngineEnv } from './firing-engine.js';
+import { createFlightCleanup, type FlightCleanup } from './flight-cleanup.js';
 import type { FlightRunnerDeps, SpawnedFlight } from './runner.js';
 
 /**
@@ -137,6 +138,9 @@ export function createSpawnFlight(
    *  the real BELOW_NORMAL priority drop; tests inject a spy instead of
    *  asserting on the current process's actual OS priority class. */
   setChildPriority: (pid: number) => void = lowerLaneChildPriority,
+  /** What a flight that dies outright cannot do itself (flight-cleanup.ts);
+   *  tests inject spies, so they never touch a real store or process. */
+  cleanup: FlightCleanup = createFlightCleanup(),
 ): FlightRunnerDeps['spawnFlight'] {
   return (
     folder,
@@ -222,7 +226,13 @@ export function createSpawnFlight(
       detached: true,
       windowsHide: true,
     });
-    if (child.pid !== undefined) setChildPriority(child.pid);
+    const flightPid = child.pid;
+    if (flightPid !== undefined) {
+      setChildPriority(flightPid);
+      // Registered before the runner's own listener, so the project is settled
+      // by the time the page hears that the flight is over.
+      child.on('exit', () => cleanup.settleProject(folder, flightPid));
+    }
     child.unref(); // the listening socket keeps the server alive, not the child
     return {
       pid: child.pid ?? null,
@@ -231,16 +241,18 @@ export function createSpawnFlight(
         child.once('error', () => cb(null));
       },
       kill: () => {
-        child.kill(); // SIGTERM — the flight's finally-block closes its store cleanly
+        // The flight has no signal handler, so its finally-block does not run:
+        // its Claude child is ended here, while the flight still owns that pid.
+        if (flightPid !== undefined) cleanup.endClaude(flightPid);
+        child.kill();
         // STOP ESCALATION (STPA finding web-mt1qa7go-9zjnc0): a hung CLI
         // child has, in past incidents, ignored SIGTERM forever — only a
         // manual taskkill cleared it. Escalate to a forceful kill if the
         // child hasn't actually exited within the grace window; unref'd so
         // a pending escalation never keeps the dashboard server alive on
         // its own.
-        const pid = child.pid;
-        if (pid === undefined) return;
-        const escalate = setTimeout(() => forceKill(pid), STOP_GRACE_MS).unref();
+        if (flightPid === undefined) return;
+        const escalate = setTimeout(() => forceKill(flightPid), STOP_GRACE_MS).unref();
         child.once('exit', () => clearTimeout(escalate));
       },
     };

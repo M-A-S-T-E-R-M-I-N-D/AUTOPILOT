@@ -27,8 +27,9 @@ again and again, inside the budget you gave it. There is no prompt to write on
 the first launch: the mission is the code, the board and the docs already in
 the folder. **Lucky** is the one extra press: it reads the machine and the
 board and proposes a launch the computer can carry and the work that fits the
-attention you have. Nothing lands unverified; nothing phones home; the merge
-to `main` stays your click.
+attention you have. Failed checks never land; nothing phones home; the merge
+to `main` waits for your click, unless you started `dashboard:watch`, which lands
+by itself.
 
 ## 2. The unit of work — a firing
 

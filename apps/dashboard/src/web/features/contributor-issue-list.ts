@@ -54,6 +54,7 @@ ${contributorIssueTierIcon.toString()}
 // JSON.stringify(), not a hand-retyped copy.
 var CLAIM_WALKTHROUGH_STEPS = ${JSON.stringify(CLAIM_WALKTHROUGH_STEPS)};
 var CONTRIBUTOR_ISSUE_LIST_POLL_MS = 30000;
+var contributorIssueListSig = '';
 function renderClaimWalkthrough(section) {
   var details = document.createElement('details');
   details.className = 'contributor-claim-walkthrough';
@@ -62,7 +63,10 @@ function renderClaimWalkthrough(section) {
   details.appendChild(summary);
   var steps = document.createElement('ol');
   for (var i = 0; i < CLAIM_WALKTHROUGH_STEPS.length; i++) {
-    steps.appendChild(el('li', '', CLAIM_WALKTHROUGH_STEPS[i]));
+    var stepKey = CLAIM_WALKTHROUGH_STEPS[i];
+    var step = el('li', '', tr(stepKey));
+    step.setAttribute('data-i18n', stepKey);
+    steps.appendChild(step);
   }
   details.appendChild(steps);
   section.appendChild(details);
@@ -71,6 +75,11 @@ function renderContributorIssueListPanel(entries) {
   var section = document.getElementById('contributor-issue-list-panel');
   if (!section) return;
   entries = entries || [];
+  // A poll that brings nothing new must not take the reader's place, nor
+  // close the walkthrough they opened.
+  var sig = JSON.stringify([entries, document.documentElement.lang]);
+  if (sig === contributorIssueListSig) return;
+  contributorIssueListSig = sig;
   section.replaceChildren();
   // Guarded write: assigning the same boolean still queues a MutationObserver
   // record (attribute set, value-equal or not), and this runs every poll tick

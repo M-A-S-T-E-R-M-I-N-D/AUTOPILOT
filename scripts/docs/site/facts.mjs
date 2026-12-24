@@ -59,10 +59,14 @@ function flyBarDefaults(shellSource) {
  * @param {import('./facts.mjs').FactSources} sources
  * @returns {Record<string, string>}
  */
-export function makeFacts({ pkg, engine, routing, proof, preflight, shellSource, cliSource, code }) {
+export function makeFacts({ pkg, engine, routing, proof, preflight, runner, shellSource, cliSource, code }) {
   const bar = flyBarDefaults(shellSource);
-  const cap = (/** @type {string} */ model) =>
-    usd(routing.firingBudgetForModel(bar.budget, model, false));
+  // The session keeps to the typed amount on every model; only the one
+  // extension that saves unfinished work is scaled by the model's price.
+  const cap = (/** @type {string} */ model) => {
+    const maxBudgetUsd = routing.firingBudgetForModel(bar.budget, model, false);
+    return usd(bar.budget + engine.finishLineCaps({ maxTurns: 0, maxBudgetUsd }).maxBudgetUsd);
+  };
   const oneIn = routing.DEFAULT_OPUS_ONE_IN;
   return {
     ...referenceFacts({
@@ -76,6 +80,7 @@ export function makeFacts({ pkg, engine, routing, proof, preflight, shellSource,
     claudeCode: preflight.MIN_CLAUDE_CODE_VERSION,
     budget: usd(bar.budget),
     firings: String(bar.firings),
+    totalFirings: String(runner.MAX_DASHBOARD_FIRINGS),
     guardTimeout: String(engine.GUARD_TIMEOUT_S),
     proofTurns: String(capOf(proof.GUARD_PROOF_CAPS.maxTurns)),
     proofBudget: usd(capOf(proof.GUARD_PROOF_CAPS.maxBudgetUsd)),

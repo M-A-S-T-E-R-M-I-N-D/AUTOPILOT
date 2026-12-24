@@ -14,6 +14,9 @@ export interface FactSources {
     readonly DEFAULT_CLI_IDLE_TIMEOUT_MS: number;
     readonly GUARD_DENIAL_KINDS: readonly string[];
     readonly MODEL_FAMILIES: readonly string[];
+    finishLineCaps(caps: { readonly maxTurns: number; readonly maxBudgetUsd: number }): {
+      readonly maxBudgetUsd: number;
+    };
     readonly MODEL_CATALOGUE: readonly { readonly id: string; readonly label: string }[];
   };
   readonly routing: {
@@ -26,6 +29,7 @@ export interface FactSources {
     readonly GUARD_PROOF_CAPS: { readonly maxTurns?: number | undefined; readonly maxBudgetUsd?: number | undefined };
   };
   readonly preflight: { readonly MIN_CLAUDE_CODE_VERSION: string };
+  readonly runner: { readonly MAX_DASHBOARD_FIRINGS: number };
   readonly shellSource: string;
   /** The control program, `apps/dashboard/src/control/cli.ts`. */
   readonly cliSource: string;

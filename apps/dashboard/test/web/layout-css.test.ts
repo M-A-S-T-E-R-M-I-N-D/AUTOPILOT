@@ -87,6 +87,27 @@ describe('layoutCss — pipeline canvas/tree status and selection styling', () =
     );
   });
 
+  // The global :focus-visible ring is the one sign of where the keyboard is; a
+  // changed text colour, underline or hairline border is not enough on its own.
+  it.each([
+    '.keeper-queue-open',
+    '.focus-exit',
+    '.plan-zoom button',
+    '.ob-minimize',
+    '.ob-tour-link',
+    '.ob-snooze',
+  ])('leaves the global focus ring on %s', (selector) => {
+    const rules = css.split('\n').filter((l) => l.includes(`${selector}:focus-visible`));
+    expect(rules.length).toBeGreaterThan(0);
+    for (const rule of rules) expect(rule).not.toMatch(/outline:\s*none/);
+    expect(css).toContain('\n:focus-visible { outline: 2px solid var(--color-accent);');
+  });
+
+  it('keeps the browsed folder path left-to-right, so its first slash stays first in Hebrew', () => {
+    const rule = css.split('\n').find((l) => l.includes('.browse-path') && l.includes('direction'));
+    expect(rule).toContain('direction: ltr; unicode-bidi: isolate;');
+  });
+
   // Epic 0024: the plan chain's one Tab stop is the selected step, whose border is already
   // the accent — a focus style that only recolors the border (and drops the outline) is invisible.
   it('rings a focused plan step outside its border, never suppressing the outline', () => {

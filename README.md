@@ -30,20 +30,25 @@ _A real first flight on the calculator sample in this repository, sped up. From 
 git clone https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT.git && cd AUTOPILOT && ./SETUP.sh && pnpm dashboard:start
 ```
 
-On Windows: clone it, double-click `SETUP.cmd`, then run `pnpm dashboard:start`. You need Node 22.23.2 or newer, git, and
-[Claude Code](https://docs.anthropic.com/en/docs/claude-code) signed in. The page opens at `http://127.0.0.1:4317`: press
-**Add it** for the sample, then **Fire**.
+**On Windows:** clone it, double-click `SETUP.cmd`, then `START-DASHBOARD.cmd`.
+
+You need Node 22.23.2 or newer, git, and [Claude Code](https://docs.anthropic.com/en/docs/claude-code) 2.1.345 or newer
+(`claude update`), signed in. The page opens by itself: under **Getting started**, press **Add it** beside _Add the
+calculator sample_, then **Fire**.
 
 **How long it takes.** We tried it twice from a fresh clone on one Windows PC that already had Node and a signed-in
 Claude Code. From the clone to the finished change: about 7.5 minutes, then about 5.5.
 
 **What it costs.** AUTOPILOT is free. It works through your own Claude subscription: no API key and no separate bill, but
-every flight uses part of your plan's limit. Those two flights used what would be $0.51 and $0.48 at list price. You set
-the most a flight may use before you press Fire.
+every flight uses part of your plan's limit. Those two flights used what would be $0.51 and $0.48 at list price. The
+form starts at a ceiling of $10 for each firing. That is a limit, not a price: lower it under the gear before you press
+Fire, or set one total for the whole flight.
 
 **What a flight never does**
 
-- It never pushes and never merges. Its commits stay on your computer until you send them.
+- It never pushes, and never merges into your main branch. Its commits wait on a branch of their own. **Landing** is your
+  click: it merges them, and pushes if the repository has an `origin`. Only `pnpm dashboard:watch`, a separate command
+  that you start yourself, lands without asking.
 - It never calls failed checks a success: that change is undone. A project without checks gets commits marked
   `unchecked`.
 - It never sends your code to us. There is no AUTOPILOT server and no analytics. Your code goes to the model provider
@@ -80,8 +85,8 @@ Failure reports are first-class here — we publish our own.
 
 ## Lock on · Lucky · Fire
 
-**1. Lock on.** Type or browse to a folder — any git repository. That is the whole setup: no
-prompt, no config file, no YAML.
+**1. Lock on.** Type or browse to a folder — any git repository with
+everything committed. That is the whole setup: no prompt, no config file, no YAML.
 
 ![The Fly bar with a folder locked on, the Lucky button and Fire](docs/screens/lock-on.png)
 
@@ -93,16 +98,16 @@ evening, a day, a week. It only fills the form; the launch stays your click.
 
 **3. Fire.** One firing is one gated attempt at one task: orient → do → gate → commit, or
 revert. Watch the progress, pause or stop at any moment; every dollar and every verdict is
-recorded, and the merge to `main` stays your click.
+recorded, and the merge to `main` waits for your click.
 
 ![A flight underway: one of four firings shipped, a quarter of the budget spent](docs/screens/fire.png)
 
 ### What goes in, what comes out
 
-**In:** a folder with a git repository. A board helps but is optional — on an empty board the
-first firing proposes work and waits for your approval.
+**In:** a folder with a git repository. A board helps but is optional — on an empty board a
+firing picks one useful task itself, and suggests others that wait for your approval.
 
-**Out:** a signed commit on `autopilot/flight` with its provenance, a METRICS line the engine
+**Out:** a signed-off commit (DCO) on `autopilot/flight` with its provenance, a METRICS line the engine
 cross-checks against git, and a telemetry row. Never a push, never a merge.
 
 ```text
@@ -114,7 +119,7 @@ the same; adds the regression test that failed first.
 Signed-off-by: Your Name <you@example.com>
 Model: claude-sonnet-5
 Firing-Prompt-Version: firing-v18
-Assisted-by: AUTOPILOT v0.60.0 <https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT>
+Assisted-by: AUTOPILOT v0.60.1 <https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT>
 Harness: claude-cli
 
 METRICS:{"item":"task-1","outcome":"shipped","kind":"feat","sha":"7f3e9c1","completion":"complete","testFirst":true}
@@ -167,13 +172,14 @@ red and it is **reverted**. Both endings are written to the same local
 **record**, with what the firing cost, how many tokens it spent, how the gate
 ruled, and which commit is on HEAD.
 
-- **Nothing lands unverified.** A firing that fails the gate reverts.
+- **Failed checks never land.** A firing that fails the gate reverts. A project without checks gets commits marked
+  `unchecked`.
 - **Fleets parallelise it.** N lanes fly in isolated git worktrees; a self-healing merge ladder
   collects them with zero overwrites.
 - **The telemetry cannot flatter itself.** Gate result and commit-on-HEAD are mechanically
   verified, not self-reported — and published in [the living self-study](docs/SELF-STUDY/PAPER.md).
 - **Humans keep the human calls.** Dependencies, publicity, spending — anything out of scope
-  queues for your approval in the Keeper list.
+  waits for your approval in the **Keeper**, the dashboard's list of decisions for you.
 
 Every law a firing flies by is written down in [`docs/MASTER-PROMPT.md`](docs/MASTER-PROMPT.md).
 
@@ -181,18 +187,22 @@ Every law a firing flies by is written down in [`docs/MASTER-PROMPT.md`](docs/MA
 
 |                 | AUTOPILOT                                                                          | Cloud coding agents                | Claude Code alone    |
 | --------------- | ---------------------------------------------------------------------------------- | ---------------------------------- | -------------------- |
-| First launch    | no prompt — the repo is the mission                                                | a task prompt per run              | a prompt per session |
-| Where it runs   | your machine, your subscription, no API key                                        | their cloud, their meter           | your machine         |
-| Before a commit | your whole gate runs; red reverts, always                                          | tests when asked; a PR to review   | you review           |
+| First launch    | no prompt — the repo is the mission                                                | a task prompt per run              | a prompt, typed or saved for a schedule |
+| Where it runs   | your machine, your subscription, no API key                                        | their cloud, their meter           | your machine, or its cloud |
+| Before a commit | your project's checks run; red reverts; none = `unchecked` | tests when asked; a PR to review   | your checks when you ask or set up a hook; you review |
 | Git             | additive only — no force-push, no rewrite, never touches `main`; landing is a click | a PR against your branch           | whatever you run     |
-| Parallel work   | fleets of worktree lanes with a self-healing merge ladder                          | one task per run                   | one session          |
-| Telemetry       | every firing, cross-checked against git, published                                 | run logs                           | none                 |
+| Parallel work   | fleets of worktree lanes with a self-healing merge ladder                          | one task per run                   | subagents and worktrees, you coordinate |
+| Telemetry       | every firing, cross-checked against git, published                                 | run logs                           | optional OpenTelemetry of usage and cost; no verdict per task |
+
+The Claude Code column follows [its documentation](https://code.claude.com/docs/en/overview), read on 24 December 2026. AUTOPILOT
+runs on Claude Code and adds what happens around a task: which one to take, your checks, and then a commit or an undo.
 
 ## Can it hurt my repo?
 
 The first question anyone should ask an agent that edits code.
 
-1. **Backup before first touch** — locking on snapshots the repo (MYTH/LEGACY) before any flight
+1. **Backup before first touch** — locking on marks the state of your repository with two git tags before any
+   flight: MYTH, the untouched original, and LEGACY, the point to return to
    ([ADR-0003](docs/adr/0003-myth-legacy-flight-branch-backup-ritual.md)).
 2. **Everything is a git commit** — no force-pushes, no history rewrites. A firing cannot send:
    the guard refuses `git push` and every GitHub CLI command that writes. Undo is always
@@ -204,7 +214,8 @@ The first question anyone should ask an agent that edits code.
    ([the silent-gate evaluation](docs/EVALUATION-2026-08-27-silent-gate.md)).
 4. **Landing is your click** — flights work on a flight branch; merging to `main` is explicit.
    If the repository has an `origin`, landing also pushes the merged branch there.
-   The one exception is `pnpm dashboard:watch`, which lands finished work by itself.
+   Your folder is switched to the branch `autopilot/flight` and stays there; `git switch main`
+   goes back. The one exception is `pnpm dashboard:watch`, which lands finished work by itself.
 5. **Containment is seatbelts, not a cage — we say so plainly.** Flights run in isolated
    worktrees behind a guard that blocks and logs escape attempts, but a shell step is not a
    kernel sandbox. Full analysis: [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) ·
@@ -212,16 +223,17 @@ The first question anyone should ask an agent that edits code.
 6. **Nothing phones home** — there is no AUTOPILOT server, and telemetry is a local SQLite file.
    What does go out: prompts and code, to the model provider you choose; a check of this
    repository's tags on GitHub, for the update banner; the GitHub features you use; whatever
-   pages a flight looks up; and the OpenTelemetry exporter, dormant unless *you* set
+   pages a flight looks up; your project's own checks, if they use the network (for a plain HTML
+   site AUTOPILOT downloads two npm tools, and one of them opens the links on your pages); and the OpenTelemetry exporter, dormant unless *you* set
    `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ## It builds itself — and you can audit the claim
 
 Most of this repository's commits were shipped by AUTOPILOT's own fleets. The same screen, at
 five points in its own history, each earlier frame taken from the README that shipped at that
-version, and today's in the terminal theme with every effect on:
+version, and v0.56.0 in the terminal theme with every effect on:
 
-![The fleet home at v0.10.0, v0.21.0, v0.42.0, v0.49.0 and today in the terminal theme, side by side](docs/screens/evolution.png)
+![The fleet home at v0.10.0, v0.21.0, v0.42.0, v0.49.0 and v0.56.0 in the terminal theme, side by side](docs/screens/evolution.png)
 
 ```bash
 git log --format=%B | grep -c "Firing-Prompt-Version"   # commits carrying the fleet's trailer
@@ -235,12 +247,12 @@ software version, the model id and the date it was measured. No claims without a
 
 ## Status
 
-Current version **0.60.0** — see [`CHANGELOG.md`](CHANGELOG.md). Built milestone by milestone;
+Current version **0.60.1** — see [`CHANGELOG.md`](CHANGELOG.md). Built milestone by milestone;
 the honest, checked-against-the-code state of every milestone, the quarterly plan, the risks and
 what is deliberately not started yet all live in **[`docs/ROADMAP.md`](docs/ROADMAP.md)**.
 
 <!-- STATUS:FACTS:START -->
-_Living status, as of v0.60.0 (released 2026-12-24): about 980 test files · 135 mutation configs at a 100% break threshold · 15 anomaly kinds on the Health panel · 91 rows in the failure doctrine · firing prompt `firing-v18` · Node ≥ 22.23.2 · epics: 8 shipped, 20 active, 2 draft. Regenerated by `pnpm docs:status`; `docs:status-check` fails CI when it drifts. Recorded firings live in the self-study paper, which the fleet regenerates at every flight end._
+_Living status, as of v0.60.1 (released 2026-12-24): about 990 test files · 135 mutation configs at a 100% break threshold · 15 anomaly kinds on the Health panel · 91 rows in the failure doctrine · firing prompt `firing-v18` · Node ≥ 22.23.2 · epics: 8 shipped, 20 active, 2 draft. Regenerated by `pnpm docs:status`; `docs:status-check` fails CI when it drifts. Recorded firings live in the self-study paper, which the fleet regenerates at every flight end._
 <!-- STATUS:FACTS:END -->
 
 | Milestone                                               | State                                                           |
@@ -270,18 +282,22 @@ _Living status, as of v0.60.0 (released 2026-12-24): about 980 test files · 135
 
 ## Start here (2 minutes, from nothing to a live dashboard)
 
+The same start as above, step by step.
+
 1. **Set up** — Windows: double-click `SETUP.cmd` · macOS/Linux: `./SETUP.sh` · already have
    Node ≥ 22.23.2: `npm install -g pnpm && pnpm run setup`. It prints a doctor report; anything
    not `[OK]` prints its own fix.
 2. **Log in once** with `claude` (your Claude subscription — no API key; see
    [Connecting your Claude account](#connecting-your-claude-account)).
-3. **Open the control panel:** `pnpm dashboard:start` → <http://127.0.0.1:4317> (localhost only).
+3. **Open the control panel** — Windows: double-click `START-DASHBOARD.cmd` · macOS/Linux: `./START-DASHBOARD.sh` · in
+   a terminal: `pnpm dashboard:start`. The page opens at <http://127.0.0.1:4317> (localhost only).
 4. **Fly your first mission** — in the dashboard, open **Getting started** and press **Add it**
    under *Add the calculator sample*. It copies a folder of notes, with no code in it, to
    `AUTOPILOT-samples/` in your home folder, as a git repository of its own, and fills the Fly
-   bar. Press **Fire** and watch it write the tests, then the calculator. Our recorded run took
-   five firings and $3.60 at list price
-   ([case study](docs/CASE-STUDIES/calculator-five-firings.md)). Prefer to spend nothing yet?
+   bar. Press **Fire**. One press is one firing, and one firing does one task. Our two latest took
+   about $0.50 each at list price. Press Fire again for the next task, then open `index.html` in
+   the folder that the page names. An earlier run of five firings, to a finished calculator, took
+   $3.60 ([case study](docs/CASE-STUDIES/calculator-five-firings.md)). Prefer to spend nothing yet?
    `pnpm dashboard:flight` flies a scripted **$0 demo** and needs no Claude account.
 
 [`docs/README.md`](docs/README.md) is the full documentation index.
@@ -303,12 +319,13 @@ release, then the board as columns, the Keeper, the plan editor, the docs reader
 ```bash
 pnpm run verify         # the full gate: typecheck · lint · format · test (≥80% cov) · build · secret/PII/SPDX scans
 pnpm run mutation       # optional, slow: 135 Stryker mutation-testing runs (nightly in CI as six shards)
-pnpm dashboard:status   # running | stopped | stale (+ doctor checks)   · dashboard:stop to stop
-pnpm dashboard:watch    # RING-0 supervisor: owns start/revive/replace — observe, don't babysit
+pnpm dashboard:status   # running | stopped | stale   · dashboard:doctor for the checks · dashboard:stop to stop
+pnpm dashboard:watch <folder>   # keeps flying this project and MERGES its finished work, until Ctrl+C
+                                # without a folder: EVERY project you added. A merge is pushed if there is an origin
 ```
 
-Every dashboard command has a double-click twin for Windows (`WATCH-DASHBOARD.cmd`, …) and a
-`./*.sh` twin for macOS/Linux. Demo seeds live in `scripts/launchers/`.
+Start, stop, restart, status, watch and keepalive have a double-click twin for Windows
+(`START-DASHBOARD.cmd`, …) and a `./*.sh` twin for macOS/Linux. Demo seeds live in `scripts/launchers/`.
 
 ```text
 packages/
@@ -326,6 +343,8 @@ scripts/ci/      the CI validators (secret-scan · SPDX · bundle-size · npx-sm
 
 </details>
 
+<a id="connecting-your-claude-account"></a>
+
 <details>
 <summary>Connecting your Claude account</summary>
 
@@ -333,8 +352,10 @@ AUTOPILOT flies through your **local Claude Code CLI**, so it uses whatever that
 authenticated with — your Claude subscription by default, no API key, no per-token bill.
 
 - **Subscription (default)** — Pro / Max / Team / Enterprise. Run `claude` and complete `/login`.
-- **Subscription, headless** — `claude setup-token`, then export `CLAUDE_CODE_OAUTH_TOKEN`.
-- **API key** (pay-per-token) — export `ANTHROPIC_API_KEY`.
+- **Subscription, headless** — run `claude setup-token`, then in **Connect** choose
+  **Subscription token (headless)** and paste it.
+- **API key** (pay-per-token) — in **Connect** choose **API key** and paste it. A key in your
+  environment is ignored.
 - **Compatible endpoint, Amazon Bedrock or Google Vertex AI** — the same CLI, sent to another
   backend: an Anthropic-compatible gateway or local server (its base URL, and a token if it needs
   one), your AWS account (your AWS credentials; the region is optional) or your Google Cloud
@@ -392,18 +413,18 @@ _Generated by `pnpm citation:update` from `package.json` + `CHANGELOG.md` — th
   author  = {1337 · REL AZEUS · MΔSTERMIND},
   title   = {{AUTOPILOT}},
   url     = {https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT},
-  version = {0.60.0},
+  version = {0.60.1},
   year    = {2026}
 }
 ```
 
 **APA**
 
-1337 · REL AZEUS · MΔSTERMIND. (2026). *AUTOPILOT* (Version 0.60.0) [Computer software]. https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT
+1337 · REL AZEUS · MΔSTERMIND. (2026). *AUTOPILOT* (Version 0.60.1) [Computer software]. https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT
 
 **IEEE**
 
-1337 · REL AZEUS · MΔSTERMIND, "AUTOPILOT," Version 0.60.0, 2026. [Online]. Available: https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT
+1337 · REL AZEUS · MΔSTERMIND, "AUTOPILOT," Version 0.60.1, 2026. [Online]. Available: https://github.com/M-A-S-T-E-R-M-I-N-D/AUTOPILOT
 <!-- HOW-TO-CITE:END -->
 
 ## If it flew for you

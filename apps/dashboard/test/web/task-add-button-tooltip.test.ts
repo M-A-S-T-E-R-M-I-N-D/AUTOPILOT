@@ -6,7 +6,8 @@
  * human side of the board, `[data-task-add] button`) was the last silent
  * control on the panel — every reorder/focus/approve/reject/done/delete
  * button next to it already explained itself via the shared [data-tip]
- * primitive, but this one carried neither data-tip nor aria-label.
+ * primitive, but this one did not. Its visible word stays its accessible
+ * name (WCAG 2.5.3), so voice control finds it by what it says.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -72,7 +73,7 @@ describe('task-add "Add" button explains itself on hover/focus', () => {
     vi.restoreAllMocks();
   });
 
-  it('carries a data-tip matching its aria-label', async () => {
+  it('carries a data-tip, and is named by its visible words', async () => {
     boot('p1');
     await vi.advanceTimersByTimeAsync(1);
 
@@ -81,6 +82,7 @@ describe('task-add "Add" button explains itself on hover/focus', () => {
     const tip = btn?.getAttribute('data-tip');
     expect(tip).toBeTruthy();
     expect(tip).toBe('Queue a new operator task for the autopilot to pick up');
-    expect(tip).toBe(btn?.getAttribute('aria-label'));
+    expect(btn?.hasAttribute('aria-label')).toBe(false);
+    expect(btn?.textContent).toBe('Add');
   });
 });

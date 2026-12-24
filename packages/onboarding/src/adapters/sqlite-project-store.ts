@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
 import type { Store, ProjectStatus } from '@autopilot/store';
+import { pathSlug } from '../onboard/path-slug.js';
+import { slugify } from '../onboard/soul.js';
 import type {
   ProjectStorePort,
   ProjectRecord,
@@ -68,8 +71,27 @@ export class SqliteProjectStore implements ProjectStorePort {
       .get(rootPath) as ProjectRow | undefined;
   }
 
+  /**
+   * The slug that stands for a folder, registered or not: the plain one of its
+   * name, unless another folder has it. A project that is there keeps what it
+   * has, so its lock, log and worktrees stay where they are.
+   */
+  slugFor(rootPath: string): string {
+    const plain = slugify(basename(rootPath));
+    const own = pathSlug(plain, rootPath);
+    const registered = this.findByRoot(rootPath);
+    if (registered !== null) return registered.slug === own ? own : plain;
+    return this.isSlugTaken(plain) ? own : plain;
+  }
+
+  private isSlugTaken(slug: string): boolean {
+    return this.store.db.prepare('SELECT 1 FROM projects WHERE slug = ?').get(slug) !== undefined;
+  }
+
+  /** Slugs are unique in the store, so a taken one gets the folder's own. */
   register(input: RegisterInput): void {
     const now = this.now();
+    const slug = this.isSlugTaken(input.slug) ? pathSlug(input.slug, input.rootPath) : input.slug;
     this.store.db
       .prepare(
         `INSERT INTO projects (id, slug, name, root_path, status, soul, gate_config, backlog_path, created_at, updated_at)
@@ -77,7 +99,7 @@ export class SqliteProjectStore implements ProjectStorePort {
       )
       .run(
         input.id,
-        input.slug,
+        slug,
         input.name,
         input.rootPath,
         input.soul,

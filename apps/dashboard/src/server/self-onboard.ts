@@ -19,7 +19,7 @@
 
 import { mkdirSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
-import { openStore, migrate, SqliteSearchStore, type Store } from '@autopilot/store';
+import { deleteProject, openStore, migrate, SqliteSearchStore, type Store } from '@autopilot/store';
 import {
   detectGate,
   detectBacklogPath,
@@ -70,7 +70,8 @@ export async function ensureSelfOnboarded(
     const snapshot = readFsSnapshot(root);
     const gate = detectGate(snapshot);
     const triage = triageFolder(snapshot);
-    const projectId = `self-${slugify(name)}`;
+    // Not from the name alone: a second `api` folder would clash with the first.
+    const projectId = `self-${projects.slugFor(root)}`;
     projects.register({
       id: projectId,
       slug: slugify(name),
@@ -80,16 +81,21 @@ export async function ensureSelfOnboarded(
       gateConfig: JSON.stringify(gate.spec),
       backlogPath: detectBacklogPath(snapshot),
     });
-    // A workshop starts with something to make; a flight seeds only a project
-    // that it registers itself.
-    projects.seedBoard(projectId, workshopFirstTask(readWorkshop(snapshot)));
-
-    await refreshProjectIndex(
-      new FsFileSource(root),
-      new SqliteIndexStore(store),
-      projectId,
-      new SqliteSearchStore(store),
-    );
+    try {
+      // A workshop starts with something to make; a flight seeds only a project
+      // that it registers itself.
+      projects.seedBoard(projectId, workshopFirstTask(readWorkshop(snapshot)));
+      await refreshProjectIndex(
+        new FsFileSource(root),
+        new SqliteIndexStore(store),
+        projectId,
+        new SqliteSearchStore(store),
+      );
+    } catch (error) {
+      // Half a registration is none: the caller may remove the folder.
+      deleteProject(store, projectId);
+      throw error;
+    }
 
     return { ran: true, projectId };
   } finally {

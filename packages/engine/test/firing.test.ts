@@ -990,6 +990,30 @@ describe('runFiring', () => {
     expect(out.globalExhaust).toBe(true);
   });
 
+  it('hands on the limit the FINAL attempt ran under, and none when it was told of none', async () => {
+    const limit = (window: string) => ({
+      status: 'rejected',
+      window,
+      resetsAtEpoch: 1798077600,
+      windows: [],
+    });
+    const fly = (second: ModelResponse) =>
+      runFiring(
+        deps(
+          new FakeModel([{ ...quotaResponse(), rateLimit: limit('seven_day_sonnet') }, second]),
+          new FakeVcs({ heads: ['h0', 'h0'] }),
+          new FakeGate(true),
+          new FakeStore(),
+        ),
+        DEFAULT_ENGINE_CONFIG,
+        { ...baseInput, state: INITIAL_RESILIENCE_STATE },
+      );
+
+    const told = await fly({ ...quotaResponse(), rateLimit: limit('five_hour') });
+    expect(told.rateLimit).toEqual(limit('five_hour'));
+    expect(await fly(quotaResponse())).not.toHaveProperty('rateLimit');
+  });
+
   it('detects global exhaustion when both models are quota-blocked', async () => {
     const model = new FakeModel([quotaResponse(), quotaResponse()]);
     const vcs = new FakeVcs({ heads: ['h0', 'h0'] });

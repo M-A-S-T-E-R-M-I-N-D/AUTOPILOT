@@ -1,0 +1,25 @@
+{
+  "title": "A short signal for a phone",
+  "bpm": 120,
+  "bars": 2,
+  "ingredients": [
+    {"name": "fm-synth/struck-fm-keys", "licence": "CC0-1.0", "from": "Suhina's own presets"}
+  ],
+  "calls": [
+    ["track.add", {"stock": "fm-synth/struck-fm-keys", "name": "Keys"}],
+    ["clip.create", {"track": "Keys", "start": 0, "length": 8}],
+    ["note.add", {"track": "Keys", "index": 0, "notes": [
+      {"time": 0, "length": 0.45, "key": 72, "velocity": 96},
+      {"time": 0.5, "length": 0.45, "key": 76, "velocity": 96},
+      {"time": 1, "length": 0.45, "key": 79, "velocity": 96},
+      {"time": 1.5, "length": 0.45, "key": 84, "velocity": 96},
+      {"time": 2.5, "length": 0.45, "key": 79, "velocity": 96},
+      {"time": 4, "length": 0.45, "key": 74, "velocity": 96},
+      {"time": 4.5, "length": 0.45, "key": 77, "velocity": 96},
+      {"time": 5, "length": 0.45, "key": 81, "velocity": 96},
+      {"time": 5.5, "length": 0.45, "key": 86, "velocity": 96},
+      {"time": 6.5, "length": 0.45, "key": 84, "velocity": 96}
+    ]}],
+    ["track.setVolume", {"tracks": ["Keys"], "db": 6}]
+  ]
+}

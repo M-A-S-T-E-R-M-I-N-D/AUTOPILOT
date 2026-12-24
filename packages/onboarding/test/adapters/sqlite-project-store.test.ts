@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import { openStore, migrate } from '@autopilot/store';
 import { SqliteProjectStore } from '../../src/adapters/sqlite-project-store.js';
+import { pathSlug } from '../../src/onboard/path-slug.js';
 import { taskIdSource } from '../../src/onboard/task-id.js';
 import type { BoardTask } from '../../src/onboard/types.js';
 
@@ -234,6 +235,57 @@ describe('SqliteProjectStore', () => {
     withPlatform('linux', () => {
       expect(ps.findByRoot('c:\\Users\\operator\\project')).toBeNull();
     });
+    store.close();
+  });
+});
+
+describe('two folders with one slug', () => {
+  const project = (id: string, slug: string, rootPath: string) => ({
+    id,
+    slug,
+    name: slug,
+    rootPath,
+    soul: '',
+    gateConfig: '{}',
+    backlogPath: null,
+  });
+
+  it('gives the second one its own, before and after it is registered', () => {
+    const store = openStore(':memory:');
+    migrate(store);
+    const ps = new SqliteProjectStore(store);
+    expect(ps.slugFor('/work/api')).toBe('api');
+    ps.register(project('fly-api', 'api', '/work/api'));
+
+    const own = pathSlug('api', '/old/api');
+    expect(own).toMatch(/^api-[0-9a-f]{8}$/);
+    expect(ps.slugFor('/old/api')).toBe(own);
+    ps.register(project(`fly-${own}`, 'api', '/old/api'));
+    expect(ps.findByRoot('/old/api')?.slug).toBe(own);
+    expect(ps.slugFor('/old/api')).toBe(own);
+    // The first one is as it was.
+    expect(ps.slugFor('/work/api')).toBe('api');
+    store.close();
+  });
+
+  it('tells names without a Latin letter apart', () => {
+    const store = openStore(':memory:');
+    migrate(store);
+    const ps = new SqliteProjectStore(store);
+    const calculator = '/work/\u05DE\u05D7\u05E9\u05D1\u05D5\u05DF';
+    const diary = '/work/\u05D9\u05D5\u05DE\u05DF';
+    ps.register(project('fly-project', ps.slugFor(calculator), calculator));
+    expect(ps.slugFor(calculator)).toBe('project');
+    expect(ps.slugFor(diary)).toMatch(/^project-[0-9a-f]{8}$/);
+    store.close();
+  });
+
+  it('keeps the plain slug of a project that was registered under another', () => {
+    const store = openStore(':memory:');
+    migrate(store);
+    const ps = new SqliteProjectStore(store);
+    ps.register(project('p1', 'renamed', '/work/api'));
+    expect(ps.slugFor('/work/api')).toBe('api');
     store.close();
   });
 });

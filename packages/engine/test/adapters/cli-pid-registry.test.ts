@@ -150,6 +150,30 @@ describe('CliDescendantRegistry', () => {
     });
   });
 
+  describe('reapOwned', () => {
+    it('reaps and clears what one flight tracked, and leaves a sibling flight its own', () => {
+      new CliDescendantRegistry(dir, () => true, 111).track(1);
+      new CliDescendantRegistry(dir, () => true, 222).track(2);
+      const reap = vi.fn();
+
+      expect(new CliDescendantRegistry(dir).reapOwned(111, reap)).toBe(1);
+
+      expect(reap).toHaveBeenCalledExactlyOnceWith(1);
+      expect(existsSync(join(dir, '1.json'))).toBe(false);
+      expect(existsSync(join(dir, '2.json'))).toBe(true);
+    });
+
+    it('never kills for an entry it cannot read: it names no owner', () => {
+      writeFileSync(join(dir, '7.json'), 'not json at all');
+      const reap = vi.fn();
+
+      expect(new CliDescendantRegistry(dir).reapOwned(111, reap)).toBe(0);
+
+      expect(reap).not.toHaveBeenCalled();
+      expect(existsSync(join(dir, '7.json'))).toBe(true);
+    });
+  });
+
   it('a full track/untrack cycle across a crash-free invocation leaves nothing for sweepStale', () => {
     const registry = new CliDescendantRegistry(dir, () => false, 111);
     registry.track(7);

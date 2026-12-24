@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { listBrowsableFolder } from '../../src/server/browse-folder.js';
@@ -22,6 +22,23 @@ describe('listBrowsableFolder', () => {
       expect(result?.entries[0]?.path).toBe(join(root, 'alpha'));
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it('lists a link to a folder, but not a link that leads nowhere', () => {
+    const root = mkdtempSync(join(tmpdir(), 'browse-folder-'));
+    const elsewhere = mkdtempSync(join(tmpdir(), 'browse-folder-target-'));
+    try {
+      // 'junction' needs no admin rights on Windows and is ignored elsewhere.
+      symlinkSync(elsewhere, join(root, 'code'), 'junction');
+      symlinkSync(join(root, 'gone'), join(root, 'broken'), 'junction');
+
+      const result = listBrowsableFolder(root);
+
+      expect(result?.entries).toEqual([{ name: 'code', path: join(root, 'code') }]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(elsewhere, { recursive: true, force: true });
     }
   });
 

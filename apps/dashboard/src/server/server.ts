@@ -154,6 +154,8 @@ import {
 } from './routing-console.js';
 export type { RoutingConsoleApi, RoutingConsoleRouteApi };
 import { handleCiStatus } from './ci-status-route.js';
+import { handleUsageLimit } from './usage-limit-route.js';
+import type { UsageWindow } from '../flight/usage-limit.js';
 import { handleWhatsNew } from './whats-new-route.js';
 import { handleBenchmark, type BenchmarkApi } from './benchmark-route.js';
 import {
@@ -1033,6 +1035,8 @@ export interface ServerDeps extends RouteDeps {
    *  `gh run list` report `control/ci-status.ts`'s `ci-status` CLI command
    *  already prints, surfaced for the browser — see `createCiStatusApi`. */
   readonly ciStatus?: CiStatusApi;
+  /** What the Claude account has left — see `flight/usage-limit.ts`. */
+  readonly usageLimit?: () => readonly UsageWindow[];
   /** WHAT'S NEW (operator, 2026-09-24): the facts behind the once-per-
    *  version message — see `read/whats-new.ts`. */
   readonly whatsNew?: WhatsNewApi;
@@ -4585,6 +4589,11 @@ export function createServer(deps: ServerDeps = {}): Server {
 
     if (path === '/api/whats-new') {
       void handleWhatsNew(req, res, deps.whatsNew, headers);
+      return;
+    }
+
+    if (path === '/api/usage-limit') {
+      handleUsageLimit(req, res, deps.usageLimit, headers);
       return;
     }
 

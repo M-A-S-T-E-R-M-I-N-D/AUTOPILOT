@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { isProcessAlive } from '@autopilot/engine';
+import { createFlightCleanup } from './flight-cleanup.js';
 import type { SpawnedFlight } from './runner.js';
 
 /**
@@ -53,6 +54,9 @@ export function adoptFlight(pid: number, deps: AdoptFlightDeps): SpawnedFlight {
 export const realAdoptFlightDeps: AdoptFlightDeps = {
   isAlive: isProcessAlive,
   killPid: (pid) => {
+    // First, while the flight still lives: its Claude session is in a group of
+    // its own and would work on, and spend, with nobody listening.
+    createFlightCleanup().endClaude(pid);
     try {
       process.kill(pid, 'SIGTERM');
     } catch {

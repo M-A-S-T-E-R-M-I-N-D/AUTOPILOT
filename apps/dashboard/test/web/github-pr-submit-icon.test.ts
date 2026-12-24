@@ -104,7 +104,7 @@ const submitBtn = (): HTMLButtonElement =>
   document.querySelector('.github-pr button[type="submit"]') as HTMLButtonElement;
 
 /** The submit leads with the decorative `git-pull-request`, drawn shape for
- *  shape from the vendored data, and keeps its tip as its name. */
+ *  shape from the vendored data, and keeps its visible words as its name. */
 function expectIconed(b: HTMLButtonElement): void {
   expect(b).not.toBeNull();
   const first = b.firstElementChild;
@@ -117,7 +117,8 @@ function expectIconed(b: HTMLButtonElement): void {
     ICON_SHAPES['git-pull-request']!.map(([tag]) => tag),
   );
   expect(b.querySelectorAll('svg')).toHaveLength(1);
-  expect(b.getAttribute('aria-label')).toBe(b.getAttribute('data-tip'));
+  expect(b.getAttribute('data-tip')).toBeTruthy();
+  expect(b.hasAttribute('aria-label')).toBe(false);
 }
 
 function switchTo(lang: 'en' | 'he'): void {

@@ -8,7 +8,7 @@ cd /d "%~dp0..\.."
 
 where pnpm >nul 2>nul
 if errorlevel 1 (
-  echo   pnpm was not found on PATH. Enable it once with:  corepack enable pnpm
+  echo   pnpm was not found on PATH. Run SETUP.cmd once -- it installs pnpm without admin rights.
   pause
   exit /b 1
 )

@@ -313,8 +313,15 @@ function markDeadDocLinks(body, brokenLinks) {
     link.appendChild(brokenNote);
   }
 }
+function docNote(key, path) {
+  var args = { path: path };
+  var note = el('p', 'muted', tr(key, args));
+  note.setAttribute('data-i18n-template', key);
+  note.setAttribute('data-i18n-args', JSON.stringify(args));
+  return note;
+}
 function loadDoc(pid, path, viewer) {
-  viewer.replaceChildren(el('p', 'muted', 'Loading ' + path + '…'));
+  viewer.replaceChildren(docNote('docsFileLoading', path));
   viewer.dataset.loadedPath = '';
   fetch('/api/file?project=' + encodeURIComponent(pid) + '&path=' + encodeURIComponent(path))
     .then(function (r) { if (!r.ok) throw new Error('nope'); return r.json(); })
@@ -323,7 +330,7 @@ function loadDoc(pid, path, viewer) {
       paintDoc(pid, viewer, data);
     })
     .catch(function () {
-      viewer.replaceChildren(el('p', 'muted', 'Could not load ' + path + '.'));
+      viewer.replaceChildren(docNote('docsFileUnavailable', path));
       viewer.dataset.loadedPath = '';
     });
 }

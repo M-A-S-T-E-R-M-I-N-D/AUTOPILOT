@@ -6,10 +6,11 @@
  * Run `pnpm docs:site`; it needs a built workspace, because the facts on the
  * pages come from the compiled code.
  */
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { fillFacts, makeFacts } from './facts.mjs';
 import { PAGES, pageHtml } from './pages.mjs';
+import { withPictureSizes } from './pictures.mjs';
 import { readCode } from './reference.mjs';
 import { siteCss } from './theme.mjs';
 
@@ -21,12 +22,13 @@ const text = (path) => readFileSync(new URL(path, root), 'utf8');
 const compiled = (path) => import(new URL(path, root).href);
 
 const dashboard = 'apps/dashboard/dist';
-const [engine, tokens, routing, proof, preflight, fonts] = await Promise.all([
+const [engine, tokens, routing, proof, preflight, runner, fonts] = await Promise.all([
   compiled('packages/engine/dist/index.js'),
   compiled('packages/tokens/dist/index.js'),
   compiled(`${dashboard}/flight/model-routing.js`),
   compiled(`${dashboard}/flight/guard-proof.js`),
   compiled(`${dashboard}/flight/preflight.js`),
+  compiled(`${dashboard}/flight/runner.js`),
   compiled(`${dashboard}/assets/fonts.js`),
 ]);
 const facts = makeFacts({
@@ -35,6 +37,7 @@ const facts = makeFacts({
   routing,
   proof,
   preflight,
+  runner,
   shellSource: text('apps/dashboard/src/web/shell.ts'),
   cliSource: text('apps/dashboard/src/control/cli.ts'),
   code: readCode(root),
@@ -42,10 +45,15 @@ const facts = makeFacts({
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
+const pictures = new URL('docs/site/img/', root);
+if (existsSync(pictures)) cpSync(pictures, new URL('img/', out), { recursive: true });
 PAGES.forEach((page, i) => {
   const source = fillFacts(text(`docs/site/${page.file}`), facts);
   const file = page.file.replace(/\.md$/, '.html');
-  writeFileSync(new URL(file, out), pageHtml(i, source, facts.version ?? ''));
+  const html = withPictureSizes(pageHtml(i, source, facts.version ?? ''), (path) =>
+    readFileSync(new URL(path, new URL('docs/site/', root))),
+  );
+  writeFileSync(new URL(file, out), html);
 });
 writeFileSync(new URL('site.css', out), siteCss(tokens.THEMES, fonts.fontFaceCss('')));
 for (const [path, render] of Object.entries(fonts.FONT_ROUTES))

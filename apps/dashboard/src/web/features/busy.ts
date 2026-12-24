@@ -68,7 +68,6 @@ var RITUAL_TITLE_KEYS = {
 // precise: reads flow, writes wait.
 var RITUAL_WRITE_SELECTOR = '.landing-execute, .release-execute, .pr-review-execute, .issue-triage-execute, .pool-client-execute, .pool-client-fly, .mirror-pass-execute, .discussions-triage-execute, .report-execute, .gh-issue-form button, .update-banner button';
 var RITUAL_DONE_LINGER_MS = 1800;
-var RITUAL_FAIL_LINGER_MS = 8000;
 var ritual = null;
 var ritualDom = null;
 function ritualNodes() {
@@ -132,6 +131,8 @@ function ritualNodes() {
   pillDot.setAttribute('aria-hidden', 'true');
   var pillText = el('span', 'ritual-pill-text');
   var pillClock = el('span', 'ritual-pill-clock');
+  // The pill is a live region; a clock heard every second is noise.
+  pillClock.setAttribute('aria-hidden', 'true');
   pill.appendChild(pillDot);
   pill.appendChild(pillText);
   pill.appendChild(pillClock);
@@ -315,15 +316,20 @@ function ritualEnd(ok, message) {
   var mine = ritual;
   // A green outcome lingers just long enough to be read, then the panel's
   // own result line takes over; a failure stays until the operator closes it.
-  setTimeout(function () { if (ritual === mine && !mine.closed) ritualClose(); }, ok ? RITUAL_DONE_LINGER_MS : RITUAL_FAIL_LINGER_MS);
+  if (ok) setTimeout(function () { if (ritual === mine && !mine.closed) ritualClose(); }, RITUAL_DONE_LINGER_MS);
 }
 function ritualClose() {
   if (!ritual) return;
   ritual.closed = true;
   ritual.minimized = false;
+  var at = document.activeElement;
   ritualPaint();
+  // Whoever already moved on keeps their place.
+  if (at && at !== document.body && !at.closest('.ritual-scrim, .ritual-pill')) return;
+  // The button may be gone: its panel can rebuild while the ritual runs.
   var prev = ritual.prevFocus;
-  if (prev && prev.isConnected && typeof prev.focus === 'function') { try { prev.focus(); } catch (e) {} }
+  if (!prev || !prev.isConnected) prev = document.getElementById('fleet');
+  if (prev) prev.focus();
 }
 function ritualMinimize() {
   if (!ritual || ritual.closed) return;

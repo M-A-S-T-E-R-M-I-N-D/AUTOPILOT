@@ -176,7 +176,7 @@ describe('prReviewJs', () => {
     const out = prReviewJs();
     expect(out).toContain('function renderFixProposal(item, proposal, number) {');
     expect(out).toContain(
-      "wirePrMaintainerAction('data-pr-diagnose', 'Diagnosing…', '/api/pr-review/diagnose?number=', null, null, checkDiagnosisResult,",
+      "wirePrMaintainerAction('data-pr-diagnose', 'prReviewDiagnosing', '/api/pr-review/diagnose?number=', null, null, checkDiagnosisResult,",
     );
     expect(out).toContain(
       'renderFixProposal(item, data && data.diagnosis && data.diagnosis.fixProposal, number);',

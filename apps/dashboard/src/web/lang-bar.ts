@@ -68,7 +68,7 @@ export interface LangBarLegendEntry {
 }
 
 /** One language-bar segment's hover/focus tip ("typescript — 75%") and
- *  aria-label ("typescript: 75 percent, 3.0 KB") — the text every segment
+ *  aria-label ("typescript: 75%, 3.0 KB") — the text every segment
  *  `<span>` in the bar carries. Takes `fmtBytes` via injection rather than
  *  importing it from `./format.ts`, the same `cardGaugeLabels`/`actMeta`
  *  pattern every other cut in this epic uses, since a real cross-module
@@ -80,7 +80,7 @@ export function langSegMeta(
 ): LangBarSegmentMeta {
   return {
     tip: seg.language + ' — ' + seg.pct + '%',
-    ariaLabel: seg.language + ': ' + seg.pct + ' percent, ' + fmtBytes(seg.bytes),
+    ariaLabel: seg.language + ': ' + seg.pct + '%, ' + fmtBytes(seg.bytes),
   };
 }
 

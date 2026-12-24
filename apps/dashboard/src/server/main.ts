@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
-import { existsSync, writeFileSync, mkdirSync, cpSync, readFileSync } from 'node:fs';
+import { existsSync, writeFileSync, readFileSync } from 'node:fs';
 import type { Server } from 'node:http';
 import { cpus, freemem, homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -137,6 +137,7 @@ import { createCollaborationApi } from '../flight/collaboration.js';
 import { readProjectRoutingConsole } from '../flight/routing-console.js';
 import { createRoutingConsoleRouteApi } from '../flight/routing-console-execute.js';
 import { createCiStatusApi, createGhRun } from '../control/ci-status.js';
+import { readUsageLimit, USAGE_LIMIT_FILE } from '../flight/usage-limit.js';
 import { createWhatsNewApi, githubPulse } from '../read/whats-new.js';
 import { readBenchmarkAt } from '../read/benchmark.js';
 import { gitReaderFor, readVersionDiff, readVersions } from '../read/versions.js';
@@ -150,11 +151,13 @@ import {
 } from '../flight/update-check.js';
 import { createGiveBackApi } from '../flight/give-back-execute.js';
 import { isAnyFlightLockLive } from '../flight/lock.js';
-import { spawn, execFile, execFileSync } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
 import { createControlExecuteApi } from '../flight/control-execute.js';
 import { ensureSelfOnboarded } from './self-onboard.js';
 import { listBrowsableFolder } from './browse-folder.js';
 import { DashboardControl } from '../control/control.js';
+import { listenErrorText } from '../control/port-check.js';
+import { shutDown } from '../control/shut-down.js';
 import { reconcileOrphanedFlights, createBootReconcileControl } from '../control/boot-reconcile.js';
 import { FlightRunnerRegistry } from '../flight/registry.js';
 import { createFlightApi } from '../flight/flight-api.js';
@@ -189,7 +192,6 @@ import { composeReport } from '../flight/report-compose.js';
 import { composeReportTasks } from '../flight/report-compose-tasks.js';
 import { claudeBackendOf, readConnectionConfig } from '../connection/config.js';
 import {
-  ENGINE_GIT_PINS,
   resolveClaudeEnv,
   ClaudeCliModel,
   StreamingClaudeCliModel,
@@ -205,11 +207,8 @@ import {
 import { realCliExec, makeCliExec } from '../connection/cli-probe.js';
 import { launchClaudeLogin } from '../connection/login.js';
 import { launchGhAuth } from '../connection/gh-login.js';
-import {
-  planSampleProject,
-  sampleIdentityCommands,
-  SAMPLE_IDENTITY,
-} from '../flight/sample-project.js';
+import { planSampleProject } from '../flight/sample-project.js';
+import { installSample, realSampleInstallDeps } from '../flight/sample-install.js';
 import { bundledWorkshops } from '../flight/sample-workshops.js';
 import { readShelf, shelfFile } from '../flight/shelf.js';
 import { answerPiece } from '../flight/shelf-firing.js';
@@ -1058,6 +1057,7 @@ const server = createServer({
   // `gh run list` report `dashboard ci-status` already prints, surfaced for
   // the browser — see `control/ci-status.ts`'s `createCiStatusApi`.
   ciStatus: createCiStatusApi(),
+  usageLimit: () => readUsageLimit(join(dirname(dbPath), USAGE_LIMIT_FILE), Date.now()),
   // THE BENCHMARK (operator, 2026-09-26): every model the fleet has flown.
   benchmark: (projectId) => readBenchmarkAt(dbPath, Date.now(), projectId),
   // THE VERSIONS SCREEN (board ap-mui2h3s1-1): the project's MYTH, LEGACY and
@@ -1238,16 +1238,9 @@ const server = createServer({
   connection: {
     getStatus: () => getConnectionStatus(connectionDeps),
     connect: (input) => applyConnection(connectionDeps, input),
-    login: () => {
-      // `setup-token` mints a FRESH 1-year token via browser OAuth — reliable even
-      // when the stored login has expired. The user pastes it into token mode.
-      launchClaudeLogin('setup-token');
-      return Promise.resolve({
-        launched: true,
-        message:
-          'A terminal opened running "claude setup-token" — authorize in the browser, then COPY the token it prints and paste it below.',
-      });
-    },
+    // `setup-token` mints a FRESH 1-year token via browser OAuth — reliable even
+    // when the stored login has expired. The user pastes it into token mode.
+    login: () => launchClaudeLogin('setup-token'),
     test: () => testConnection(connectionDeps),
   },
   // THE ONBOARDING'S FIRST MICRO-TASK (epic 0032): copy a bundled sample out
@@ -1285,77 +1278,29 @@ const server = createServer({
           ? { ok: true, folder: plan.target, message: plan.details }
           : { ok: false, message: plan.details };
       }
-      try {
-        mkdirSync(dirname(plan.target), { recursive: true });
-        cpSync(plan.source, plan.target, { recursive: true });
-        execFileSync('git', [...ENGINE_GIT_PINS, 'init', '-q', '-b', 'main'], {
-          cwd: plan.target,
-          windowsHide: true,
-        });
-        const configured = (key: string): string | null => {
-          try {
-            return execFileSync('git', [...ENGINE_GIT_PINS, 'config', key], {
-              cwd: plan.target,
-              windowsHide: true,
-              encoding: 'utf8',
-            });
-          } catch {
-            return null; // `git config` exits 1 for a key that is not set
-          }
-        };
-        const identity = { name: configured('user.name'), email: configured('user.email') };
-        for (const args of sampleIdentityCommands(identity)) {
-          execFileSync('git', [...ENGINE_GIT_PINS, ...args], {
-            cwd: plan.target,
-            windowsHide: true,
-          });
-        }
-        execFileSync('git', [...ENGINE_GIT_PINS, 'add', '-A'], {
-          cwd: plan.target,
-          windowsHide: true,
-        });
-        execFileSync('git', [...ENGINE_GIT_PINS, 'commit', '-q', '-m', plan.commitSubject], {
-          cwd: plan.target,
-          windowsHide: true,
-          env: {
-            ...process.env,
-            GIT_AUTHOR_NAME: SAMPLE_IDENTITY.name,
-            GIT_AUTHOR_EMAIL: SAMPLE_IDENTITY.email,
-            GIT_COMMITTER_NAME: SAMPLE_IDENTITY.name,
-            GIT_COMMITTER_EMAIL: SAMPLE_IDENTITY.email,
-          },
-        });
-        const registered = await ensureSelfOnboarded(dbPath, plan.target);
-        return {
-          ok: true,
-          folder: plan.target,
-          ...(registered.projectId === undefined ? {} : { projectId: registered.projectId }),
-          message: `copied the ${plan.sample} sample to ${plan.target} and registered it — press Fire when you are ready`,
-        };
-      } catch (error) {
-        return {
-          ok: false,
-          message: `could not add the sample: ${error instanceof Error ? error.message : 'unknown error'}`,
-        };
-      }
+      return installSample(plan, {
+        ...realSampleInstallDeps,
+        register: async (target) => (await ensureSelfOnboarded(dbPath, target)).projectId,
+      });
     },
   },
   gh: {
     getStatus: () => getGhStatus(realCliExec),
     // Epic 0029 slice 2: a terminal opens running the fixed `gh auth <kind>`;
     // the operator finishes there and the popover re-reads `gh auth status`.
-    auth: (kind) => {
-      launchGhAuth(kind);
-      return Promise.resolve({
-        launched: true,
-        kind,
-        message: `A terminal opened running "gh auth ${kind}" — finish it there; the GitHub line above refreshes on its own.`,
-      });
-    },
+    auth: (kind) => launchGhAuth(kind),
   },
   ghLts: createLtsStatusApi(realCliExec, UPSTREAM_REPO, PRODUCT_VERSION),
 });
 liveServer.current = server;
+
+// Without this a taken port was an uncaught exception: a stack trace that
+// named neither the program in the way nor a way on.
+server.on('error', (error: NodeJS.ErrnoException) => {
+  void listenErrorText(error, port).then((text) => {
+    process.stderr.write(`${text}\n`, () => process.exit(1));
+  });
+});
 
 server.listen(port, LOOPBACK_HOST, () => {
   const url = `http://${LOOPBACK_HOST}:${port}`;
@@ -1369,8 +1314,6 @@ server.listen(port, LOOPBACK_HOST, () => {
   if (process.env['AUTOPILOT_NO_OPEN'] !== '1') openBrowser(url);
 });
 
-const shutdown = (): void => {
-  server.close(() => process.exit(0));
-};
+const shutdown = (): void => shutDown(server, (code) => process.exit(code));
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);

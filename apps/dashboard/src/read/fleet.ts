@@ -699,6 +699,9 @@ export interface FleetView {
    *  `wisdomProposed`. Null when nothing is pending or the proposal carries
    *  no registered marker (e.g. hand-authored text). */
   readonly wisdomKind?: string | null;
+  /** The path of a store that is there and could not be read. `empty` is false
+   *  with it: nobody knows then whether there are projects. */
+  readonly unreadableStore?: string;
 }
 
 function gaugeSum(g: SeverityGauge): number {

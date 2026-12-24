@@ -91,7 +91,7 @@ describe('INBOX "Drop a note" form i18n (board web-msnsndki-dz3vn1)', () => {
     vi.restoreAllMocks();
   });
 
-  it('tags the label, placeholder, button, and button tip/aria with STRINGS keys present in every locale', async () => {
+  it('tags the label, placeholder, button, and button tip with STRINGS keys present in every locale', async () => {
     boot();
     await vi.advanceTimersByTimeAsync(1);
 
@@ -104,7 +104,6 @@ describe('INBOX "Drop a note" form i18n (board web-msnsndki-dz3vn1)', () => {
     expect(textarea?.getAttribute('data-i18n-placeholder')).toBe('inboxNotePlaceholder');
     expect(btn?.getAttribute('data-i18n')).toBe('inboxDropNote');
     expect(btn?.getAttribute('data-i18n-tip')).toBe('inboxDropNoteTip');
-    expect(btn?.getAttribute('data-i18n-aria')).toBe('inboxDropNoteTip');
 
     expectKeyInEveryLocale(label?.getAttribute('data-i18n') ?? null);
     expectKeyInEveryLocale(textarea?.getAttribute('data-i18n-placeholder') ?? null);
@@ -118,7 +117,7 @@ describe('INBOX "Drop a note" form i18n (board web-msnsndki-dz3vn1)', () => {
     expect(btn?.getAttribute('data-tip')).toBe(STRINGS.en.inboxDropNoteTip);
   });
 
-  it('switching to Hebrew translates the form and keeps the button tip equal to its aria-label', async () => {
+  it('switching to Hebrew translates the form and leaves the visible words as the button name', async () => {
     boot();
     await vi.advanceTimersByTimeAsync(1);
 
@@ -133,8 +132,7 @@ describe('INBOX "Drop a note" form i18n (board web-msnsndki-dz3vn1)', () => {
     expect(textarea?.getAttribute('placeholder')).toBe(STRINGS.he.inboxNotePlaceholder);
     expect(btn?.textContent).toBe(STRINGS.he.inboxDropNote);
     expect(btn?.getAttribute('data-tip')).toBe(STRINGS.he.inboxDropNoteTip);
-    // inbox-add.test.ts's accessibility contract: tip text === aria-label.
-    expect(btn?.getAttribute('aria-label')).toBe(btn?.getAttribute('data-tip'));
+    expect(btn?.hasAttribute('aria-label')).toBe(false);
   });
 
   it("paints the submit status via tr('inboxNoteDropped') / tr('inboxNoteDropFailed'), not hardcoded literals", () => {

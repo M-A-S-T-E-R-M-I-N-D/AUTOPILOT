@@ -7,8 +7,9 @@
  * ap-mtk2tgvh-0 split out of the render-blocking core chunk.
  */
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { STRINGS } from '@autopilot/tokens';
+import { fmtAgo } from '../../../src/web/format.js';
 import { localeDataJs } from '../../../src/web/features/locale-data.js';
 
 describe('localeDataJs', () => {
@@ -25,6 +26,32 @@ describe('localeDataJs', () => {
 
   it('re-sweeps the DOM in the current document language once the data lands', () => {
     expect(localeDataJs()).toContain("translateDom(document.documentElement.lang || 'en');");
+  });
+
+  it.each([
+    [0, 'הרגע', 'just now'],
+    [30, 'לפני 30 שנ׳', '30s ago'],
+    [300, 'לפני 5 דק׳', '5m ago'],
+    [7200, 'לפני 2 שע׳', '2h ago'],
+    [86400, 'לפני יום', '1d ago'],
+    [259200, 'לפני 3 ימים', '3d ago'],
+  ])('says %i seconds ago in Hebrew on a Hebrew page only', (seconds, hebrew, english) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000);
+    const root = { lang: 'he' };
+    const ago = new Function(
+      'document',
+      'STRINGS',
+      'translateDom',
+      `${fmtAgo.toString()}\n${localeDataJs()}\nreturn fmtAgo;`,
+    )({ documentElement: root }, {}, () => {}) as (ts: number) => string;
+    try {
+      const at = 1_700_000_000_000 - seconds * 1000;
+      expect(ago(at)).toBe(hebrew);
+      root.lang = 'en';
+      expect(ago(at)).toBe(english);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('is trimmed — no leading/trailing whitespace', () => {

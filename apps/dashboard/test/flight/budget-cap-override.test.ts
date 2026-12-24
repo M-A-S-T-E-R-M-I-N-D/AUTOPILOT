@@ -24,7 +24,15 @@ describe('fly.ts wires the "Budget: $N" SOUL line', () => {
       'const firingBudgetUsd = Math.max(FLY_BUDGET_FLOOR_USD, firingMaxBudgetUsd(soulOwn, budgetUsd));',
     );
     // The same floor the fly bar's own figure is held to — one constant, not two literals.
-    expect(flySource).toMatch(/const budgetUsd = Math\.max\(\s*FLY_BUDGET_FLOOR_USD,/);
+    expect(flySource).toContain('floorUsd: FLY_BUDGET_FLOOR_USD }');
+  });
+
+  it('holds every firing of a flight with a total to what is left of it', () => {
+    expect(flySource).toMatch(
+      /firingCeilingUsd: firingCeiling\(\s*spentSoFar \+ guardProofUsd,\s*totalBudgetUsd,/,
+    );
+    // What the engine counted, a session that died without a price included.
+    expect(flySource).toContain('outcome.chargedUsd ?? outcome.record.costUsd ?? 0');
   });
 
   it('hands the one number to the engine cap, the routed-budget lockstep and the total-spend stop', () => {

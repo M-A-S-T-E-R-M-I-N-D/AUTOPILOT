@@ -290,6 +290,18 @@ describe('GitBackup', () => {
     );
   });
 
+  it('initRepo refuses a folder with a secret in it before git runs, so no .git is left behind', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'autopilot-init-refused-'));
+    try {
+      writeFileSync(join(dir, 'id_rsa'), 'not a real key, but named like one');
+      mockGitResult(null, '');
+      await expect(new GitBackup(dir).initRepo()).rejects.toThrow('possible secret(s) detected');
+      expect(execFileMock.mock.calls).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it('commitAll stages, commits with a self-supplied identity via a -F message file, and returns the new HEAD sha', async () => {
     let messageFileContentAtCommitTime: string | undefined;
     let call = 0;

@@ -85,7 +85,8 @@ describe('INBOX message box', () => {
     const btn = form?.querySelector('button');
     const tip = btn?.getAttribute('data-tip');
     expect(tip).toBeTruthy();
-    expect(tip).toBe(btn?.getAttribute('aria-label'));
+    // Named by its visible words, so voice control finds it (WCAG 2.5.3).
+    expect(btn?.hasAttribute('aria-label')).toBe(false);
   });
 
   it('POSTs the trimmed message to /api/inbox/add and reports success', async () => {

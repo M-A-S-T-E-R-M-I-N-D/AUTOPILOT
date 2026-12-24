@@ -87,10 +87,20 @@ describe('ghTerminalCommand', () => {
 });
 
 describe('launchGhAuth', () => {
-  it('spawns the platform command once and returns it', () => {
+  it('spawns the platform command once and names it', async () => {
     const calls: { bin: string; args: readonly string[] }[] = [];
-    const cmd = launchGhAuth('switch', 'linux', (bin, args) => calls.push({ bin, args }));
-    expect(cmd).toEqual({ bin: 'x-terminal-emulator', args: ['-e', 'gh auth switch'] });
+    const result = await launchGhAuth('switch', 'linux', (bin, args) => {
+      calls.push({ bin, args });
+      return Promise.resolve(true);
+    });
     expect(calls).toEqual([{ bin: 'x-terminal-emulator', args: ['-e', 'gh auth switch'] }]);
+    expect(result).toMatchObject({ launched: true, kind: 'switch' });
+    expect(result.message).toContain('"gh auth switch"');
+  });
+
+  it('does not claim a terminal when none could be opened', async () => {
+    const result = await launchGhAuth('logout', 'linux', () => Promise.resolve(false));
+    expect(result.launched).toBe(false);
+    expect(result.message).toContain('run: gh auth logout.');
   });
 });

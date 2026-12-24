@@ -1682,6 +1682,7 @@ describe('a dirty tree is refused BEFORE the gate (gap B)', () => {
       expect(result?.ok).toBe(false);
       expect(result?.reason).toBe('merge-failed');
       expect(result?.details).toContain('checked before the gate');
+      expect(result?.details).toContain("The flight's work is safe.");
       expect(result?.gate).toBeUndefined();
       expect(gitSync(repo, ['log', 'main', '--oneline'])).not.toContain('feat: second');
     } finally {

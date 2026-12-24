@@ -160,6 +160,7 @@ ${fixProposalDiscardTip.toString()}
 ${decisionItemHeadMeta.toString()}
 var PR_REVIEW_POLL_MS = 30000;
 var prReviewPlansByNumber = {};
+var prReviewSig = '';
 // Every button on a card is built the same way: class, label, the data-
 // attribute its delegated handler listens for, a tip that doubles as the
 // aria-label, and disabled-with-reason. Four call sites shared this shape
@@ -238,6 +239,12 @@ function renderPrReviewPanel(plans, fetchFailed, identity) {
   var section = document.getElementById('pr-review-panel');
   if (!section) return;
   plans = plans || [];
+  // A poll that brings nothing new must not take the reader's place: rebuild
+  // only when the data or the language (the buttons are built with tr())
+  // changed. A finished action clears the signature to force a rebuild.
+  var sig = JSON.stringify([plans, fetchFailed, identity, document.documentElement.lang]);
+  if (sig === prReviewSig) return;
+  prReviewSig = sig;
   prReviewPlansByNumber = {};
   section.replaceChildren();
   // Guarded write: assigning the same boolean still queues a MutationObserver
@@ -557,6 +564,7 @@ document.addEventListener('click', function (e) {
       // A clean apply changed the PR's state (comment posted, or merged) —
       // reload the panel so it reflects reality instead of the stale plan,
       // same "success re-fetches" convention release/landing execute use.
+      prReviewSig = '';
       loadPrReviewPanel();
     })
     .catch(function () {
@@ -567,7 +575,7 @@ document.addEventListener('click', function (e) {
 // interaction: confirm, disable with a working label, POST, write the
 // outcome into the card's live region, re-poll. One wiring, two configs;
 // duplicating it cost real bundle bytes for zero behavior.
-function wirePrMaintainerAction(attr, label, url, confirmFor, bodyFor, formatFor, afterFor) {
+function wirePrMaintainerAction(attr, busyKey, url, confirmFor, bodyFor, formatFor, afterFor) {
   document.addEventListener('click', function (e) {
     var b = e.target && e.target.closest && e.target.closest('[' + attr + ']');
     if (!b || b.disabled) return;
@@ -580,7 +588,7 @@ function wirePrMaintainerAction(attr, label, url, confirmFor, bodyFor, formatFor
     var resultEl = item && item.querySelector('.pr-review-result');
     var originalNodes = Array.prototype.slice.call(b.childNodes);
     b.disabled = true;
-    b.textContent = label;
+    b.textContent = tr(busyKey);
     var req = bodyFor
       ? fetch(url, {
           method: 'POST',
@@ -600,6 +608,7 @@ function wirePrMaintainerAction(attr, label, url, confirmFor, bodyFor, formatFor
         // refusal the button comes back so the same click can be retried
         // once its cause is fixed.
         if (changed) {
+          prReviewSig = '';
           loadPrReviewPanel();
           return;
         }
@@ -616,7 +625,7 @@ function wirePrMaintainerAction(attr, label, url, confirmFor, bodyFor, formatFor
 // drawn, rather than merging something nobody read.
 wirePrMaintainerAction(
   'data-pr-human-merge',
-  'Merging…',
+  'prReviewMerging',
   '/api/pr-review/human-merge',
   humanMergeConfirmMessage,
   function (n, plan) { return { number: n, expectedHeadRefOid: plan.pr.headRefOid }; },
@@ -624,7 +633,7 @@ wirePrMaintainerAction(
 );
 wirePrMaintainerAction(
   'data-pr-rerun-checks',
-  'Re-running…',
+  'prReviewRerunning',
   '/api/pr-review/rerun-checks',
   rerunChecksConfirmMessage,
   function (n) { return { number: n }; },
@@ -632,7 +641,7 @@ wirePrMaintainerAction(
 );
 wirePrMaintainerAction(
   'data-pr-update-branch',
-  'Updating…',
+  'prReviewUpdating',
   '/api/pr-review/update-branch',
   updateBranchConfirmMessage,
   function (n) { return { number: n }; },
@@ -646,7 +655,7 @@ wirePrMaintainerAction(
 // verdict carries a fixProposal — always undefined today, since
 // diagnoseFailedCheck doesn't populate it yet (slice (b)), but the wiring is
 // ready the moment it does.
-wirePrMaintainerAction('data-pr-diagnose', 'Diagnosing…', '/api/pr-review/diagnose?number=', null, null, checkDiagnosisResult,
+wirePrMaintainerAction('data-pr-diagnose', 'prReviewDiagnosing', '/api/pr-review/diagnose?number=', null, null, checkDiagnosisResult,
   function (data, item, number) {
     renderFixProposal(item, data && data.diagnosis && data.diagnosis.fixProposal, number);
   });

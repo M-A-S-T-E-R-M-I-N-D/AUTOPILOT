@@ -50,9 +50,7 @@ export function parseWatchArgs(
   const firings = Math.max(1, Number(firingsRaw ?? DEFAULT_WATCH_FLY_FIRINGS) || 1);
   const budgetUsd = Math.max(0.5, Number(budgetUsdRaw ?? defaultBudgetUsd) || defaultBudgetUsd);
   const totalBudgetUsd =
-    totalBudgetRaw !== undefined
-      ? Math.max(budgetUsd, Number(totalBudgetRaw) || budgetUsd)
-      : undefined;
+    totalBudgetRaw !== undefined ? Math.max(0.5, Number(totalBudgetRaw) || budgetUsd) : undefined;
   return { flyFolder, firings, budgetUsd, totalBudgetUsd };
 }
 

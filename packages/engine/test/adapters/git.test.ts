@@ -1185,7 +1185,10 @@ describe('GitVcs', () => {
 
     const result = await vcs.land('main');
 
-    expect(result).toEqual({ ok: false, details: 'nothing to land: the working tree is dirty' });
+    expect(result.ok).toBe(false);
+    expect(result.details).toBe(
+      "Not landed yet: this folder has changes that are not committed. Commit them (or run git stash), then land again. The flight's work is safe.",
+    );
     expect(await vcs.currentBranch()).toBe('autopilot/flight'); // never switched away
   });
 
@@ -1231,11 +1234,47 @@ describe('GitVcs', () => {
     // failure (unlike a fatal error) genuinely puts on stdout, not stderr —
     // trimmed of the trailing newline git always appends.
     expect(result.details).toBe(
-      "merge of 'autopilot/flight' into 'main' failed (exit 1): Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nAutomatic merge failed; fix conflicts and then commit the result.",
+      "merge of 'autopilot/flight' into 'main' failed (exit 1): Auto-merging a.txt\nCONFLICT (content): Merge conflict in a.txt\nAutomatic merge failed; fix conflicts and then commit the result.\nNothing was lost: the merge was undone and your work is still on 'autopilot/flight'. To finish by hand: git checkout main, git merge autopilot/flight, fix the marked files, commit.",
     );
     expect(await vcs.currentBranch()).toBe('autopilot/flight'); // returned to the flight branch
     expect(await vcs.head()).toBe(flightHead); // untouched — no partial merge left behind
     expect(await vcs.isDirty()).toBe(false); // the abort cleaned up fully
+  });
+
+  it('names no marked files when git refused before it merged', async () => {
+    gitSync(dir, ['branch', '-m', 'main']);
+    gitSync(dir, ['checkout', '--orphan', 'autopilot/flight']); // no history in common
+    gitSync(dir, ['commit', '-q', '-m', 'feat: AP-2 unrelated']);
+
+    const result = await vcs.land('main');
+
+    expect(result.ok).toBe(false);
+    expect(result.details).toMatch(
+      /\nNothing was lost: your work is still on 'autopilot\/flight'\.$/,
+    );
+    expect(await vcs.currentBranch()).toBe('autopilot/flight');
+  });
+
+  it('does not claim a clean return when the branch could not be checked out again', async () => {
+    // A merge driver that conflicts and leaves HEAD locked, as another git
+    // process at work in the same folder does.
+    gitSync(dir, ['config', 'merge.locks.driver', 'touch .git/HEAD.lock; exit 1']);
+    writeFileSync(join(dir, '.git', 'info', 'attributes'), 'a.txt merge=locks\n');
+    gitSync(dir, ['branch', '-m', 'main']);
+    gitSync(dir, ['checkout', '-b', 'autopilot/flight']);
+    writeFileSync(join(dir, 'a.txt'), 'flight change');
+    gitSync(dir, ['commit', '-q', '-a', '-m', 'feat: AP-2 flight change']);
+    gitSync(dir, ['checkout', 'main']);
+    writeFileSync(join(dir, 'a.txt'), 'main change');
+    gitSync(dir, ['commit', '-q', '-a', '-m', 'feat: AP-3 main change']);
+    gitSync(dir, ['checkout', 'autopilot/flight']);
+
+    const result = await vcs.land('main');
+
+    expect(result.ok).toBe(false);
+    expect(result.details).toContain("this folder was left on 'main'");
+    expect(result.details).not.toContain('Nothing was lost');
+    expect(await vcs.currentBranch()).toBe('main');
   });
 
   it('refuses when base does not exist, without switching branches', async () => {

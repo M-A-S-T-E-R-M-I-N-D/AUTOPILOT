@@ -1,6 +1,6 @@
 {
   "name": "autopilot-monorepo",
-  "version": "0.60.0",
+  "version": "0.60.1",
   "private": true,
   "description": "AUTOPILOT — a standalone, open-source, cross-platform autonomous engineering agent. By MΔSTERMIND.",
   "license": "Apache-2.0",
@@ -247,7 +247,8 @@
       "smol-toml": "^1.9.0",
       "cross-spawn": "^7.1.1",
       "body-parser": "^2.4.0",
-      "@hono/node-server": "^2.1.6"
+      "@hono/node-server": "^2.1.6",
+      "minimatch@>=10 <11.0.8": "^11.0.13"
     }
   },
   "devDependencies": {

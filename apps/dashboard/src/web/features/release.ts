@@ -227,7 +227,6 @@ function renderReleaseBody(body, release, pid, identity) {
   execBtn.setAttribute('data-release-execute', pid);
   var execTip = releaseExecuteTip(release.plan.version);
   execBtn.setAttribute('data-tip', execTip);
-  execBtn.setAttribute('aria-label', execTip);
   actions.appendChild(execBtn);
   body.appendChild(actions);
   // The cut-release outcome lands here after the confirm dialog, once focus

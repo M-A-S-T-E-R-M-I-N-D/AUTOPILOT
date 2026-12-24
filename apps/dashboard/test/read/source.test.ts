@@ -902,7 +902,24 @@ describe('readFleetFromStore', () => {
       openStore(dbFile).close(); // a valid sqlite file with none of our tables yet
       const view = readFleetFromStore(dbFile, 9);
       expect(view.empty).toBe(true);
+      expect(view.unreadableStore).toBeUndefined();
       expect(view.generatedAt).toBe(9);
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+});
+
+describe('readFleetFromStore on a store it cannot read', () => {
+  it('says so, and does not call the fleet empty', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ap-dash-'));
+    const dbFile = join(dir, 'broken.db');
+    try {
+      writeFileSync(dbFile, 'this is not a database, whatever its name says'.repeat(100));
+      const view = readFleetFromStore(dbFile, 9);
+      expect(view.unreadableStore).toBe(dbFile);
+      expect(view.empty).toBe(false);
+      expect(view.projects).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
@@ -2274,7 +2291,7 @@ describe('readLandingInfo', () => {
     }
   });
 
-  it('returns null when there is no discoverable base branch (only the flight branch exists)', async () => {
+  it('says that there is no base branch when only the flight branch exists', async () => {
     const repo = mkdtempSync(join(tmpdir(), 'ap-dash-landing-nobase-'));
     const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-landing-db-'));
     try {
@@ -2291,10 +2308,65 @@ describe('readLandingInfo', () => {
       s.db.prepare('UPDATE projects SET root_path = ? WHERE id = ?').run(repo, 'p1');
       s.close();
 
-      expect(await readLandingInfo(dbPath, 'p1')).toBeNull();
+      expect(await readLandingInfo(dbPath, 'p1')).toMatchObject({
+        blocked: 'no-base',
+        branch: 'autopilot/flight',
+        commits: [],
+      });
     } finally {
       cleanupDir(repo);
       cleanupDir(dbDir);
+    }
+  });
+
+  it('tells work that waits on the flight branch from a base with nothing waiting', async () => {
+    const repo = mkdtempSync(join(tmpdir(), 'ap-dash-landing-onbase-'));
+    const dbDir = mkdtempSync(join(tmpdir(), 'ap-dash-landing-db-'));
+    try {
+      initRepo(repo);
+      writeFileSync(join(repo, 'a.txt'), 'one');
+      gitSync(repo, ['add', '-A']);
+      gitSync(repo, ['commit', '-q', '-m', 'init']);
+      gitSync(repo, ['branch', '-M', 'main']);
+      gitSync(repo, ['branch', 'autopilot/flight']);
+      const dbPath = join(dbDir, 'a.db');
+      const s = openStore(dbPath);
+      migrate(s);
+      project('p1', 'alpha', 'registered', null, s);
+      s.db.prepare('UPDATE projects SET root_path = ? WHERE id = ?').run(repo, 'p1');
+      s.close();
+
+      const level = await readLandingInfo(dbPath, 'p1');
+      expect(level).toMatchObject({ branch: 'main', base: 'main', commits: [] });
+      expect(level?.blocked).toBeUndefined();
+
+      gitSync(repo, ['checkout', '-q', 'autopilot/flight']);
+      writeFileSync(join(repo, 'b.txt'), 'two');
+      gitSync(repo, ['add', '-A']);
+      gitSync(repo, ['commit', '-q', '-m', 'feat: AP-2 second']);
+      gitSync(repo, ['checkout', '-q', 'main']);
+
+      expect((await readLandingInfo(dbPath, 'p1'))?.blocked).toBe('on-base');
+    } finally {
+      cleanupDir(repo);
+      cleanupDir(dbDir);
+    }
+  });
+
+  it('says that a folder without git history could not be read', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ap-dash-landing-nogit-'));
+    try {
+      const dbPath = join(dir, 'a.db');
+      const s = openStore(dbPath);
+      migrate(s);
+      project('p1', 'alpha', 'registered', null, s);
+      s.db
+        .prepare('UPDATE projects SET root_path = ? WHERE id = ?')
+        .run(join(dir, 'not-there'), 'p1');
+      s.close();
+      expect((await readLandingInfo(dbPath, 'p1'))?.blocked).toBe('unreadable');
+    } finally {
+      cleanupDir(dir);
     }
   });
 
@@ -2311,10 +2383,10 @@ describe('readLandingInfo', () => {
     }
   });
 
-  it('degrades to null when the store throws (unmigrated DB)', async () => {
+  it('says that it could not read when the store throws (unmigrated DB)', async () => {
     const { dir, dbPath } = unmigratedDbPath('ap-dash-landing-bad-');
     try {
-      expect(await readLandingInfo(dbPath, 'p1')).toBeNull();
+      expect((await readLandingInfo(dbPath, 'p1'))?.blocked).toBe('unreadable');
     } finally {
       cleanupDir(dir);
     }

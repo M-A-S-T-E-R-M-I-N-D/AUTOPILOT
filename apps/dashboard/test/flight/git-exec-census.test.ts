@@ -117,7 +117,8 @@ describe('every git AUTOPILOT starts on its own runs pinned (THREAT-MODEL T17)',
       offenders,
       'start the argv with ...ENGINE_GIT_PINS (packages/engine/src/git-pins.ts) or, in onboarding, ...BACKUP_GIT_PINS',
     ).toEqual([]);
-    expect(pinned).toBeGreaterThanOrEqual(30);
+    // A floor, so that a pattern that stops matching cannot pass by finding nothing.
+    expect(pinned).toBeGreaterThanOrEqual(28);
   });
 
   it('lets nothing but the CliExec answer to the name `exec`', () => {

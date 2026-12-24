@@ -21,6 +21,7 @@ import { firingTimelineStateJs } from './firing-timeline-state.js';
 import { firingTimelineJs } from './firing-timeline.js';
 import { flightConsoleJs } from './flight-console.js';
 import { flightSummaryJs } from './flight-summary.js';
+import { flyNotesJs } from './fly-notes.js';
 import { flyJs } from './fly.js';
 import { foundationJs } from './foundation.js';
 import { giveBackJs } from './give-back.js';
@@ -52,6 +53,7 @@ import { subjectNavJs } from './subject-nav.js';
 import { switcherJs } from './switcher.js';
 import { tourJs } from './tour.js';
 import { updateJs } from './update.js';
+import { usageLimitJs } from './usage-limit.js';
 import { versionsJs } from './versions.js';
 
 /** Every discovered feature module's assembler function, in directory order. */
@@ -74,6 +76,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   firingTimelineJs,
   flightConsoleJs,
   flightSummaryJs,
+  flyNotesJs,
   flyJs,
   foundationJs,
   giveBackJs,
@@ -105,6 +108,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   switcherJs,
   tourJs,
   updateJs,
+  usageLimitJs,
   versionsJs,
 ];
 
@@ -135,6 +139,7 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   'firing-timeline': firingTimelineJs,
   'flight-console': flightConsoleJs,
   'flight-summary': flightSummaryJs,
+  'fly-notes': flyNotesJs,
   fly: flyJs,
   foundation: foundationJs,
   'give-back': giveBackJs,
@@ -166,5 +171,6 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   switcher: switcherJs,
   tour: tourJs,
   update: updateJs,
+  'usage-limit': usageLimitJs,
   versions: versionsJs,
 };

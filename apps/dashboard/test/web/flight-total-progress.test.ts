@@ -386,8 +386,8 @@ describe('the fly bar TOTAL flight progress bar', () => {
     await vi.advanceTimersByTimeAsync(1);
 
     const label = document.getElementById('fly-progress-label');
-    expect(label?.textContent).toContain('0 / 4 firing(s)');
-    expect(label?.textContent).toContain('$0.00 so far');
+    expect(label?.textContent).toContain('cost known once it lands');
+    expect(label?.textContent).not.toContain('$0.00');
     // remaining 4 firings * 50s historical avg = 200s = 3m 20s
     expect(label?.textContent).toContain('ETA ~3m 20s');
   });

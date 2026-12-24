@@ -99,6 +99,24 @@ export class CliDescendantRegistry {
    * mid-invocation) are left untouched. Returns the count reaped.
    */
   sweepStale(reap: (pid: number) => void): number {
+    return this.#clear((entry) => entry === null || !this.isAlive(entry.ownerPid), reap);
+  }
+
+  /**
+   * Reaps and clears what ONE flight tracked: the stop path. A stopped flight
+   * runs no settle callback, so its CLI child worked on (and spent) with nobody
+   * listening. Call it while that flight is still alive: its entries then name
+   * children it still waits for, never a pid the system gave to someone else.
+   * An unreadable entry names no owner, so it is left to `sweepStale`.
+   */
+  reapOwned(ownerPid: number, reap: (pid: number) => void): number {
+    return this.#clear((entry) => entry?.ownerPid === ownerPid, reap);
+  }
+
+  #clear(
+    shouldReap: (entry: TrackedCliPid | null) => boolean,
+    reap: (pid: number) => void,
+  ): number {
     let names: string[];
     try {
       names = readdirSync(this.dir);
@@ -117,7 +135,7 @@ export class CliDescendantRegistry {
       } catch {
         entry = null;
       }
-      if (entry !== null && this.isAlive(entry.ownerPid)) continue;
+      if (!shouldReap(entry)) continue;
       reap(childPid);
       try {
         unlinkSync(path);

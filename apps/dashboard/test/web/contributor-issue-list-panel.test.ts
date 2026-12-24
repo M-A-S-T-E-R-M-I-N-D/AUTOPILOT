@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, it, expect } from 'vitest';
+import { STRINGS, type StringKey } from '@autopilot/tokens';
 import {
   contributorIssueTierBadge,
   contributorIssueTierIcon,
@@ -37,23 +38,25 @@ describe('contributorIssueTierIcon', () => {
 });
 
 describe('CLAIM_WALKTHROUGH_STEPS', () => {
+  const steps = CLAIM_WALKTHROUGH_STEPS.map((key) => STRINGS.en[key as StringKey]);
+
   it('opens with forking, per CONTRIBUTING.md fork-first etiquette — outside contributors cannot push directly', () => {
-    expect(CLAIM_WALKTHROUGH_STEPS[0]?.toLowerCase()).toContain('fork');
+    expect(steps[0]?.toLowerCase()).toContain('fork');
   });
 
   it('names the real /claim comment, not a paraphrase of it', () => {
-    const claimStep = CLAIM_WALKTHROUGH_STEPS.find((step) => step.startsWith('Claim it'));
+    const claimStep = steps.find((step) => step.startsWith('Claim it'));
     expect(claimStep).toContain('/claim');
   });
 
   it('orders fork before claim before build before ship — each step is a prerequisite for the next', () => {
-    const openers = CLAIM_WALKTHROUGH_STEPS.map((step) => step.split(' — ')[0]);
+    const openers = steps.map((step) => step.split(' — ')[0]);
     expect(openers).toEqual(['Fork it', 'Claim it', 'Build it', 'Ship it']);
   });
 
-  it('every step is non-empty', () => {
-    for (const step of CLAIM_WALKTHROUGH_STEPS) {
-      expect(step.length).toBeGreaterThan(0);
+  it('every step has its own Hebrew words', () => {
+    for (const key of CLAIM_WALKTHROUGH_STEPS) {
+      expect(STRINGS.he[key as StringKey]).toMatch(/[א-ת]/);
     }
   });
 });

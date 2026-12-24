@@ -93,10 +93,14 @@ describe('mirrorPassJs', () => {
     expect(out).toContain("runBtn.setAttribute('data-mirror-pass-execute', pid);");
   });
 
-  it('tags the execute tip/aria with one shared key and paints the confirm + transient states via tr() (board web-msnsndki-dz3vn1)', () => {
+  it('names every write button by its visible words, never by its long tip (WCAG 2.5.3)', () => {
+    const out = mirrorPassJs();
+    expect(out).not.toMatch(/Btn\.setAttribute\('(?:aria-label|data-i18n-aria)'/);
+  });
+
+  it('tags the execute tip and paints the confirm + transient states via tr() (board web-msnsndki-dz3vn1)', () => {
     const out = mirrorPassJs();
     expect(out).toContain("runBtn.setAttribute('data-i18n-tip', 'mirrorPassExecuteTip');");
-    expect(out).toContain("runBtn.setAttribute('data-i18n-aria', 'mirrorPassExecuteTip');");
     expect(out).toContain("window.confirm(tr('mirrorPassExecuteConfirm'))");
     expect(out).toContain("setSweptText(b, tr('mirrorPassExecuting'));");
     expect(out).toContain("resultEl.textContent = tr('mirrorPassRequestFailed');");
@@ -134,10 +138,9 @@ describe('mirrorPassJs', () => {
     expect(out).toContain("driftBtn.setAttribute('data-mirror-pass-drift-execute', pid);");
   });
 
-  it('tags the drift-fix tip/aria with one shared key and paints the confirm + transient states via tr()', () => {
+  it('tags the drift-fix tip and paints the confirm + transient states via tr()', () => {
     const out = mirrorPassJs();
     expect(out).toContain("driftBtn.setAttribute('data-i18n-tip', 'mirrorPassDriftExecuteTip');");
-    expect(out).toContain("driftBtn.setAttribute('data-i18n-aria', 'mirrorPassDriftExecuteTip');");
     expect(out).toContain("window.confirm(tr('mirrorPassDriftExecuteConfirm'))");
     expect(out).toContain("setSweptText(b, tr('mirrorPassDriftExecuting'));");
     expect(out).toContain("resultEl.textContent = tr('mirrorPassDriftRequestFailed');");
@@ -166,13 +169,10 @@ describe('mirrorPassJs', () => {
     );
   });
 
-  it('tags the landing-note tip/aria with one shared key and paints the confirm + transient states via tr()', () => {
+  it('tags the landing-note tip and paints the confirm + transient states via tr()', () => {
     const out = mirrorPassJs();
     expect(out).toContain(
       "landingNoteBtn.setAttribute('data-i18n-tip', 'mirrorPassLandingNoteExecuteTip');",
-    );
-    expect(out).toContain(
-      "landingNoteBtn.setAttribute('data-i18n-aria', 'mirrorPassLandingNoteExecuteTip');",
     );
     expect(out).toContain("window.confirm(tr('mirrorPassLandingNoteExecuteConfirm'))");
     expect(out).toContain("setSweptText(b, tr('mirrorPassLandingNoteExecuting'));");
@@ -204,13 +204,10 @@ describe('mirrorPassJs', () => {
     );
   });
 
-  it('tags the stale-claim tip/aria with one shared key and paints the confirm + transient states via tr()', () => {
+  it('tags the stale-claim tip and paints the confirm + transient states via tr()', () => {
     const out = mirrorPassJs();
     expect(out).toContain(
       "staleClaimBtn.setAttribute('data-i18n-tip', 'mirrorPassStaleClaimExecuteTip');",
-    );
-    expect(out).toContain(
-      "staleClaimBtn.setAttribute('data-i18n-aria', 'mirrorPassStaleClaimExecuteTip');",
     );
     expect(out).toContain("window.confirm(tr('mirrorPassStaleClaimExecuteConfirm'))");
     expect(out).toContain("setSweptText(b, tr('mirrorPassStaleClaimExecuting'));");
@@ -239,13 +236,10 @@ describe('mirrorPassJs', () => {
     );
   });
 
-  it('tags the priority-follow tip/aria with one shared key and paints the confirm + transient states via tr()', () => {
+  it('tags the priority-follow tip and paints the confirm + transient states via tr()', () => {
     const out = mirrorPassJs();
     expect(out).toContain(
       "priorityFollowBtn.setAttribute('data-i18n-tip', 'mirrorPassPriorityFollowExecuteTip');",
-    );
-    expect(out).toContain(
-      "priorityFollowBtn.setAttribute('data-i18n-aria', 'mirrorPassPriorityFollowExecuteTip');",
     );
     expect(out).toContain("window.confirm(tr('mirrorPassPriorityFollowExecuteConfirm'))");
     expect(out).toContain("setSweptText(b, tr('mirrorPassPriorityFollowExecuting'));");

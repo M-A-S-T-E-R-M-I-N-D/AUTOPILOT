@@ -32,7 +32,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const TASK_NAME = 'AUTOPILOT dashboard keepalive';
@@ -64,6 +64,7 @@ export function plan(
   const dir = platform === 'win32' ? startupDir(appData) : null;
   return {
     platform,
+    repoRoot,
     supported: dir !== null,
     taskName: TASK_NAME,
     launcherPath,
@@ -74,11 +75,27 @@ export function plan(
   };
 }
 
-function unsupportedNote(p) {
+/** What this script would do is not possible here; what to do by hand.
+ *  `path` is the PATH of this terminal: a service gets a much shorter one,
+ *  without the folders of node and claude. */
+export function unsupportedNote(p, op, { nodeDir, path }) {
+  const reason = p.platform === 'win32' ? ', APPDATA unset' : '';
+  if (op === '--remove') {
+    return [
+      'autostart: AUTOPILOT registered nothing here, so there is nothing for it to remove.',
+      p.platform === 'darwin'
+        ? 'If you made a LaunchAgent for it: launchctl bootout gui/$(id -u)/<its label>, then delete its file in ~/Library/LaunchAgents.'
+        : 'If you made a systemd service for it: systemctl --user disable --now <its name>, then delete its file in ~/.config/systemd/user.',
+    ].join('\n');
+  }
+  const folders = [...new Set([nodeDir, ...path.split(':').filter(Boolean)])].join(':');
   return [
-    `autostart: only the Windows Startup folder is wired (this is ${p.platform}${p.platform === 'win32' ? ', APPDATA unset' : ''}).`,
-    'Register ./KEEPALIVE-DASHBOARD.sh yourself: a systemd --user service (WantedBy=default.target,',
-    'Restart=always) on Linux, or a launchd LaunchAgent with RunAtLoad and KeepAlive on macOS.',
+    `autostart: only the Windows Startup folder is wired (this is ${p.platform}${reason}).`,
+    `Register ${posix.join(p.repoRoot, 'KEEPALIVE-DASHBOARD.sh')} yourself: a systemd --user service`,
+    '(WantedBy=default.target, Restart=always) on Linux, or a launchd LaunchAgent with RunAtLoad and',
+    'KeepAlive on macOS. A service does not know where node and claude are, so give it this PATH',
+    '(systemd: an Environment= line, launchd: EnvironmentVariables):',
+    `  "PATH=${folders}"`,
     'It starts the dashboard when it is not running and never spawns a flight.',
   ].join('\n');
 }
@@ -92,7 +109,8 @@ function main() {
     return;
   }
   if (!p.supported) {
-    process.stdout.write(`${unsupportedNote(p)}\n`);
+    const here = { nodeDir: dirname(process.execPath), path: process.env['PATH'] ?? '' };
+    process.stdout.write(`${unsupportedNote(p, op, here)}\n`);
     return;
   }
   if (op === '--install') {

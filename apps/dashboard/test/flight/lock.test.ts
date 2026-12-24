@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect } from 'vitest';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { describe, it, expect, vi } from 'vitest';
+import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Store, migrate, openStore } from '@autopilot/store';
+import { SqliteProjectStore } from '@autopilot/onboarding';
 import {
   engineLockFileName,
   flightLogFileName,
@@ -194,6 +196,48 @@ describe('deriveFlyProjectId', () => {
 
   it('derives different ids for different target folders', () => {
     expect(deriveFlyProjectId('/repos/widget-a')).not.toBe(deriveFlyProjectId('/repos/widget-b'));
+  });
+
+  it('gives a second folder of the same name its own id, and the first one keeps its own', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'autopilot-lock-ids-'));
+    const dbPath = join(dir, 'autopilot.db');
+    try {
+      expect(deriveFlyProjectId('/old/api', dbPath)).toBe('fly-api'); // no store yet
+      expect(existsSync(dbPath)).toBe(false); // and asking does not make one
+      const store = openStore(dbPath);
+      expect(deriveFlyProjectId('/old/api', dbPath)).toBe('fly-api'); // no tables yet
+      migrate(store);
+      new SqliteProjectStore(store).register({
+        id: 'fly-api',
+        slug: 'api',
+        name: 'api',
+        rootPath: '/work/api',
+        soul: '',
+        gateConfig: '{}',
+        backlogPath: null,
+      });
+      store.close();
+      expect(deriveFlyProjectId('/work/api', dbPath)).toBe('fly-api');
+      expect(deriveFlyProjectId('/old/api', dbPath)).toMatch(/^fly-api-[0-9a-f]{8}$/);
+      expect(deriveFlyProjectId('/old/other', dbPath)).toBe('fly-other');
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('closes the store it asked, also one without tables', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'autopilot-lock-close-'));
+    const dbPath = join(dir, 'autopilot.db');
+    openStore(dbPath).close();
+    const close = vi.spyOn(Store.prototype, 'close');
+    try {
+      expect(deriveFlyProjectId('/work/api', dbPath)).toBe('fly-api');
+      // Counted, because only Windows refuses to delete a file that is still open.
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      close.mockRestore();
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
   });
 });
 

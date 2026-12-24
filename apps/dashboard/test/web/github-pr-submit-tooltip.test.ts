@@ -45,7 +45,7 @@ describe('the "Open pull request" submit button explains itself on hover/focus',
     expect(out).toContain("ghPrSubmit.setAttribute('data-tip', ghPrSubmitTip);");
   });
 
-  it('wires the tip as aria-label, matching the Sync-to-GitHub precedent', () => {
-    expect(out).toContain("ghPrSubmit.setAttribute('aria-label', ghPrSubmitTip);");
+  it('keeps the visible words as the name, like Sync to GitHub (WCAG 2.5.3)', () => {
+    expect(out).not.toContain("ghPrSubmit.setAttribute('aria-label'");
   });
 });

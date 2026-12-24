@@ -21,6 +21,7 @@
 
 import type { WorkshopFact } from './workshop-facts.js';
 import { compareSemver } from '@autopilot/engine';
+import type { UnsafeBaseline } from '@autopilot/onboarding';
 import type { DoctorCheck } from '../control/types.js';
 import { firingEngineCli, type NonClaudeEngine } from './firing-engine.js';
 
@@ -49,6 +50,12 @@ function semverIn(text: string): string | null {
   return text.match(/(?<!\d)\d+\.\d+\.\d+/)?.[0] ?? null;
 }
 
+/** Whether a `claude --version` line names a version that may fly. */
+export function isClaudeCodeCurrent(printed: string): boolean {
+  const version = semverIn(printed);
+  return version !== null && compareSemver(version, MIN_CLAUDE_CODE_VERSION) >= 0;
+}
+
 /** A `claude` that answers but whose version cannot be compared: it flies,
  *  with the floor it could not be held to said out loud. */
 function unverifiedCliCheck(printed: string, authDescription: string): PreflightCheck {
@@ -63,19 +70,26 @@ function unverifiedCliCheck(printed: string, authDescription: string): Preflight
 const SIGNED_OUT =
   'Claude Code is not signed in on this PC — run `claude` once in a terminal and sign in, then fire again';
 
+const CLAUDE_DOCS = 'https://docs.anthropic.com/en/docs/claude-code';
+
+/** A `claude` no flight can start: not there, or npm's copy on Windows. */
+function noClaudeCheck(isShellOnly: boolean): PreflightCheck {
+  return {
+    level: 'block',
+    name: 'claude-cli',
+    ok: false,
+    detail: isShellOnly
+      ? `Claude Code was installed through npm, and AUTOPILOT cannot start that copy on Windows — run \`claude install\` in a terminal to get the native version (${CLAUDE_DOCS}), then \`pnpm dashboard:restart\` in a new terminal, and press Fire again`
+      : `\`claude\` is not on the PATH — install Claude Code (${CLAUDE_DOCS}), run \`claude\` once to sign in, then press Fire again. If this message stays, run \`pnpm dashboard:restart\` in a new terminal`,
+  };
+}
+
 /** The `claude-cli` check: missing BLOCKS, signed out BLOCKS a Claude flight,
  *  older than the verified floor BLOCKS, a version that cannot be read WARNS,
  *  anything else is info. */
 function claudeCliCheck(facts: PreflightFacts): PreflightCheck {
   const { cli, authDescription } = facts;
-  if (!cli.found) {
-    return {
-      level: 'block',
-      name: 'claude-cli',
-      ok: false,
-      detail: '`claude` is not on the PATH — install Claude Code and sign in once before flying',
-    };
-  }
+  if (!cli.found) return noClaudeCheck(cli.shellOnly === true);
   const signedOut = cli.signedIn === false;
   if (signedOut && facts.engine.kind === 'claude') {
     return { level: 'block', name: 'claude-cli', ok: false, detail: SIGNED_OUT };
@@ -88,7 +102,7 @@ function claudeCliCheck(facts: PreflightFacts): PreflightCheck {
       level: 'block',
       name: 'claude-cli',
       ok: false,
-      detail: `claude ${version} is older than ${MIN_CLAUDE_CODE_VERSION}, ${VERIFIED_FLOOR} — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run \`claude update\``,
+      detail: `claude ${version} is older than ${MIN_CLAUDE_CODE_VERSION}, ${VERIFIED_FLOOR} — an older CLI may ignore the guard's fail-closed setting or drop the settings file outright, and in print mode it says nothing; run \`claude update\`, then press Fire again`,
     };
   }
   // The writer of a Codex or Gemini lane works without it; its reviewer does not.
@@ -132,8 +146,13 @@ export interface PreflightCheck extends DoctorCheck {
 
 export interface PreflightFacts {
   /** Changed or untracked paths in the live checkout; null when it is not a
-   *  git repository (a flight over plain files still flies). */
+   *  git repository (the first flight makes it one). */
   readonly targetDirty: number | null;
+  /** The files that must not go in a first commit, present only for a folder
+   *  that has no commit yet and holds some. */
+  readonly unsafeBaseline?: UnsafeBaseline;
+  /** A repository that has no commit yet: nothing can be stashed there. */
+  readonly hasNoCommit?: true;
   readonly gitIdentity: { readonly name: string | null; readonly email: string | null };
   /** Free bytes on the target's volume; null when the platform cannot say. */
   readonly freeBytes: number | null;
@@ -153,6 +172,8 @@ export interface PreflightFacts {
     /** What `claude auth status` answered, present only when it said, and
      *  only for a flight on Claude Code's own login. */
     readonly signedIn?: boolean;
+    /** Present for npm's copy on Windows, which only a shell can start. */
+    readonly shellOnly?: true;
   };
   /** A Codex or Gemini lane still needs `claude`: the commit reviewer and
    *  the merge-escalation agent stay on it. */
@@ -274,6 +295,37 @@ export function workshopCheck(workshop: WorkshopFact): PreflightCheck {
   };
 }
 
+/** Enough names to find the files by; a long list hides what to do. */
+const MAX_NAMED_FILES = 5;
+
+function namedFiles(paths: readonly string[]): string {
+  const more = paths.length - MAX_NAMED_FILES;
+  return `${paths.slice(0, MAX_NAMED_FILES).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+}
+
+/** A folder with no commit gets its first one from the flight, and the flight
+ *  refuses to put these files in it: said here, before anything is changed. */
+function baselineCheck({ secrets, oversized }: UnsafeBaseline): PreflightCheck {
+  const found = [
+    ...(secrets.length > 0 ? [`files that look like secrets (${namedFiles(secrets)})`] : []),
+    ...(oversized.length > 0 ? [`files over 100 MB (${namedFiles(oversized)})`] : []),
+  ].join(' and ');
+  return {
+    level: 'block',
+    name: 'first-copy',
+    ok: false,
+    detail: `this folder has ${found} — AUTOPILOT saves a first copy of the folder in git, and they must not go in it. Move them out, or list them in .gitignore and make the first commit yourself, then press Fire again. Nothing was changed`,
+  };
+}
+
+const FIRST_COMMIT_MISSING: PreflightCheck = {
+  level: 'block',
+  name: 'target-clean',
+  ok: false,
+  detail:
+    'this git repository has no commit yet — AUTOPILOT needs one to start from. Make it with `git add -A` and `git commit -m "first"`, then press Fire again',
+};
+
 export function evaluatePreflight(facts: PreflightFacts): PreflightReport {
   const checks: PreflightCheck[] = [];
 
@@ -282,14 +334,18 @@ export function evaluatePreflight(facts: PreflightFacts): PreflightReport {
       level: 'info',
       name: 'target-clean',
       ok: true,
-      detail: 'not a git repository — the flight edits files in place, nothing to sync',
+      detail:
+        'not a git repository yet — the first flight creates one here, saves everything in it, and works on a branch named autopilot/flight',
     });
+  } else if (facts.targetDirty > 0 && facts.hasNoCommit === true) {
+    // With unsafe files the next line says it: 'commit it all' would be wrong.
+    if (facts.unsafeBaseline === undefined) checks.push(FIRST_COMMIT_MISSING);
   } else if (facts.targetDirty > 0) {
     checks.push({
       level: 'block',
       name: 'target-clean',
       ok: false,
-      detail: `${facts.targetDirty} changed or untracked path(s) in the live checkout — every sync-back into it would refuse; commit or stash them first`,
+      detail: `${facts.targetDirty} file(s) here have changes you have not committed — AUTOPILOT needs a clean folder so it never mixes its work with yours. Commit them, or run \`git stash -u\`, then press Fire again`,
     });
   } else {
     checks.push({
@@ -299,6 +355,8 @@ export function evaluatePreflight(facts: PreflightFacts): PreflightReport {
       detail: 'live checkout is clean',
     });
   }
+
+  if (facts.unsafeBaseline !== undefined) checks.push(baselineCheck(facts.unsafeBaseline));
 
   const identity = facts.gitIdentity;
   if (facts.targetDirty !== null && (identity.name === null || identity.email === null)) {

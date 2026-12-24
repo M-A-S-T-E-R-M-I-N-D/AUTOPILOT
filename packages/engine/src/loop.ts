@@ -18,6 +18,7 @@ import { hibernateMinutes, type ResilienceState } from './resilience.js';
 import { runFiring, type FiringDeps, type FiringInput, type FiringOutcome } from './firing.js';
 import { describeCommitReview } from './commit-review.js';
 import type { EngineConfig } from './config.js';
+import { describeReset, minutesUntilReset } from './rate-limit.js';
 
 export interface LoopDeps {
   /** Ports passed through to each firing. */
@@ -60,6 +61,8 @@ export interface LoopDeps {
     primaryModel?: string;
     maxBudgetUsd?: number;
     effort?: string;
+    /** What the person has left for this firing (`EngineConfig.firingCeilingUsd`). */
+    firingCeilingUsd?: number;
   } | null>;
   /** STOP-aware sleep (chunked so a long hibernate still honors STOP quickly). */
   readonly sleep: (minutes: number) => Promise<void>;
@@ -117,7 +120,7 @@ export interface LoopOptions {
 
 export interface LoopSummary {
   readonly firings: number;
-  readonly stoppedBy: 'stop' | 'max-iterations' | 'demoted';
+  readonly stoppedBy: 'stop' | 'max-iterations' | 'demoted' | 'quota';
 }
 
 const CONSEC_BAD_ALERT = 2;
@@ -127,7 +130,9 @@ const CONSEC_BAD_ALERT = 2;
  * one of the flight's firings: the flight hibernates and tries again (rounds
  * 37 and 43, 2026-09-29/30: every lane's firings died in a second each and
  * two whole rounds ended having done nothing). This many such deaths in a
- * row are waited out; the hibernations escalate 60, 120, 240 minutes, about
+ * row are waited out. When the CLI said when the limit resets, the wait lasts
+ * until then, and a reset further off than `hibernateMaxMin` ends the flight at
+ * once. Without that, the hibernations escalate 60, 120, 240 minutes, about
  * seven hours, which covers a five-hour quota window. After that they count
  * again, so a quota that stays dry ends the flight rather than holding the
  * fleet for days.
@@ -152,6 +157,24 @@ export async function sleepUnlessStopped(
     await wait(step);
     left -= step;
   }
+}
+
+/** How long to wait out a dry quota, and why; `null` minutes means the real
+ *  reset is known and too far off for a flight to wait for. */
+function quotaWait(
+  deps: LoopDeps,
+  outcome: FiringOutcome,
+  config: EngineConfig,
+): { readonly minutes: number | null; readonly why: string } {
+  const guess = hibernateMinutes(outcome.state, config.resilience);
+  const guessed = { minutes: guess, why: `hibernating ${guess} min` };
+  const reading = outcome.rateLimit;
+  if (reading === undefined) return guessed;
+  const known = minutesUntilReset(reading, deps.firing.clock.nowEpochSec());
+  if (known === null) return guessed;
+  return known > config.resilience.hibernateMaxMin
+    ? { minutes: null, why: describeReset(reading) }
+    : { minutes: known, why: `${describeReset(reading)}, waiting ${known} min` };
 }
 
 /** Run the autopilot loop until STOP (or `maxIterations`). */
@@ -222,8 +245,12 @@ export async function runLoop(
     const routedEffort =
       // Stryker disable next-line ConditionalExpression
       prompt.effort !== undefined && prompt.effort !== config.effort ? prompt.effort : undefined;
+    const ceiling = prompt.firingCeilingUsd;
     const firingConfig: EngineConfig =
-      routedModel !== undefined || routedBudget !== undefined || routedEffort !== undefined
+      routedModel !== undefined ||
+      routedBudget !== undefined ||
+      routedEffort !== undefined ||
+      ceiling !== undefined
         ? {
             ...config,
             ...(routedModel !== undefined
@@ -234,6 +261,7 @@ export async function runLoop(
               : {}),
             ...(routedBudget !== undefined ? { maxBudgetUsd: routedBudget } : {}),
             ...(routedEffort !== undefined ? { effort: routedEffort } : {}),
+            ...(ceiling !== undefined ? { firingCeilingUsd: ceiling } : {}),
           }
         : config;
 
@@ -312,14 +340,20 @@ export async function runLoop(
     if (await deps.stopRequested()) return { firings: iterations, stoppedBy: 'stop' };
 
     if (outcome.globalExhaust) {
-      const minutes = hibernateMinutes(state, config.resilience);
+      const wait = quotaWait(deps, outcome, config);
+      if (wait.minutes === null) {
+        deps.log(
+          `GLOBAL quota exhaustion — ${wait.why}, too far off to wait for: the flight ends here. Fire again after that.`,
+        );
+        return { firings: iterations, stoppedBy: 'quota' };
+      }
       deps.log(
-        `GLOBAL quota exhaustion — hibernating ${minutes} min` +
+        `GLOBAL quota exhaustion — ${wait.why}` +
           (waitedOut
             ? ` (this firing does not count; wait ${quotaWaits} of ${MAX_QUOTA_WAITS})`
             : ''),
       );
-      await (deps.hibernate ?? deps.sleep)(minutes);
+      await (deps.hibernate ?? deps.sleep)(wait.minutes);
     } else {
       await deps.sleep(await deps.nextPaceMin());
     }

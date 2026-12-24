@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import type { VcsPort, CommitRef, DiffFileStat } from '../ports.js';
 import type { HeadReader } from '../containment.js';
 import { ENGINE_GIT_PINS } from '../git-pins.js';
+import { afterFailedMerge, DIRTY_TREE_REFUSAL } from './land-wording.js';
 
 // Field separator git emits via `%x1f` in the OUTPUT. We must not put a NUL byte
 // in an argv entry (Node's execFile rejects it), so we ask git to emit 0x1F.
@@ -1291,7 +1292,7 @@ export class GitVcs implements VcsPort {
       };
     }
     if (await this.isDirty()) {
-      return { ok: false, details: 'nothing to land: the working tree is dirty' };
+      return { ok: false, details: DIRTY_TREE_REFUSAL };
     }
 
     const checkout = await git(this.repo, ['checkout', base]);
@@ -1311,11 +1312,17 @@ export class GitVcs implements VcsPort {
       branch,
     ]);
     if (merge.exitCode !== 0) {
-      await git(this.repo, ['merge', '--abort']);
-      await git(this.repo, ['checkout', branch]);
+      const undo = await git(this.repo, ['merge', '--abort']);
+      const back = await git(this.repo, ['checkout', branch]);
+      const wayOn = afterFailedMerge({
+        branch,
+        base,
+        isUndone: undo.exitCode === 0,
+        isBack: back.exitCode === 0,
+      });
       return {
         ok: false,
-        details: `merge of '${branch}' into '${base}' failed (exit ${merge.exitCode}): ${gitFailureReason(merge)}`,
+        details: `merge of '${branch}' into '${base}' failed (exit ${merge.exitCode}): ${gitFailureReason(merge)}\n${wayOn}`,
       };
     }
 
