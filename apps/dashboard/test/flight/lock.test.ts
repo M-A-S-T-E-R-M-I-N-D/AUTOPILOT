@@ -1,11 +1,11 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { openStore, migrate } from '@autopilot/store';
+import { Store, migrate, openStore } from '@autopilot/store';
 import { SqliteProjectStore } from '@autopilot/onboarding';
 import {
   engineLockFileName,
@@ -221,6 +221,21 @@ describe('deriveFlyProjectId', () => {
       expect(deriveFlyProjectId('/old/api', dbPath)).toMatch(/^fly-api-[0-9a-f]{8}$/);
       expect(deriveFlyProjectId('/old/other', dbPath)).toBe('fly-other');
     } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  });
+
+  it('closes the store it asked, also one without tables', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'autopilot-lock-close-'));
+    const dbPath = join(dir, 'autopilot.db');
+    openStore(dbPath).close();
+    const close = vi.spyOn(Store.prototype, 'close');
+    try {
+      expect(deriveFlyProjectId('/work/api', dbPath)).toBe('fly-api');
+      // Counted, because only Windows refuses to delete a file that is still open.
+      expect(close).toHaveBeenCalledOnce();
+    } finally {
+      close.mockRestore();
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
   });
