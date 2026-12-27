@@ -89,6 +89,9 @@ describe('which rule files there are, and from where they are found', () => {
     symlinkSync(home, join(box, 'home-link'), 'junction');
     mkdirSync(join(home, 'shop'));
     expect(ownRulesReach(join(home, 'shop'), join(box, 'home-link'))).toBe(true);
+    // Not there yet, and named through the link.
+    expect(ownRulesReach(join(box, 'home-link', 'new', 'deep'), home)).toBe(true);
+    expect(ownRulesReach(join(home, 'code', 'new'), home)).toBe(false);
   });
 
   it('sees a project that leaves rule files out', () => {

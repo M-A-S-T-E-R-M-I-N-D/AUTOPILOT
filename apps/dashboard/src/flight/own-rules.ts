@@ -24,7 +24,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, resolve, sep } from 'node:path';
+import { basename, dirname, join, resolve, sep } from 'node:path';
 import type { OperatorLayer, OperatorPermissions } from '@autopilot/engine';
 
 /** Beside the database: `{ "include": false }` once somebody switched them off. */
@@ -68,12 +68,16 @@ export function hasOwnRules(configDir: string): boolean {
   }
 }
 
-/** The path behind links, in the disk's own letter case. */
+/** The path behind links, in the disk's own spelling. Of a folder that is not there
+ *  yet, the part that is: below a home folder with a short Windows name
+ *  (`RUNNER~1`) it would look like a folder somewhere else. */
 function real(path: string): string {
+  const full = resolve(path);
   try {
-    return realpathSync.native(path);
+    return realpathSync.native(full);
   } catch {
-    return resolve(path);
+    const parent = dirname(full);
+    return parent === full ? full : join(real(parent), basename(full));
   }
 }
 
