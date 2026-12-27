@@ -1,6 +1,6 @@
 {
   "name": "autopilot-monorepo",
-  "version": "0.60.1",
+  "version": "0.61.1",
   "private": true,
   "description": "AUTOPILOT — a standalone, open-source, cross-platform autonomous engineering agent. By MΔSTERMIND.",
   "license": "Apache-2.0",
@@ -132,6 +132,7 @@
     "mutation:engine-info": "stryker run config/mutation/stryker.engine-info.config.mjs",
     "mutation:engine-loop": "stryker run config/mutation/stryker.engine-loop.config.mjs",
     "mutation:engine-guard-hook": "stryker run config/mutation/stryker.engine-guard-hook.config.mjs",
+    "mutation:engine-guard-paths": "stryker run config/mutation/stryker.engine-guard-paths.config.mjs",
     "mutation:engine-stream": "stryker run config/mutation/stryker.engine-stream.config.mjs",
     "mutation:engine-otlp": "stryker run config/mutation/stryker.engine-otlp.config.mjs",
     "mutation:engine-guard": "stryker run config/mutation/stryker.engine-guard.config.mjs",

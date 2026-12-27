@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   FRESH_LANE,
+  LANE_FIRING_STARTED_EVENT,
   LANE_HEAD_UNVERIFIED_EVENT,
   LANE_HEAD_VERIFIED_EVENT,
   laneHeadAfterFiring,
@@ -142,11 +143,13 @@ describe('latestLaneHeadMarker — the newest persisted marker for this branch',
       verified: false,
       sha: 'aaaa',
       reason: 'firing 109 unverifiable',
+      isUnfinished: false,
     });
     expect(latestLaneHeadMarker(rows, 'lane-b')).toEqual({
       verified: false,
       sha: 'bbbb',
       reason: 'other lane',
+      isUnfinished: false,
     });
   });
 
@@ -156,7 +159,27 @@ describe('latestLaneHeadMarker — the newest persisted marker for this branch',
         [row(LANE_HEAD_VERIFIED_EVENT, '{"branch":"lane-a","sha":"1111"}')],
         'lane-a',
       ),
-    ).toEqual({ verified: true, sha: '1111', reason: '' });
+    ).toEqual({ verified: true, sha: '1111', reason: '', isUnfinished: false });
+  });
+
+  it('a firing that began and was never answered for is the newest row, with what was known before it', () => {
+    const rows = [
+      row(LANE_FIRING_STARTED_EVENT, '{"branch":"lane-a","sha":"1111","verified":true}'),
+      row(LANE_HEAD_VERIFIED_EVENT, '{"branch":"lane-a","sha":"1111"}'),
+    ];
+    expect(latestLaneHeadMarker(rows, 'lane-a')).toMatchObject({
+      verified: true,
+      sha: '1111',
+      isUnfinished: true,
+    });
+    // A lane that was already set aside stays so: the start of a firing proves nothing.
+    const parked = [
+      row(LANE_FIRING_STARTED_EVENT, '{"branch":"lane-a","sha":"1111","verified":false}'),
+    ];
+    expect(latestLaneHeadMarker(parked, 'lane-a')).toMatchObject({
+      verified: false,
+      isUnfinished: true,
+    });
   });
 
   it('skips malformed rows — null payload, bad JSON, a non-string sha — and answers null with nothing left', () => {
@@ -172,22 +195,33 @@ describe('latestLaneHeadMarker — the newest persisted marker for this branch',
 });
 
 describe('laneHeadAtLaunch — a parked head stays parked only while it is the same commit', () => {
+  const marker = { verified: false, sha: 'aaaa', reason: 'x', isUnfinished: false };
+
+  it('a head that moved during a firing that never ended is a commit nobody tested', () => {
+    const started = { ...marker, verified: true, isUnfinished: true };
+    expect(laneHeadAtLaunch(started, 'bbbb')).toEqual({
+      verified: false,
+      reason: 'the last flight ended before its checks did: nobody tested this head',
+    });
+    // Stopped before it committed: the head is what it was, and so is its verdict.
+    expect(laneHeadAtLaunch(started, 'aaaa')).toBe(FRESH_LANE);
+    expect(laneHeadAtLaunch({ ...started, verified: false }, 'aaaa').verified).toBe(false);
+  });
+
   it('no marker, or a verified one, is a fresh lane', () => {
     expect(laneHeadAtLaunch(null, 'aaaa')).toBe(FRESH_LANE);
-    expect(laneHeadAtLaunch({ verified: true, sha: 'aaaa', reason: 'x' }, 'bbbb')).toBe(FRESH_LANE);
+    expect(laneHeadAtLaunch({ ...marker, verified: true }, 'bbbb')).toBe(FRESH_LANE);
   });
 
   it('an unverified marker naming the current head keeps the lane parked, carrying the reason', () => {
-    expect(
-      laneHeadAtLaunch({ verified: false, sha: 'aaaa', reason: 'firing 109 unverifiable' }, 'aaaa'),
-    ).toEqual({
+    expect(laneHeadAtLaunch({ ...marker, reason: 'firing 109 unverifiable' }, 'aaaa')).toEqual({
       verified: false,
       reason: 'parked since a previous flight: firing 109 unverifiable',
     });
   });
 
   it('an unverified marker for a head that has since moved is judged afresh', () => {
-    expect(laneHeadAtLaunch({ verified: false, sha: 'aaaa', reason: 'x' }, 'bbbb')).toEqual({
+    expect(laneHeadAtLaunch(marker, 'bbbb')).toEqual({
       verified: true,
       reason: 'the lane head moved since it was marked unverified',
     });
@@ -209,7 +243,11 @@ describe('fly.ts wiring (source census)', () => {
     // Per firing: the record moves the bit, a changed Claude Code settings file parks it whatever the
     // gate said (THREAT-MODEL T16), a real transition is persisted, and the sync-back waits for green.
     expect(flySource).toMatch(
-      /const next = laneHeadAfterSettingsCheck\(\n\s*laneHeadAfterFiring\(laneHead, outcome\.record\),\n\s*claudeSettingsChanged\(\),\n\s*`after firing \$\{outcome\.record\.firing\}`,\n\s*\);\n\s*if \(next !== laneHead\) \{\n\s*laneHead = next;\n\s*recordLaneHead\(laneHead, await vcs\.head\(\)\);\n\s*\}\n\s*if \(!laneHead\.verified\) \{/,
+      /const next = laneHeadAfterSettingsCheck\(\n\s*laneHeadAfterFiring\(laneHead, outcome\.record\),\n\s*claudeSettingsChanged\(\),\n\s*`after firing \$\{outcome\.record\.firing\}`,\n\s*\);\n\s*laneHead = next;\n(?:\s*\/\/[^\n]*\n)*\s*recordLaneHead\(laneHead, await vcs\.head\(\)\);\n\s*if \(!laneHead\.verified\) \{/,
+    );
+    // Every firing is announced before anything else in it can commit.
+    expect(flySource).toMatch(
+      /buildPrompt: async \(firing, retro\) => \{\n[^\n]*\n[^\n]*\n\s*if \(!\(await recordFiringStart\(firing\)\)\) return null;/,
     );
     expect(flySource).toContain('sync-back withheld:');
     // Flight end: the settings are looked at once more after the last session, a change parks the
@@ -242,7 +280,11 @@ describe('fly.ts wiring (source census)', () => {
 
   it('the launch reads the persisted marker for this lane branch and judges the head it found', () => {
     expect(flySource).toMatch(
-      /laneHead = laneHeadAtLaunch\(\s*latestLaneHeadMarker\(laneHeadMarkerRows\(\), worktreePlan\.branch\),\s*await new GitVcs\(worktreePlan\.path\)\.head\(\),?\s*\);/,
+      /laneHead = readLaneHeadAtLaunch\(store, laneAt\(await laneVcs\.head\(\)\)\);/,
+    );
+    // After the lane moved to the target's tip, the row of a firing that never ended is closed.
+    expect(flySource).toMatch(
+      /lane worktree left as-is: [^\n]*\n\s*\);\n\s*\}\n(?:\s*\/\/[^\n]*\n)*\s*recordLaneHead\(laneHead, await laneVcs\.head\(\)\);/,
     );
   });
 });

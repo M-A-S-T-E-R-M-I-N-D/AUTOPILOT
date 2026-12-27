@@ -318,6 +318,7 @@ describe('runFiring', () => {
     expect(store.records[0]).toMatchObject({ engine: 'codex' });
     // Codex's CLI takes no `--effort`, so its record claims none.
     expect(out.record).not.toHaveProperty('effort');
+    expect(out.record).not.toHaveProperty('effortSent');
   });
 
   // EFFORT PER TIER (web-muutby8r-h4p0dw): a routing arm may fly one firing
@@ -341,7 +342,7 @@ describe('runFiring', () => {
     );
 
     expect(out.record.effort).toBe('medium');
-    expect(store.records[0]).toMatchObject({ effort: 'medium' });
+    expect(store.records[0]).toMatchObject({ effort: 'medium', effortSent: true });
   });
 
   it('DIFF-SIZE GATE (BACKLOG-999 C4): a warn-tier oversize LANDS with a loud check label', async () => {
@@ -1705,7 +1706,7 @@ describe('runFiring', () => {
 
       expect(model.calls).toHaveLength(2);
       expect(model.resumeIds[1]).toBe('sess-own'); // the SAME worker continues
-      expect(model.caps[1]).toEqual(finishLineCaps(DEFAULT_ENGINE_CONFIG)); // a bounded tap, not a fresh full one
+      expect(model.caps[1]).toMatchObject(finishLineCaps(DEFAULT_ENGINE_CONFIG)); // a bounded tap, not a fresh full one
       expect(model.prompts[1]).toContain('FINISH-LINE EXTENSION'); // the worker is TOLD it is happening
       expect(model.prompts[1]).toContain('slice'); // …and told to cut if the unit is too big
       expect(out.gateResult).toBe('passed');

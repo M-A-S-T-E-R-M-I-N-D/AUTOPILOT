@@ -14,8 +14,15 @@ import { markdownToHtml } from '../../../../scripts/docs/site/markdown.mjs';
 import { fillFacts, makeFacts } from '../../../../scripts/docs/site/facts.mjs';
 import { readCode, referenceFacts } from '../../../../scripts/docs/site/reference.mjs';
 import { withPictureSizes } from '../../../../scripts/docs/site/pictures.mjs';
-import { PAGES, ELSEWHERE, pageHtml, siteHref } from '../../../../scripts/docs/site/pages.mjs';
+import {
+  PAGES,
+  ELSEWHERE,
+  pageHtml,
+  pageMarkdown,
+  siteHref,
+} from '../../../../scripts/docs/site/pages.mjs';
 import * as routing from '../../src/flight/model-routing.js';
+import * as scoreboard from '../../src/flight/model-scoreboard.js';
 import * as proof from '../../src/flight/guard-proof.js';
 import * as preflight from '../../src/flight/preflight.js';
 import * as runner from '../../src/flight/runner.js';
@@ -30,6 +37,7 @@ const sources = {
   },
   engine,
   routing,
+  scoreboard,
   proof,
   preflight,
   runner,
@@ -86,6 +94,17 @@ describe('facts', () => {
   it('stops the build for a refusal nobody described', () => {
     const extended = { ...engine, GUARD_DENIAL_KINDS: [...engine.GUARD_DENIAL_KINDS, 'brand-new'] };
     expect(() => makeFacts({ ...sources, engine: extended })).toThrow(/brand-new/);
+  });
+
+  it('names the models that a flight really chooses between', () => {
+    // The page once described the fallback split, while a new project tried
+    // every candidate in turn, the most expensive one included.
+    const { routes } = makeFacts(sources);
+    const rows = (routes ?? '').split('\n');
+    const { mechanical, default: usual, escalated } = scoreboard.TIER_CANDIDATES;
+    [mechanical, usual, escalated].forEach((candidates, row) => {
+      for (const model of candidates) expect(rows[row]).toContain(model);
+    });
   });
 
   it('stops the build for a fact that does not exist', () => {
@@ -181,4 +200,26 @@ it('links to repository files that exist', () => {
     expect(siteHref(to)).toMatch(/^https:\/\/github\.com\/.+\/blob\/main\//);
     expect(existsSync(new URL(to, new URL('docs/site/', ROOT)))).toBe(true);
   }
+});
+
+describe('the guide on GitHub (docs/guide/)', () => {
+  const lf = (text: string): string => text.replaceAll('\r\n', '\n');
+
+  it.each(PAGES.map((page, i) => [page.file, i] as const))(
+    'holds %s as its source says it, with the numbers filled in',
+    (file, i) => {
+      const source = fillFacts(lf(read(`docs/site/${file}`)), makeFacts(sources));
+      // Red: run `pnpm docs:site` and commit docs/guide/.
+      expect(lf(read(`docs/guide/${file}`))).toBe(pageMarkdown(i, source));
+    },
+  );
+
+  it('shows no unfilled mark and every picture', () => {
+    for (const { file } of PAGES) {
+      const page = read(`docs/guide/${file}`);
+      expect(page, file).not.toMatch(/\{\{\w+\}\}/);
+      for (const [, path = ''] of page.matchAll(/!\[[^\]]*\]\(([^)]+)\)/g))
+        expect(existsSync(new URL(`docs/guide/${path}`, ROOT)), path).toBe(true);
+    }
+  });
 });

@@ -6,6 +6,50 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.61.1] — 2026-12-27
+
+What you forbid in your own Claude settings now counts in a flight, a guard that also stops relative paths out of the project, a dollar limit that stops every model, advice before you fly, and a guide you can read on GitHub. There is no published 0.61.0: its changes are in this version.
+
+### Fixed: your own rules
+
+- What your own Claude settings forbid (`permissions.deny` and `permissions.ask` in `~/.claude/settings.json`) now counts in every flight on Claude and in "Ask your project". In earlier versions both started without those rules, so do not rely on them there. A flight does not start when that file cannot be read. Codex and Gemini do not know these rules; the Fly bar and the flight's log say so.
+- The Fly bar says whether your own Claude rule files reach a flight. In a project inside your home folder they do, as before, and one switch leaves them out: they make every session cost more, but they may hold what you never want done. In any other folder they never reached a flight, and now the page says so. It also says when the project's own settings leave rule files out.
+
+### Fixed: what a flight can reach
+
+- The guard now also refuses a shell command that leaves the project by a relative path, such as `../notes.txt`. In earlier versions it refused only full paths there, so a flight could read, write and delete beside the project folder. From inside the project, `../..` still works. What happens inside code that a flight runs, a script or a line for `node -e`, is still not seen.
+
+### Fixed: money and first steps
+
+- The dollars for one firing now stop every model, also in a flight with a total. There, a firing on opus could use $17 and one on fable $35 when the Fly bar said $10; the total itself was held. Only the short extension still grows with the price of the model.
+- A task that is routed to a lower effort now flies at it. Before, the record said `medium` and Claude Code was started with the flight's own effort. The fleet report calls those older records "not proven". The choice of models never used them.
+- With several lanes, the sentence under the Fly bar counts all of them. It named the money of one lane.
+- With a total smaller than one firing, that sentence says what the firing really gets.
+- The first flight in a plain folder names its main branch `main`, whatever Git's own setting says.
+- `dashboard:doctor` takes a path with a space, and says when the folder is not there. It answered GO for a missing one.
+- In a narrow window, the first visit opens on Fly, where the first steps are.
+- On Windows, the port message shows a line that PowerShell accepts.
+- The guide now says which models a flight really chooses between. A new project tries each of them in turn, so an early firing may fly on fable, the most expensive one. The guide said most tasks fly on sonnet. A line in the project, `Model: sonnet`, decides it from the first firing.
+- On Windows, one pasted line now clones, sets up and opens the dashboard.
+
+### Fixed: what gets published
+
+- A commit that a flight had made but not yet tested when it was stopped is now set aside at the next launch, under `refs/autopilot/parked/`. Before, that launch took it as tested and put it on `autopilot/flight`. Landing runs the checks again, so an untested commit still had to pass them to reach your main branch.
+
+### New: advice, and only advice
+
+- "What AUTOPILOT would answer": a panel that recommends an answer to each proposal that waits for you, and counts how often it matched yours. Off until you turn it on. It approves, rejects and starts nothing.
+- The line about your Claude week can now name one step: a lane more, a lane fewer, or a cheaper model. A flight writes the same line in its log. It sets no field and changes no flight.
+
+### The guide
+
+- Its pages are in [`docs/guide`](docs/guide/index.md) with every number filled in, and the README links to them. Three readers who did not know the project went through them, and the places where they got stuck are repaired.
+- The README pictures show the real limit of 120 turns.
+
+### Samples
+
+- `comfyui-pictures`: a recipe that makes a title picture for a project. It uses three add-on nodes that are not published yet, and the check refuses them until you allow them where you start AUTOPILOT.
+
 ## [0.60.1] — 2026-12-24
 
 For people who try it for the first time. Reviews by readers who did not know the project found these.

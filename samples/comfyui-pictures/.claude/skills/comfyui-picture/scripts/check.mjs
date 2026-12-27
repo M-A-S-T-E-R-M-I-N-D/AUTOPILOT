@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ToolProblem } from './lib/comfyui.mjs';
 import { measurePng, pictureProblems } from './lib/png.mjs';
-import { sizeOf } from './lib/recipe.mjs';
+import { ADD_ON, ADD_ON_LICENCE, sizeOf, usesAddOn } from './lib/recipe.mjs';
 import { isStarted, makePictures } from './make.mjs';
 
 const RECIPES = 'recipes';
@@ -52,8 +52,11 @@ export function recipesToShow(root) {
   return changed.length > 0 ? changed : all;
 }
 
-const licenceLine = ({ ingredients }) =>
-  `Made with ComfyUI (GPL-3.0). Models: ${ingredients.map((i) => `${i.name} (${i.licence})`).join(', ')}.`;
+function licenceLine(recipe) {
+  const models = recipe.ingredients.map((i) => `${i.name} (${i.licence})`).join(', ');
+  const addOn = usesAddOn(recipe) ? ` Add-on nodes: ${ADD_ON} (${ADD_ON_LICENCE}).` : '';
+  return `Made with ComfyUI (GPL-3.0). Models: ${models}.${addOn}`;
+}
 
 function putInOut(root, pictures, lines) {
   const out = join(root, OUT);
@@ -83,7 +86,7 @@ async function checkOne(root, path, isShown, options) {
   return [`✓ ${lines[0]}`, `  ${lines[1]}`];
 }
 
-/** Checks the workshop at `root`. Tests give the address of a stand-in. */
+/** Checks the workshop at `root`. Tests give the address of a stand-in, and `addOn`. */
 export async function checkWorkshop(root, options = {}) {
   const paths = recipesToCheck(root);
   if (paths.length === 0)

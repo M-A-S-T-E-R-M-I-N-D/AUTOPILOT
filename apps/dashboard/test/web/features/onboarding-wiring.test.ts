@@ -73,6 +73,7 @@ describe('the GitHub step opens the thing it is asking about', () => {
 
 describe('the first visit in a narrow window', () => {
   const source = /var OB_LED_KEY[\s\S]*?\n}\n/.exec(ob)?.[0] ?? '';
+  const signals = /function obSignals\([\s\S]*?\n}\n/.exec(ob)?.[0] ?? '';
   const visit = (options: {
     projects?: readonly unknown[];
     isWide?: boolean;
@@ -88,7 +89,8 @@ describe('the first visit in a narrow window', () => {
       'location',
       'subjectIsStacked',
       'showSubject',
-      `${source}\nreturn obLeadToFly;`,
+      `var obContrib = {}; function obMarks() { return {}; } function obGithubConnected() { return false; }
+${signals}\n${source}\nreturn obLeadToFly;`,
     )(
       { body: { dataset: { subject: options.subject, subjectMode: options.mode } } },
       {
@@ -109,8 +111,13 @@ describe('the first visit in a narrow window', () => {
     expect(visit({})).toEqual(['fly']);
   });
 
+  it('opens it too beside the folder that the dashboard added by itself', () => {
+    expect(visit({ projects: [{ firings: 0 }] })).toEqual(['fly']);
+  });
+
   it('stays where it is when there is a project, a link, a choice, or room for everything', () => {
-    expect(visit({ projects: [{}] })).toEqual([]);
+    expect(visit({ projects: [{}, {}] })).toEqual([]);
+    expect(visit({ projects: [{ firings: 1 }] })).toEqual([]);
     expect(visit({ hash: '#health' })).toEqual([]);
     expect(visit({ subject: 'community' })).toEqual([]);
     expect(visit({ isWide: true })).toEqual([]);

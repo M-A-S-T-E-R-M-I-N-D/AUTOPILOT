@@ -97,12 +97,19 @@ function recordedEngine(payload: string | null): string | null {
   return typeof engine === 'string' ? engine : null;
 }
 
+/** How the report names an effort that was recorded and perhaps not flown. */
+const UNPROVEN_EFFORT = 'not proven';
+
 /** The `--effort` a Claude firing's record says it ran at (web-muutby8r-h4p0dw).
  *  No metrics column holds it, so a missing, unreadable or Codex/Gemini record
- *  (whose CLI takes no effort) names none. */
+ *  (whose CLI takes no effort) names none. Up to 0.61.0 the record named the
+ *  effort a firing was routed to while the CLI got the flight's own, so the
+ *  report says that such a record proves nothing. */
 function recordedEffort(payload: string | null): string | null {
-  const effort = payloadFieldsOf(payload)?.['effort'];
-  return typeof effort === 'string' ? effort : null;
+  const fields = payloadFieldsOf(payload);
+  const effort = fields?.['effort'];
+  if (typeof effort !== 'string') return null;
+  return fields?.['effortSent'] === true ? effort : UNPROVEN_EFFORT;
 }
 
 /** How a firing died: a quota death when the account-wide quota killed it

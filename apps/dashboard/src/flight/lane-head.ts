@@ -29,6 +29,12 @@
  * operator does. The bit survives a flight as an events row keyed by the
  * head's sha, so a fresh launch neither trusts a parked head nor keeps
  * distrusting one the operator has since moved.
+ *
+ * A flight can also be stopped between a firing's commit and its gate, and
+ * then writes nothing at all. So every firing is announced before it starts
+ * ({@link LANE_FIRING_STARTED_EVENT}) and answered for when it ends: a lane
+ * whose newest row is still the announcement, with a head that has moved
+ * since, holds a commit nobody judged (2026-12-24).
  */
 
 import type { GateResultKind } from '@autopilot/engine';
@@ -117,17 +123,30 @@ export function laneHeadAfterSettingsCheck(
   };
 }
 
-/** One persisted `lane-head-verified` / `lane-head-unverified` events row. */
+/** One persisted `lane-head-verified` / `lane-head-unverified` events row, or
+ *  a `lane-firing-started` one. */
 export interface LaneHeadMarker {
+  /** For a started firing: what was known about the head it started from. */
   readonly verified: boolean;
   readonly sha: string;
   readonly reason: string;
+  /** A firing began here and never ended: its flight was stopped or died. */
+  readonly isUnfinished: boolean;
 }
 
 export const LANE_HEAD_VERIFIED_EVENT = 'lane-head-verified';
 export const LANE_HEAD_UNVERIFIED_EVENT = 'lane-head-unverified';
+/** Written before each firing; the row after the firing replaces it. */
+export const LANE_FIRING_STARTED_EVENT = 'lane-firing-started';
+
+const MARKER_EVENTS: readonly string[] = [
+  LANE_HEAD_VERIFIED_EVENT,
+  LANE_HEAD_UNVERIFIED_EVENT,
+  LANE_FIRING_STARTED_EVENT,
+];
 
 interface RawLaneHeadMarker {
+  readonly verified?: unknown;
   readonly branch?: unknown;
   readonly sha?: unknown;
   readonly reason?: unknown;
@@ -142,7 +161,7 @@ export function latestLaneHeadMarker(
   branch: string,
 ): LaneHeadMarker | null {
   for (const row of rows) {
-    if (row.type !== LANE_HEAD_VERIFIED_EVENT && row.type !== LANE_HEAD_UNVERIFIED_EVENT) continue;
+    if (!MARKER_EVENTS.includes(row.type)) continue;
     if (row.payload === null) continue;
     let raw: RawLaneHeadMarker;
     try {
@@ -151,10 +170,12 @@ export function latestLaneHeadMarker(
       continue;
     }
     if (raw.branch !== branch || typeof raw.sha !== 'string') continue;
+    const isUnfinished = row.type === LANE_FIRING_STARTED_EVENT;
     return {
-      verified: row.type === LANE_HEAD_VERIFIED_EVENT,
+      verified: isUnfinished ? raw.verified === true : row.type === LANE_HEAD_VERIFIED_EVENT,
       sha: raw.sha,
       reason: typeof raw.reason === 'string' ? raw.reason : '',
+      isUnfinished,
     };
   }
   return null;
@@ -165,11 +186,18 @@ export function latestLaneHeadMarker(
  * unverified head is still parked only while it is the SAME commit the
  * marker named — a head the operator (or a hand merge) has since moved is
  * judged afresh, and a verified or absent marker means the lane is clean.
+ * A firing that never ended and moved the head left a commit no gate judged.
  */
 export function laneHeadAtLaunch(
   marker: LaneHeadMarker | null,
   headSha: string,
 ): LaneHeadVerification {
+  if (marker?.isUnfinished && marker.sha !== headSha) {
+    return {
+      verified: false,
+      reason: 'the last flight ended before its checks did: nobody tested this head',
+    };
+  }
   if (marker === null || marker.verified) return FRESH_LANE;
   if (marker.sha !== headSha) {
     return { verified: true, reason: 'the lane head moved since it was marked unverified' };

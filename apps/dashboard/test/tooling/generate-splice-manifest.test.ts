@@ -56,6 +56,7 @@ import { activityHeatmapJs } from '../../src/web/features/activity-heatmap.js';
 import { activityJs } from '../../src/web/features/activity.js';
 import { iconSvg } from '../../src/web/icons.js';
 import { askSheetJs } from '../../src/web/features/ask-sheet.js';
+import { autonomyJs } from '../../src/web/features/autonomy.js';
 import { backlogJs } from '../../src/web/features/backlog.js';
 import { busyJs } from '../../src/web/features/busy.js';
 import { ciStatusJs } from '../../src/web/features/ci-status.js';
@@ -101,6 +102,7 @@ import { snackbarJs } from '../../src/web/features/snackbar.js';
 import { subjectNavJs } from '../../src/web/features/subject-nav.js';
 import { tourJs } from '../../src/web/features/tour.js';
 import { updateJs } from '../../src/web/features/update.js';
+import { ownRulesJs } from '../../src/web/features/own-rules.js';
 import { usageLimitJs } from '../../src/web/features/usage-limit.js';
 import { versionsJs } from '../../src/web/features/versions.js';
 import { PRELOAD_FONT_PATHS } from '../../src/assets/fonts.js';
@@ -149,6 +151,7 @@ function featureTs(basename: string): string {
 const ACTIVITY_HEATMAP_TS = featureTs('activity-heatmap');
 const ACTIVITY_TS = featureTs('activity');
 const ASK_SHEET_TS = featureTs('ask-sheet');
+const AUTONOMY_TS = featureTs('autonomy');
 const BACKLOG_TS = featureTs('backlog');
 const BUSY_TS = featureTs('busy');
 const CI_STATUS_TS = featureTs('ci-status');
@@ -195,6 +198,7 @@ const SUBJECT_NAV_TS = featureTs('subject-nav');
 const TOUR_TS = featureTs('tour');
 const UPDATE_TS = featureTs('update');
 const FLY_NOTES_TS = featureTs('fly-notes');
+const OWN_RULES_TS = featureTs('own-rules');
 const USAGE_LIMIT_TS = featureTs('usage-limit');
 const VERSIONS_TS = featureTs('versions');
 
@@ -1428,6 +1432,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'activity-heatmap.ts': ['activityHeatmapJs'],
     'activity.ts': ['activityJs'],
     'ask-sheet.ts': ['askSheetJs'],
+    'autonomy.ts': ['autonomyJs'],
     'backlog.ts': ['backlogJs'],
     'busy.ts': ['busyJs'],
     'ci-status.ts': ['ciStatusJs'],
@@ -1456,6 +1461,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'notifications.ts': ['notificationsJs'],
     'office-map.ts': ['officeMapJs'],
     'onboarding.ts': ['onboardingJs'],
+    'own-rules.ts': ['ownRulesJs'],
     'pipeline.ts': ['pipelineJs'],
     'prefs.ts': ['prefsJs'],
     'pool-client.ts': ['poolClientJs'],
@@ -1688,6 +1694,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
       directActivityHeatmapManifest,
       directActivityManifest,
       directAskSheetManifest,
+      buildAssemblyManifest(readFileSync(AUTONOMY_TS, 'utf8'), AUTONOMY_TS, ['autonomyJs']),
       directBacklogManifest,
       directBusyManifest,
       directCiStatusManifest,
@@ -1720,6 +1727,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
       directNotificationsManifest,
       directOfficeMapManifest,
       directOnboardingManifest,
+      buildAssemblyManifest(readFileSync(OWN_RULES_TS, 'utf8'), OWN_RULES_TS, ['ownRulesJs']),
       directPipelineManifest,
       directPoolClientManifest,
       directPopoversManifest,
@@ -2048,6 +2056,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source).toContain("import { activityHeatmapJs } from './activity-heatmap.js';");
     expect(source).toContain("import { activityJs } from './activity.js';");
     expect(source).toContain("import { askSheetJs } from './ask-sheet.js';");
+    expect(source).toContain("import { autonomyJs } from './autonomy.js';");
     expect(source).toContain("import { backlogJs } from './backlog.js';");
     expect(source).toContain("import { busyJs } from './busy.js';");
     expect(source).toContain("import { ciStatusJs } from './ci-status.js';");
@@ -2076,6 +2085,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source).toContain("import { notificationsJs } from './notifications.js';");
     expect(source).toContain("import { officeMapJs } from './office-map.js';");
     expect(source).toContain("import { onboardingJs } from './onboarding.js';");
+    expect(source).toContain("import { ownRulesJs } from './own-rules.js';");
     expect(source).toContain("import { pipelineJs } from './pipeline.js';");
     expect(source).toContain("import { poolClientJs } from './pool-client.js';");
     expect(source).toContain("import { prReviewJs } from './pr-review.js';");
@@ -2100,7 +2110,8 @@ describe('generateFeatureModulesIndexSource', () => {
       source.indexOf("'./activity.js'"),
     );
     expect(source.indexOf("'./activity.js'")).toBeLessThan(source.indexOf("'./ask-sheet.js'"));
-    expect(source.indexOf("'./ask-sheet.js'")).toBeLessThan(source.indexOf("'./backlog.js'"));
+    expect(source.indexOf("'./ask-sheet.js'")).toBeLessThan(source.indexOf("'./autonomy.js'"));
+    expect(source.indexOf("'./autonomy.js'")).toBeLessThan(source.indexOf("'./backlog.js'"));
     expect(source.indexOf("'./backlog.js'")).toBeLessThan(source.indexOf("'./ci-status.js'"));
     expect(source.indexOf("'./ci-status.js'")).toBeLessThan(source.indexOf("'./collaboration.js'"));
     expect(source.indexOf("'./collaboration.js'")).toBeLessThan(source.indexOf("'./connect.js'"));
@@ -2173,7 +2184,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source.indexOf("'./tour.js'")).toBeLessThan(source.indexOf("'./update.js'"));
     expect(source.indexOf("'./update.js'")).toBeLessThan(source.indexOf("'./versions.js'"));
     expect(source).toContain(
-      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyNotesJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, usageLimitJs, versionsJs];',
+      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, autonomyJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyNotesJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, ownRulesJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, usageLimitJs, versionsJs];',
     );
 
     const result = ts.transpileModule(source, {
@@ -3424,6 +3435,22 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     expect(await reconstructFlyNotesJs()).toBe(flyNotesJs());
   });
 
+  /** ownRulesJs's own reconstruction: the zero-slot shape, no splices. */
+  async function reconstructOwnRulesJs(): Promise<string> {
+    const source = readFileSync(OWN_RULES_TS, 'utf8');
+    const bindings = await resolveManifestBindings(
+      findSpliceManifest(source, OWN_RULES_TS),
+      FEATURES_DIR,
+    );
+    return (
+      await assembleFunctionFromManifest(source, 'ownRulesJs', bindings, undefined, OWN_RULES_TS)
+    ).trim();
+  }
+
+  it('ownRulesJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/own-rules.ts', async () => {
+    expect(await reconstructOwnRulesJs()).toBe(ownRulesJs());
+  });
+
   /** usageLimitJs's own reconstruction: the zero-slot shape, no splices. */
   async function reconstructUsageLimitJs(): Promise<string> {
     const source = readFileSync(USAGE_LIMIT_TS, 'utf8');
@@ -3444,6 +3471,22 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
 
   it('usageLimitJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/usage-limit.ts', async () => {
     expect(await reconstructUsageLimitJs()).toBe(usageLimitJs());
+  });
+
+  /** autonomyJs's own reconstruction: the zero-slot shape, no splices. */
+  async function reconstructAutonomyJs(): Promise<string> {
+    const source = readFileSync(AUTONOMY_TS, 'utf8');
+    const bindings = await resolveManifestBindings(
+      findSpliceManifest(source, AUTONOMY_TS),
+      FEATURES_DIR,
+    );
+    return (
+      await assembleFunctionFromManifest(source, 'autonomyJs', bindings, undefined, AUTONOMY_TS)
+    ).trim();
+  }
+
+  it('autonomyJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/autonomy.ts', async () => {
+    expect(await reconstructAutonomyJs()).toBe(autonomyJs());
   });
 
   /** shelfJs's own reconstruction: the zero-slot shape, no splices. */
@@ -4559,6 +4602,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('activityHeatmapJs', await reconstructActivityHeatmapJs());
     nestedOutputs.set('activityJs', await reconstructActivityJs());
     nestedOutputs.set('askSheetJs', await reconstructAskSheetJs());
+    nestedOutputs.set('autonomyJs', await reconstructAutonomyJs());
     nestedOutputs.set('backlogJs', await reconstructBacklogJs());
     nestedOutputs.set('busyJs', await reconstructBusyJs());
     nestedOutputs.set('ciStatusJs', await reconstructCiStatusJs());
@@ -4605,6 +4649,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('subjectNavJs', await reconstructSubjectNavJs());
     nestedOutputs.set('tourJs', await reconstructTourJs());
     nestedOutputs.set('updateJs', await reconstructUpdateJs());
+    nestedOutputs.set('ownRulesJs', await reconstructOwnRulesJs());
     nestedOutputs.set('usageLimitJs', await reconstructUsageLimitJs());
     nestedOutputs.set('versionsJs', await reconstructVersionsJs());
     // featureModulesJs() (web/features/index.ts, generated) is

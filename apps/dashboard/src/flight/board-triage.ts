@@ -52,6 +52,9 @@ export interface BoardTriageDeps {
   target: string;
   config: EngineConfig;
   auth: AuthConfig;
+  /** The flight's own settings file, so what the person left out or forbids
+   *  holds for this session as well. */
+  settingsPath: string;
   pidRegistry: CliDescendantRegistry;
   now: () => number;
   /**
@@ -71,7 +74,17 @@ export interface BoardTriageDeps {
  * fail the flight itself.
  */
 export async function runBoardTriage(deps: BoardTriageDeps, context: string): Promise<void> {
-  const { store, projectId, target, config, auth, pidRegistry, now, settingsChanged } = deps;
+  const {
+    store,
+    projectId,
+    target,
+    config,
+    auth,
+    settingsPath,
+    pidRegistry,
+    now,
+    settingsChanged,
+  } = deps;
   const open = recentTasks(store.db, projectId).filter((t) => t.status === 'queued');
   // TRIAGE vs OPERATOR (web-mt1bwkrf-v5pnx2): a task the operator
   // explicitly reordered (priority_pinned, set only by the operator's own
@@ -167,6 +180,7 @@ export async function runBoardTriage(deps: BoardTriageDeps, context: string): Pr
             disallowedTools: TOOL_LESS_DISALLOWED_TOOLS,
           },
           auth,
+          settingsPath,
           pidRegistry,
         }),
     settingsChanged,

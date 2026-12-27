@@ -195,17 +195,21 @@ describe('readReportFirings', () => {
         .run(firingId, payload);
     };
     firing('fly-a', 'fly-a:firing-1', null, 1, 100);
-    record('fly-a:firing-1', JSON.stringify({ effort: 'medium' }));
+    record('fly-a:firing-1', JSON.stringify({ effort: 'medium', effortSent: true }));
     firing('fly-a', 'fly-a:firing-2', null, 1, 100);
     record('fly-a:firing-2', JSON.stringify({ engine: 'codex' })); // Codex names no effort
     firing('fly-a', 'fly-a:firing-3', null, 1, 100); // no firing record at all
     firing('fly-a', 'fly-a:firing-4', null, 1, 100);
-    record('fly-a:firing-4', JSON.stringify({ effort: 7 }));
+    record('fly-a:firing-4', JSON.stringify({ effort: 7, effortSent: true }));
+    // Up to 0.61.0 a routed effort was written down but never sent.
+    firing('fly-a', 'fly-a:firing-5', null, 1, 100);
+    record('fly-a:firing-5', JSON.stringify({ effort: 'medium' }));
     expect(readReportFirings(store.db, 'fly-a', 100).map((r) => r.effort)).toEqual([
       'medium',
       null,
       null,
       null,
+      'not proven',
     ]);
   });
 });

@@ -7,7 +7,7 @@
       "from": "https://huggingface.co/Comfy-Org/flux2-klein-4B"
     },
     {
-      "name": "qwen_3_4b.safetensors",
+      "name": "qwen_3_4b_fp4_flux2.safetensors",
       "licence": "Apache-2.0",
       "from": "https://huggingface.co/Comfy-Org/flux2-klein-4B"
     },
@@ -82,7 +82,7 @@
     "71": {
       "class_type": "CLIPLoader",
       "inputs": {
-        "clip_name": "qwen_3_4b.safetensors",
+        "clip_name": "qwen_3_4b_fp4_flux2.safetensors",
         "type": "flux2",
         "device": "default"
       }

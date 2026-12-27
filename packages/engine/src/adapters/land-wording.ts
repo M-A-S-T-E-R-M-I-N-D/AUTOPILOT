@@ -9,7 +9,7 @@
 
 export const DIRTY_TREE_REFUSAL =
   'Not landed yet: this folder has changes that are not committed. ' +
-  "Commit them (or run git stash), then land again. The flight's work is safe.";
+  "Commit them (or run git stash -u), then land again. The flight's work is safe.";
 
 export interface FailedMerge {
   readonly branch: string;

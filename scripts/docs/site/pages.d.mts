@@ -7,3 +7,4 @@ export const PAGES: readonly { readonly file: string; readonly title: string }[]
 export const ELSEWHERE: readonly { readonly to: string; readonly title: string }[];
 export function siteHref(target: string): string;
 export function pageHtml(current: number, source: string, version: string): string;
+export function pageMarkdown(current: number, source: string): string;

@@ -1655,6 +1655,32 @@ const EN_STRINGS = {
   giveBackRange: 'Use 1 to 100 flights and $2 to $25.',
   giveBackWhyStart:
     'The issue is claimed, but the flight did not start. Press Continue to try again.',
+  // RECOMMENDATIONS (plan 0037): advice on waiting proposals, never applied.
+  autonomyTitle: 'What AUTOPILOT would answer',
+  autonomyIntro:
+    'When a project proposes a task, AUTOPILOT can say what it would answer and why. You decide.',
+  autonomyConsent:
+    'I agree: when I press the button, the text of waiting proposals goes to Claude on my account, up to {calls} questions and about ${usd} in 24 hours. It only advises: it never approves, rejects, changes or starts anything. Deleting, publishing, merging, installing, secrets, permissions and money always stay with me.',
+  autonomyOn: 'Turn on',
+  autonomyOff: 'Turn off',
+  autonomyAsk: 'Recommend on what waits',
+  autonomyBusy: 'One moment…',
+  autonomyUnreadable: 'The record of past questions cannot be read, so nothing is asked.',
+  autonomyUsed: 'Last 24 hours: {calls} of {max} questions, ${usd} of ${cap}.',
+  autonomyLeft: 'Waiting without a recommendation: {n}.',
+  autonomyScore:
+    '{agreed} of {answered} matched your answer. Said approve, and you rejected: {wrongApprovals}. Left to you, not counted: {left}.',
+  autonomyScoreNone: 'Nothing to compare with your answers yet.',
+  autonomyApprove: 'Approve',
+  autonomyDefer: 'Not now',
+  autonomyLeave: 'Leave to you',
+  autonomyWhyPerson: 'Only a person can settle this one.',
+  autonomyWhyGuarded:
+    'It mentions deleting, publishing, merging, installing, secrets, permissions or money.',
+  autonomyWhyNoAnswer: 'No usable answer came back.',
+  autonomyStopCap: 'The limit for 24 hours is reached.',
+  autonomyStopAnswer: 'Claude did not answer, so it stopped.',
+  autonomyStopBusy: 'Another window is asking right now. Try again in a minute.',
   // DISPLAY & ACCESSIBILITY (epic 0029 slice 1): the Settings popover.
   settingsNav: 'Display and accessibility',
   settingsTip: 'Display and accessibility settings',
@@ -2014,6 +2040,22 @@ const EN_STRINGS = {
   usagePaceAhead: 'At this pace the week runs out {time}, before it resets.',
   usagePaceNearlyOut:
     'Less than a tenth of the week is left: better to start no new flight before it resets.',
+  usagePaceLanes: 'Suggestion: set Lanes to {lanes}.',
+  usagePaceModel: 'Suggestion: a cheaper model, {model}.',
+  usagePaceSmall: 'If something small cannot wait: one lane, on {model}.',
+  // web/features/own-rules.ts: the person's own Claude rule files, and a flight.
+  ownRulesFollow: 'Follow my own Claude rules',
+  ownRulesOn:
+    'A flight here also reads your own rule files in the .claude folder of your home folder. They use part of every session.',
+  ownRulesOff:
+    'A flight will not know what your own rule files forbid. The permission rules in your Claude settings still count.',
+  ownRulesOutOfReach:
+    'Your own Claude rule files do not reach a flight in this folder. Write what it must not do in the CLAUDE.md of the project. The permission rules in your Claude settings still count.',
+  ownRulesProjectLeavesOut:
+    'The settings of this project leave out some rule files, and yours may be among them (claudeMdExcludes in .claude/settings.json).',
+  ownRulesOtherEngine:
+    'A lane on Codex or Gemini knows neither your Claude rule files nor the permission rules in your Claude settings.',
+  ownRulesNotKept: 'The choice was not kept: the dashboard did not answer. Try again.',
   usageWindowFiveHour: '5-hour limit',
   usageWindowWeek: 'weekly limit',
   usageWindowOther: 'limit “{name}”',
@@ -2032,6 +2074,8 @@ const EN_STRINGS = {
   // are the trailing per-firing-cap clause, injected as {caps} the same way
   // flightProgressLabel's {progress}/{eta} carry pre-rendered clauses.
   flyHintFixedMode: '{count} firing(s) × ${perFiring} each — spends up to ${ceiling} total{caps}.',
+  flyHintLanesMode:
+    '{lanes} lanes × {count} firing(s) × ${perFiring} each — spends up to ${ceiling} total{caps}.',
   flyHintTotalMode:
     'Keeps firing while the remaining ${remaining} can fund another ${perFiring} firing — ≈ up to {estimate} firing(s){caps}.',
   flyHintCapsWithTurns: ' · each firing: up to ${perFiring} and {maxTurns} turns',
@@ -3395,6 +3439,29 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     giveBackWhyFailed: 'משהו השתבש בבדיקה. אפשר לטעון מחדש ולנסות שוב.',
     giveBackRange: 'אפשר לבחור 1 עד 100 טיסות, ו-2 עד 25 דולר.',
     giveBackWhyStart: 'המשימה נתבעה, אבל הטיסה לא התחילה. אפשר ללחוץ על המשך כדי לנסות שוב.',
+    autonomyTitle: 'מה AUTOPILOT היה עונה',
+    autonomyIntro: 'כשפרויקט מציע משימה, AUTOPILOT יכול לומר מה היה עונה ולמה. ההחלטה שלכם.',
+    autonomyConsent:
+      'זה מקובל עליי: בלחיצה על הכפתור, הטקסט של ההצעות שמחכות נשלח ל-Claude על החשבון שלי, עד {calls} שאלות ובערך ${usd} ב-24 שעות. זו המלצה בלבד: היא לא מאשרת, דוחה, משנה או מתחילה שום דבר. מחיקה, פרסום, מיזוג, התקנה, סודות, הרשאות וכסף נשארים תמיד אצלי.',
+    autonomyOn: 'הפעלה',
+    autonomyOff: 'כיבוי',
+    autonomyAsk: 'המלצה על מה שמחכה',
+    autonomyBusy: 'רגע…',
+    autonomyUnreadable: 'אי אפשר לקרוא את רישום השאלות, ולכן שום דבר לא נשאל.',
+    autonomyUsed: 'ב-24 השעות האחרונות: {calls} מתוך {max} שאלות, ${usd} מתוך ${cap}.',
+    autonomyLeft: 'מחכות בלי המלצה: {n}.',
+    autonomyScore:
+      '{agreed} מתוך {answered} תאמו את התשובה שלכם. המליץ לאשר ודחיתם: {wrongApprovals}. נשארו להחלטתכם ולא נספרו: {left}.',
+    autonomyScoreNone: 'עוד אין מה להשוות לתשובות שלכם.',
+    autonomyApprove: 'לאשר',
+    autonomyDefer: 'לא עכשיו',
+    autonomyLeave: 'להחלטתכם',
+    autonomyWhyPerson: 'רק אדם יכול להכריע כאן.',
+    autonomyWhyGuarded: 'מוזכרים כאן מחיקה, פרסום, מיזוג, התקנה, סודות, הרשאות או כסף.',
+    autonomyWhyNoAnswer: 'לא התקבלה תשובה שאפשר להשתמש בה.',
+    autonomyStopCap: 'המגבלה ל-24 שעות מוצתה.',
+    autonomyStopAnswer: 'לא הגיעה תשובה מ-Claude, ולכן זה נעצר.',
+    autonomyStopBusy: 'חלון אחר שואל עכשיו. אפשר לנסות שוב בעוד דקה.',
     settingsNav: 'תצוגה ונגישות',
     settingsTip: 'הגדרות תצוגה ונגישות',
     prefText: 'גודל טקסט',
@@ -3706,6 +3773,21 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     usagePaceRoom: 'בקצב הזה ינוצלו עד האיפוס כ-{pct}% מהמכסה: אפשר לטוס עוד.',
     usagePaceAhead: 'בקצב הזה המכסה תיגמר לפני האיפוס: {time}.',
     usagePaceNearlyOut: 'נשארה פחות מעשירית: עדיף לא לטוס לפני האיפוס.',
+    usagePaceLanes: 'הצעה: לשנות את "נתיבים" ל-{lanes}.',
+    usagePaceModel: 'הצעה: מודל זול יותר, {model}.',
+    usagePaceSmall: 'אם משהו קטן לא יכול לחכות: נתיב אחד, על {model}.',
+    ownRulesFollow: 'לפעול גם לפי הכללים האישיים שלי ב-Claude',
+    ownRulesOn:
+      'טיסה כאן קוראת גם את קובצי הכללים שלכם, מהתיקייה \u2066.claude\u2069 שבתיקיית הבית. הם מנצלים חלק מכל שיחה.',
+    ownRulesOff:
+      'טיסה לא תדע מה קובצי הכללים שלכם אוסרים. כללי ההרשאות בהגדרות Claude שלכם עדיין תקפים.',
+    ownRulesOutOfReach:
+      'קובצי הכללים האישיים שלכם ב-Claude לא מגיעים לטיסה בתיקייה הזו. כתבו מה אסור לה לעשות בקובץ \u2066CLAUDE.md\u2069 של הפרויקט. כללי ההרשאות בהגדרות Claude שלכם עדיין תקפים.',
+    ownRulesProjectLeavesOut:
+      'ההגדרות של הפרויקט הזה משמיטות חלק מקובצי הכללים, ואולי גם את שלכם (\u2066claudeMdExcludes\u2069 בקובץ \u2066.claude/settings.json\u2069).',
+    ownRulesOtherEngine:
+      'נתיב שטס על Codex או Gemini לא מכיר את קובצי הכללים שלכם ב-Claude, וגם לא את כללי ההרשאות שבהגדרות Claude שלכם.',
+    ownRulesNotKept: 'הבחירה לא נשמרה: לוח הבקרה לא ענה. נסו שוב.',
     usageWindowFiveHour: 'מגבלת 5 השעות',
     usageWindowWeek: 'המגבלה השבועית',
     usageWindowOther: 'המגבלה "{name}"',
@@ -3717,6 +3799,8 @@ export const STRINGS: Readonly<Record<LocaleName, Readonly<Record<StringKey, str
     flightProgressEta: ' · הערכת סיום ~{eta}',
     flightProgressFinishingUp: ' · לקראת סיום',
     flyHintFixedMode: 'הפעלות: {count} × ${perFiring} כל אחת — מוציא עד ${ceiling} בסך הכול{caps}.',
+    flyHintLanesMode:
+      'נתיבים: {lanes} × הפעלות: {count} × ${perFiring} כל אחת — מוציא עד ${ceiling} בסך הכול{caps}.',
     flyHintTotalMode:
       'ממשיך להפעיל כל עוד היתרה, ${remaining}, מספיקה להפעלה נוספת של ${perFiring} — הפעלות: עד כ-{estimate}{caps}.',
     flyHintCapsWithTurns: ' · כל הפעלה: עד ${perFiring} ו-{maxTurns} תורות',

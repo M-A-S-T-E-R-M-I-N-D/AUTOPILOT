@@ -2,10 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /** A stand-in for ComfyUI: the four addresses the card uses, and a picture that
- *  depends on `mode`. No part of ComfyUI is used. */
+ *  depends on `mode`. It checks a flow against the real nodes' own words
+ *  (`comfyui-nodes.mjs`), and has the quiet-corner nodes unless the mode is
+ *  `noaddon`. No part of ComfyUI is used. */
 
 import { createServer } from 'node:http';
 import { pngBytes } from '../scripts/lib/png.mjs';
+import { refusalOf } from './comfyui-nodes.mjs';
 
 const COLOURS = {
   good: (x, y) => [(x * 3) % 256, (y * 5) % 256, (x + y) % 256],
@@ -76,6 +79,8 @@ export async function startFake(mode) {
     sent.push(JSON.parse(text));
     if (mode === 'dies') return request.socket.destroy();
     if (REFUSALS[mode]) return json(400, { node_errors: { 70: { errors: [REFUSALS[mode]] } } });
+    const refused = refusalOf(sent.at(-1).prompt, mode !== 'noaddon');
+    if (refused) return json(400, refused);
     asks = 0;
     return json(200, { prompt_id: sent.at(-1).prompt_id });
   });

@@ -131,7 +131,7 @@ for flying untrusted targets, or on a shared machine, or unattended.
    flown: no lane routes to Codex.
    _Honest scope:_ a textual guard — it blocks the observed escape class (absolute-path
    `cd` / `git -C` / reads outside) and the named destructive-git shapes, but cannot
-   statically resolve every relative-path dance or git invocation; the detection audit
+   statically resolve every path (a variable, a link, a script) or git invocation; the detection audit
    (1) remains the backstop. One known gap: a call operator in front of a quoted command
    word (`& 'git' push --force`) is still not recognized as git (THREAT-MODEL.md T1).
 3. **Process/OS sandbox — platform-gated.** Claude Code's native Bash sandbox runs on

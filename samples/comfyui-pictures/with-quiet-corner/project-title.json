@@ -1,0 +1,192 @@
+{
+  "title": "A title picture for the project Paper Harbour",
+  "ingredients": [
+    {
+      "name": "flux-2-klein-4b.safetensors",
+      "licence": "Apache-2.0",
+      "from": "https://huggingface.co/Comfy-Org/flux2-klein-4B"
+    },
+    {
+      "name": "qwen_3_4b_fp4_flux2.safetensors",
+      "licence": "Apache-2.0",
+      "from": "https://huggingface.co/Comfy-Org/flux2-klein-4B"
+    },
+    {
+      "name": "flux2-vae.safetensors",
+      "licence": "Apache-2.0",
+      "from": "https://huggingface.co/Comfy-Org/flux2-klein-4B"
+    }
+  ],
+  "flow": {
+    "9": {
+      "class_type": "SaveImage",
+      "inputs": {
+        "images": ["87", 0]
+      }
+    },
+    "61": {
+      "class_type": "KSamplerSelect",
+      "inputs": {
+        "sampler_name": "euler"
+      }
+    },
+    "62": {
+      "class_type": "Flux2Scheduler",
+      "inputs": {
+        "steps": 4,
+        "width": 1280,
+        "height": 640
+      }
+    },
+    "63": {
+      "class_type": "CFGGuider",
+      "inputs": {
+        "model": ["70", 0],
+        "positive": ["74", 0],
+        "negative": ["76", 0],
+        "cfg": 1
+      }
+    },
+    "64": {
+      "class_type": "SamplerCustomAdvanced",
+      "inputs": {
+        "noise": ["73", 0],
+        "guider": ["63", 0],
+        "sampler": ["61", 0],
+        "sigmas": ["62", 0],
+        "latent_image": ["66", 0]
+      }
+    },
+    "65": {
+      "class_type": "VAEDecode",
+      "inputs": {
+        "samples": ["64", 0],
+        "vae": ["72", 0]
+      }
+    },
+    "66": {
+      "class_type": "EmptyFlux2LatentImage",
+      "inputs": {
+        "width": 1280,
+        "height": 640,
+        "batch_size": 1
+      }
+    },
+    "70": {
+      "class_type": "UNETLoader",
+      "inputs": {
+        "unet_name": "flux-2-klein-4b.safetensors",
+        "weight_dtype": "default"
+      }
+    },
+    "71": {
+      "class_type": "CLIPLoader",
+      "inputs": {
+        "clip_name": "qwen_3_4b_fp4_flux2.safetensors",
+        "type": "flux2",
+        "device": "default"
+      }
+    },
+    "72": {
+      "class_type": "VAELoader",
+      "inputs": {
+        "vae_name": "flux2-vae.safetensors"
+      }
+    },
+    "73": {
+      "class_type": "RandomNoise",
+      "inputs": {
+        "noise_seed": 1337
+      }
+    },
+    "74": {
+      "class_type": "CLIPTextEncode",
+      "inputs": {
+        "text": "A calm hand-drawn illustration of a small harbour at dawn, a few paper boats on still water at the lower right, low hills far away, a wide empty sky, soft muted colours, flat gouache painting",
+        "clip": ["71", 0]
+      }
+    },
+    "76": {
+      "class_type": "ConditioningZeroOut",
+      "inputs": {
+        "conditioning": ["74", 0]
+      }
+    },
+    "80": {
+      "class_type": "QuietCornerFindArea",
+      "inputs": {
+        "image": ["65", 0],
+        "box_width": 45,
+        "box_height": 20,
+        "margin": 8
+      }
+    },
+    "81": {
+      "class_type": "QuietCornerTextColour",
+      "inputs": {
+        "image": ["65", 0],
+        "mask": ["80", 1],
+        "target": "4.5 (normal text)",
+        "brand_colours": ""
+      }
+    },
+    "82": {
+      "class_type": "QuietCornerAddScrim",
+      "inputs": {
+        "image": ["65", 0],
+        "mask": ["80", 1],
+        "text_colour": ["81", 0],
+        "target": "4.5 (normal text)",
+        "soft_edge": 12
+      }
+    },
+    "83": {
+      "class_type": "EmptyImage",
+      "inputs": {
+        "width": ["80", 5],
+        "height": ["80", 6],
+        "batch_size": 1,
+        "color": 0
+      }
+    },
+    "84": {
+      "class_type": "TextOverlay",
+      "inputs": {
+        "images": ["83", 0],
+        "text": "Paper Harbour",
+        "font_size": 50,
+        "color": "#ffffff",
+        "position": "top",
+        "align": "left",
+        "outline": false
+      }
+    },
+    "85": {
+      "class_type": "ImageToMask",
+      "inputs": {
+        "image": ["84", 0],
+        "channel": "red"
+      }
+    },
+    "86": {
+      "class_type": "EmptyImage",
+      "inputs": {
+        "width": ["80", 5],
+        "height": ["80", 6],
+        "batch_size": 1,
+        "color": ["81", 1]
+      }
+    },
+    "87": {
+      "class_type": "ImageCompositeMasked",
+      "inputs": {
+        "destination": ["82", 0],
+        "source": ["86", 0],
+        "x": ["80", 3],
+        "y": ["80", 4],
+        "resize_source": false,
+        "mask": ["85", 0]
+      }
+    }
+  }
+}

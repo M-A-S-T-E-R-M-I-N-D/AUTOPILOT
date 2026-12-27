@@ -731,10 +731,10 @@ const PANELS_GZIP_BUDGET = 78 * 1024;
 // ap-muto3qmm-0): those few days were spent — measured 90077B raw against
 // the 90112B line, 35 bytes of headroom — so both lines move back to the
 // headroom the introduction gave them (8227B raw, 2944B gzip at 26752B).
-// Then raw 96->102KB and gzip 29->31KB (2026-12-24): the lines about the Claude
-// account and the Hebrew of the newcomer repairs. Measured 101999B raw against
-// the 98304B line; still fetched only for a non-English locale.
-const LOCALES_RAW_BUDGET = 102 * 1024;
+// Then raw 96->104KB and gzip 29->31KB (2026-12-24): the week-pace line, the
+// recommendations panel and the Hebrew of the newcomer repairs. Estimated about
+// 1.7KB raw over the old line; still fetched only for a non-English locale.
+const LOCALES_RAW_BUDGET = 104 * 1024;
 const LOCALES_GZIP_BUDGET = 31 * 1024;
 // THE WHAT'S NEW CHUNK (2026-09-24): /whats-new.js carries the once-per-
 // version message and its own English and Hebrew strings, so neither

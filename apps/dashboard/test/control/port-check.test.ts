@@ -61,7 +61,7 @@ describe('portTakenLines', () => {
   it('names the program and shows how to choose another port in each shell', () => {
     const text = portTakenLines(4317, { kind: 'other', pid: 4242 }).join('\n');
     expect(text).toContain('Port 4317 is already used by another program (process 4242)');
-    expect(text).toContain("$env:AUTOPILOT_DASHBOARD_PORT='4318'; pnpm dashboard:start");
+    expect(text).toContain("$env:AUTOPILOT_DASHBOARD_PORT='4318'; pnpm.cmd dashboard:start");
     expect(text).toContain('set AUTOPILOT_DASHBOARD_PORT=4318&& pnpm dashboard:start');
     expect(text).toContain('  AUTOPILOT_DASHBOARD_PORT=4318 pnpm dashboard:start');
   });

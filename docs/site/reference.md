@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # Reference
 
-Every command and every setting. This page is made from the code, so it matches version {{version}}.
+Every command and every setting. This page is made from the code, so it matches the version it came with.
 
 You need very little of it. The dashboard can do almost everything, and every setting has a working default.
 
@@ -45,7 +45,7 @@ Settings are environment variables. Set them in the terminal before you start th
 
 ```powershell
 $env:AUTOPILOT_MAX_CONCURRENT_FLIGHTS = '1'
-pnpm dashboard:restart
+pnpm.cmd dashboard:restart
 ```
 
 In bash or zsh:

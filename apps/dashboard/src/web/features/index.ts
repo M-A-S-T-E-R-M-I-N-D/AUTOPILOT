@@ -6,6 +6,7 @@
 import { activityHeatmapJs } from './activity-heatmap.js';
 import { activityJs } from './activity.js';
 import { askSheetJs } from './ask-sheet.js';
+import { autonomyJs } from './autonomy.js';
 import { backlogJs } from './backlog.js';
 import { busyJs } from './busy.js';
 import { ciStatusJs } from './ci-status.js';
@@ -34,6 +35,7 @@ import { mirrorPassJs } from './mirror-pass.js';
 import { notificationsJs } from './notifications.js';
 import { officeMapJs } from './office-map.js';
 import { onboardingJs } from './onboarding.js';
+import { ownRulesJs } from './own-rules.js';
 import { pipelineJs } from './pipeline.js';
 import { poolClientJs } from './pool-client.js';
 import { popoversJs } from './popovers.js';
@@ -61,6 +63,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   activityHeatmapJs,
   activityJs,
   askSheetJs,
+  autonomyJs,
   backlogJs,
   busyJs,
   ciStatusJs,
@@ -89,6 +92,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   notificationsJs,
   officeMapJs,
   onboardingJs,
+  ownRulesJs,
   pipelineJs,
   poolClientJs,
   popoversJs,
@@ -124,6 +128,7 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   'activity-heatmap': activityHeatmapJs,
   activity: activityJs,
   'ask-sheet': askSheetJs,
+  autonomy: autonomyJs,
   backlog: backlogJs,
   busy: busyJs,
   'ci-status': ciStatusJs,
@@ -152,6 +157,7 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   notifications: notificationsJs,
   'office-map': officeMapJs,
   onboarding: onboardingJs,
+  'own-rules': ownRulesJs,
   pipeline: pipelineJs,
   'pool-client': poolClientJs,
   popovers: popoversJs,

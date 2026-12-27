@@ -56,7 +56,8 @@ export const idleFlight = {
   pid: null,
   paused: false,
   queued: false,
-  maxTurnsPerFiring: 40,
+  // The program's own limit (`FLY_MAX_TURNS`); a test keeps the two equal.
+  maxTurnsPerFiring: 120,
   flights: [],
 };
 const liveFlight = {

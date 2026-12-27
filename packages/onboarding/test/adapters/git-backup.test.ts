@@ -283,8 +283,22 @@ describe('GitBackup', () => {
     mockGitResult(null, '');
     await expect(new GitBackup('/repo').initRepo()).resolves.toBeUndefined();
     expect(callArgs(0)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', 'init']);
+    const named = ['symbolic-ref', 'HEAD', 'refs/heads/main'];
+    expect(callArgs(1)).toEqual([...BACKUP_GIT_PINS, '-C', '/repo', ...named]);
 
-    mockGitResult(Object.assign(new Error('fail'), { code: 128 }), '  fatal: not a git repo  \n');
+    mockGitSequence([
+      [null, ''],
+      [Object.assign(new Error('fail'), { code: 128 }), '  fatal: no HEAD  \n'],
+    ]);
+    await expect(new GitBackup('/repo').initRepo()).rejects.toThrow(
+      'git init failed: fatal: no HEAD',
+    );
+
+    // Only `init` fails here: its own failure has to stop it, not that of the next command.
+    mockGitSequence([
+      [Object.assign(new Error('fail'), { code: 128 }), '  fatal: not a git repo  \n'],
+      [null, ''],
+    ]);
     await expect(new GitBackup('/repo').initRepo()).rejects.toThrow(
       'git init failed: fatal: not a git repo',
     );

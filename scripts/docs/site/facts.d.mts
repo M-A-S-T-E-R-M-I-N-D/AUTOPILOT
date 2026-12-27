@@ -20,10 +20,14 @@ export interface FactSources {
     readonly MODEL_CATALOGUE: readonly { readonly id: string; readonly label: string }[];
   };
   readonly routing: {
-    readonly DEFAULT_OPUS_ONE_IN: number;
-    readonly ESCALATION_SPLIT: readonly string[];
-    resolvePrimaryModelForTier(tier: 'mechanical', env: Record<string, never>): string;
     firingBudgetForModel(baseUsd: number, model: string, isFixed: boolean): number;
+  };
+  readonly scoreboard: {
+    readonly TIER_CANDIDATES: Readonly<
+      Record<'mechanical' | 'default' | 'escalated', readonly string[]>
+    >;
+    readonly MIN_ARM_FIRINGS: number;
+    readonly WATCH_ONE_IN: number;
   };
   readonly proof: {
     readonly GUARD_PROOF_CAPS: { readonly maxTurns?: number | undefined; readonly maxBudgetUsd?: number | undefined };
