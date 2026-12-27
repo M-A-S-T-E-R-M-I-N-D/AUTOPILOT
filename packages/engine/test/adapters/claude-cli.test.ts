@@ -367,8 +367,7 @@ describe('applyInvokeCaps — FINISH-LINE EXTENSION per-invocation overrides', (
 
   it('overrides only maxTurns when caps carries just that field', () => {
     const result = applyInvokeCaps(DEFAULT_ENGINE_CONFIG, { maxTurns: 5 });
-    expect(result.maxTurns).toBe(5);
-    expect(result.maxBudgetUsd).toBe(DEFAULT_ENGINE_CONFIG.maxBudgetUsd);
+    expect(result).toEqual({ ...DEFAULT_ENGINE_CONFIG, maxTurns: 5 });
   });
 
   it('overrides only maxBudgetUsd when caps carries just that field', () => {
@@ -381,6 +380,11 @@ describe('applyInvokeCaps — FINISH-LINE EXTENSION per-invocation overrides', (
     const result = applyInvokeCaps(DEFAULT_ENGINE_CONFIG, { maxTurns: 3, maxBudgetUsd: 1 });
     expect(result.maxTurns).toBe(3);
     expect(result.maxBudgetUsd).toBe(1);
+  });
+
+  it('overrides the effort of the flight with the one of this call', () => {
+    const result = applyInvokeCaps(DEFAULT_ENGINE_CONFIG, { effort: 'low' });
+    expect(result).toEqual({ ...DEFAULT_ENGINE_CONFIG, effort: 'low' });
   });
 
   it('leaves the config unchanged when caps is an empty object', () => {
@@ -614,6 +618,16 @@ describe('operator-config isolation (2026-10-05: a firing inherited the whole ~/
     const sources = args[args.indexOf('--setting-sources') + 1]?.split(',');
     expect(sources).toEqual(['project']);
     expect(sources).not.toContain('local');
+  });
+
+  it('a call that needs no repo context can load no source at all', () => {
+    // Measured on Claude Code 2.1.357: in a folder under the home folder, the
+    // project source also loads the operator's own ~/.claude rules (19,000
+    // tokens here), so one short question cost $0.16 where it needs $0.01.
+    const alone = { ...DEFAULT_ENGINE_CONFIG, loadsProjectSource: false };
+    const args = buildClaudeArgs('opus', 'p', alone, '/work/sbx', 'json');
+    const at = args.indexOf('--setting-sources');
+    expect(args.slice(at, at + 3)).toEqual(['--setting-sources', '', '--strict-mcp-config']);
   });
 
   it('never passes --bare: it skips the hooks --settings defines, the containment guard included', () => {

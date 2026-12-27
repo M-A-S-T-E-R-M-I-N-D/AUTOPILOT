@@ -11,9 +11,10 @@
  * own note about it: what it measured, and the licences.
  *
  * The files come out of a folder an agent worked in. Only listed sound and
- * picture types are taken, no link is followed out of the lane, and size and
- * number are capped. The person's answer is kept here too; it counts nowhere
- * else, so easy green pieces cannot make the flight record look better.
+ * picture types are taken, a picture must also be one by its first bytes, no
+ * link is followed out of the lane, and size and number are capped. The person's
+ * answer is kept here too; it counts nowhere else, so easy green pieces cannot
+ * make the flight record look better.
  *
  * "Start over" begins the firing numbers again, so a piece has an id of its own
  * and a new one never lands on an old one. Removing a project from the
@@ -22,7 +23,6 @@
 
 import { createHash } from 'node:crypto';
 import {
-  copyFileSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -44,8 +44,21 @@ const MEDIA: Readonly<Record<string, string>> = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
 };
+const PNG_START = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const JPEG_START = Buffer.from([0xff, 0xd8, 0xff]);
+const startsWith = (bytes: Buffer, start: Buffer): boolean =>
+  bytes.subarray(0, start.length).equals(start);
+/** How a picture begins. A name is only what the agent's work calls it. */
+const PICTURE_STARTS: Readonly<Record<string, (bytes: Buffer) => boolean>> = {
+  'image/png': (bytes) => startsWith(bytes, PNG_START),
+  'image/jpeg': (bytes) => startsWith(bytes, JPEG_START),
+  'image/webp': (bytes) =>
+    bytes.toString('latin1', 0, 4) === 'RIFF' && bytes.toString('latin1', 8, 12) === 'WEBP',
+};
 const MAX_FILES = 8;
 const MAX_FIRING_BYTES = 100 * 1024 * 1024;
+/** One picture is shown whole, in the page. A long sound may be larger. */
+const MAX_PICTURE_BYTES = 40 * 1024 * 1024;
 const MAX_NOTE_BYTES = 4 * 1024;
 /** Pieces without a "keep" beyond this many leave, the oldest first. */
 const MAX_UNDECIDED = 30;
@@ -109,12 +122,18 @@ function insideFile(root: string, path: string): { bytes: number; modified: numb
   }
 }
 
-const hashOf = (path: string): string =>
-  createHash('sha256').update(readFileSync(path)).digest('hex');
+const hashOf = (bytes: Buffer): string => createHash('sha256').update(bytes).digest('hex');
+
+const pictureStart = (name: string): ((bytes: Buffer) => boolean) | undefined =>
+  PICTURE_STARTS[mediaTypeOf(name) ?? ''];
+const largestOf = (name: string): number =>
+  pictureStart(name) === undefined ? MAX_FIRING_BYTES : MAX_PICTURE_BYTES;
 
 interface MadeFile {
   readonly path: string;
   readonly sha256: string;
+  /** What was looked at is what is kept: the file may change in between. */
+  readonly bytes: Buffer;
 }
 
 /** The files `show` (such as `out/*.wav`) names that this firing made. A check
@@ -139,11 +158,13 @@ function madeFiles(
     .flatMap((name): readonly MadeFile[] => {
       const path = join(folder, name);
       const file = insideFile(root, path);
-      if (!file || file.modified < since - CLOCK_SLACK_MS || file.bytes > room) return [];
-      const sha256 = hashOf(path);
-      if (shelved.has(sha256)) return [];
-      room -= file.bytes;
-      return [{ path, sha256 }];
+      if (!file || file.modified < since - CLOCK_SLACK_MS) return [];
+      if (file.bytes > Math.min(room, largestOf(name))) return [];
+      const bytes = readFileSync(path);
+      const sha256 = hashOf(bytes);
+      if (pictureStart(name)?.(bytes) === false || shelved.has(sha256)) return [];
+      room -= bytes.length;
+      return [{ path, sha256, bytes }];
     })
     .slice(0, MAX_FILES);
 }
@@ -176,7 +197,7 @@ export function putOnShelf(
   if (folder === null || files.length === 0) return null;
   mkdirSync(dirname(folder), { recursive: true });
   mkdirSync(folder); // fails when it is there: a piece is never written over
-  for (const { path } of files) copyFileSync(path, join(folder, basename(path)));
+  for (const { path, bytes } of files) writeFileSync(join(folder, basename(path)), bytes);
   const { since: _since, ...facts } = made;
   const piece: ShelfPiece = {
     id,

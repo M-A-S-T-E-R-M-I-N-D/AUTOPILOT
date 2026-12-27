@@ -5939,6 +5939,7 @@ ${contextRailHtml(project)}
       <p class="fly-hint" id="fly-hint"></p>
       <p class="fly-result" id="fly-result" role="status" dir="auto" hidden></p>
       <p class="fly-usage" id="usage-limit" dir="auto" hidden></p>
+      <div class="fly-usage" id="own-rules" dir="auto" hidden></div>
       <div class="fly-why" id="fly-why" hidden>
         <p class="fly-why-title" data-i18n="luckyWhyTitle">Why this size</p>
         <ul class="fly-why-list" id="fly-why-list"></ul>

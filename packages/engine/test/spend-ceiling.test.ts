@@ -88,6 +88,7 @@ describe('capsWithinCeiling', () => {
 
   it('keeps a cap that is already lower', () => {
     expect(capsWithinCeiling({ ...held, maxBudgetUsd: 5 }, 0)).toEqual({ maxBudgetUsd: 5 });
+    expect(capsWithinCeiling({ ...held, sessionBudgetUsd: 5 }, 0)).toEqual({ maxBudgetUsd: 5 });
   });
 });
 
@@ -114,7 +115,7 @@ describe('chargedUsd', () => {
 describe('a firing under a ceiling', () => {
   it('starts within it, and its extension gets only what the session left', async () => {
     const { caps, outcome } = await fly([answered({ costUsd: 6 }), answered({ costUsd: 3 })], held);
-    expect(caps[0]).toEqual({ maxBudgetUsd: 10 });
+    expect(caps[0]).toEqual({ maxBudgetUsd: 10, effort: config.effort });
     expect(caps[1]?.maxBudgetUsd).toBe(4);
     expect(outcome.chargedUsd).toBe(9);
   });
@@ -130,7 +131,9 @@ describe('a firing under a ceiling', () => {
     const paid = await fly([answered({ ...dry, costUsd: 9.5 })], held);
     expect(paid.caps).toHaveLength(1);
     const free = await fly([answered({ ...dry, costUsd: 0 }), answered({ costUsd: 9.5 })], held);
-    expect(free.caps).toEqual([{ maxBudgetUsd: 10 }, { maxBudgetUsd: 10 }]);
+    expect(free.caps.map((given) => given?.maxBudgetUsd)).toEqual([10, 10]);
+    // The second session is the fallback, not an extension of the first.
+    expect(free.outcome.record.quotaFallback).toBe(true);
   });
 
   it('still gets an extension when exactly the smallest useful amount is left', async () => {
@@ -161,7 +164,7 @@ describe('a firing under a ceiling', () => {
 
   it('changes nothing for a flight without a ceiling', async () => {
     const { caps, outcome } = await fly([answered({ costUsd: 9.5 }), answered()], config);
-    expect(caps[0]).toBeUndefined();
+    expect(caps[0]).toEqual({ effort: config.effort });
     expect(caps[1]?.maxBudgetUsd).toBe(14);
     expect(outcome).not.toHaveProperty('chargedUsd');
   });

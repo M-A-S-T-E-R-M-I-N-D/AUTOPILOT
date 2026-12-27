@@ -59,6 +59,14 @@ describe('weekPace', () => {
     expect(weekPace([], RESET)).toBeNull();
   });
 
+  it('sees no room while a window that stops everything is used up', () => {
+    const fresh = week(0.5, 0.2);
+    const used = { ...fresh, window: 'five_hour', refused: true };
+    expect(weekPace([used, fresh], fresh.readAt)).toBeNull();
+    const oneModel = { ...used, window: 'seven_day_opus' };
+    expect(weekPace([oneModel, fresh], fresh.readAt)?.advice).toBe('room');
+  });
+
   it('says nothing when the reset cannot belong to this week', () => {
     expect(paceOf(week(-0.5, 0.2))).toBeNull();
     expect(paceOf(week(1.1, 0.2))).toBeNull();

@@ -15,6 +15,10 @@
 
 export type Words = readonly string[];
 
+/** One command, with the files its redirects name; or the start and the end of
+ *  a `( … )` or `$( … )`, behind which a `cd` in it no longer counts. */
+export type ShellStep = 'open' | 'close' | { readonly words: Words; readonly files: Words };
+
 /** PowerShell escapes with a backtick, and a backslash there is only a backslash. */
 export type Dialect = 'bash' | 'powershell';
 
@@ -92,7 +96,7 @@ function lastLinesOf(text: string): Map<string, number> {
 }
 
 class ShellReader {
-  readonly commands: Words[] = [];
+  readonly steps: ShellStep[] = [];
   private at = 0;
   private heredocs: Heredoc[] = [];
   /** Where each line that could close a heredoc stands last in the text. */
@@ -112,6 +116,7 @@ class ShellReader {
   readCommands(end: ')' | '`' | null, depth: number): void {
     if (depth > MAX_SHELL_DEPTH) throw new ShellTooDeepError();
     let words: string[] = [];
+    let files: string[] = [];
     let word: string | null = null;
     let redirect: Redirect = null;
     let hereString: string | null = null;
@@ -121,6 +126,7 @@ class ShellReader {
     const endWord = (): void => {
       if (word === null) return;
       if (redirect === null) words.push(word);
+      if (redirect === 'file') files.push(word);
       if (redirect === 'text') hereString = word;
       redirect = null;
       word = null;
@@ -128,8 +134,8 @@ class ShellReader {
     const endCommand = (isPipe = false): void => {
       endWord();
       redirect = null;
+      if (words.length + files.length > 0) this.steps.push({ words, files });
       if (words.length > 0) {
-        this.commands.push(words);
         if ((hereString ?? piped) !== null && this.reading.runsInput(words)) {
           if (hereString !== null) this.readNested(hereString, null, depth);
           if (piped !== null) this.readNested(printedText(piped), null, depth);
@@ -138,6 +144,7 @@ class ShellReader {
       }
       hereString = null;
       words = [];
+      files = [];
     };
     while (this.at < this.text.length) {
       const c = this.text[this.at]!;
@@ -153,6 +160,7 @@ class ShellReader {
         this.at += 1;
       } else if (';|&()'.includes(c)) {
         endCommand(c === '|');
+        if (c === '(' || c === ')') this.steps.push(c === '(' ? 'open' : 'close');
         this.at += 1;
       } else if (c === '{' && this.text[this.at + 1] === '}') {
         // `xargs -I {}`: a placeholder.
@@ -228,7 +236,9 @@ class ShellReader {
   private readSubstitution(depth: number): string {
     const isBacktick = this.text[this.at] === '`';
     this.at += isBacktick ? 1 : 2;
+    this.steps.push('open');
     this.readCommands(isBacktick ? '`' : ')', depth + 1);
+    this.steps.push('close');
     return '$()';
   }
 
@@ -356,13 +366,20 @@ class ShellReader {
     if (as === null) reader.readCommands(null, 0);
     else while (reader.at < text.length) reader.readLive(0);
     // One by one: as arguments, a long list is more than the stack holds.
-    for (const command of reader.commands) this.commands.push(command);
+    for (const step of reader.steps) this.steps.push(step);
   }
+}
+
+/** Every command in `text` in the order it is read, with its files and its scopes. */
+export function shellSteps(text: string, reading: ShellReading): readonly ShellStep[] {
+  const reader = new ShellReader(text, reading);
+  reader.readCommands(null, 0);
+  return reader.steps;
 }
 
 /** Every command in `text`, the ones inside substitutions included. */
 export function shellCommands(text: string, reading: ShellReading): readonly Words[] {
-  const reader = new ShellReader(text, reading);
-  reader.readCommands(null, 0);
-  return reader.commands;
+  return shellSteps(text, reading).flatMap((step) =>
+    typeof step === 'string' || step.words.length === 0 ? [] : [step.words],
+  );
 }

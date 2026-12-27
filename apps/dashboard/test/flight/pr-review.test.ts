@@ -136,6 +136,9 @@ const BENIGN_FLIGHT = new Set([
   // Pure arithmetic on the weekly window: the words of the usage line. No flight
   // reads it, so weakening it changes what the page SHOWS, never what is spent.
   'usage-pace.ts',
+  // Pure too: one step in lanes or model, in words, for that line and for one line
+  // of a flight's log. Nothing acts on it; pace-suggestion.test.ts pins fly.ts.
+  'pace-suggestion.ts',
   // Read-only: the workshops in samples/, from their cards, for the first-run
   // list. What a click copies is planned by sample-project.ts.
   'sample-workshops.ts',

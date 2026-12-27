@@ -9,7 +9,7 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-/** ComfyUI is the reason, not the recipe: missing, stopped, or without a model. */
+/** ComfyUI is the reason, not the recipe: missing, stopped, or without a model or node. */
 export class ToolProblem extends Error {}
 
 /** ComfyUI's own port, then the one its desktop app takes. */
@@ -62,9 +62,15 @@ export async function findComfyUi(asked = process.env.COMFYUI_URL) {
   );
 }
 
-/** Why ComfyUI refused a flow. A model it does not have is not the recipe's fault. */
+/** Why ComfyUI refused a flow. A model or a node it does not have is not the
+ *  recipe's fault: only nodes that this card knows are ever sent. */
 async function refusal(response) {
   const said = await response.json().catch(() => null);
+  if (said?.error?.type === 'missing_node_type')
+    return new ToolProblem(
+      `ComfyUI does not have a node of this recipe: ${brief(said.error.message)} An add-on ` +
+        'must be loaded when ComfyUI starts, and an old ComfyUI lacks newer nodes',
+    );
   const errors = Object.values(said?.node_errors ?? {}).flatMap((node) => node.errors ?? []);
   const absent = errors.find(
     ({ type, details }) => type === 'value_not_in_list' && /\.safetensors/.test(details ?? ''),

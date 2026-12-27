@@ -29,6 +29,9 @@ const rowsOf = (rows) => rows.map((row) => `| ${row.join(' | ')} |`).join('\n');
 /** @param {number} value */
 const usd = (value) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
+/** @param {readonly string[]} models */
+const oneOf = (models) => `${models.slice(0, -1).join(', ')} or ${models.at(-1)}`;
+
 /** The pages promise a cap, so a cap somebody removed must not read as a number.
  * @param {number | undefined} cap */
 function capOf(cap) {
@@ -59,7 +62,7 @@ function flyBarDefaults(shellSource) {
  * @param {import('./facts.mjs').FactSources} sources
  * @returns {Record<string, string>}
  */
-export function makeFacts({ pkg, engine, routing, proof, preflight, runner, shellSource, cliSource, code }) {
+export function makeFacts({ pkg, engine, routing, scoreboard, proof, preflight, runner, shellSource, cliSource, code }) {
   const bar = flyBarDefaults(shellSource);
   // The session keeps to the typed amount on every model; only the one
   // extension that saves unfinished work is scaled by the model's price.
@@ -67,7 +70,6 @@ export function makeFacts({ pkg, engine, routing, proof, preflight, runner, shel
     const maxBudgetUsd = routing.firingBudgetForModel(bar.budget, model, false);
     return usd(bar.budget + engine.finishLineCaps({ maxTurns: 0, maxBudgetUsd }).maxBudgetUsd);
   };
-  const oneIn = routing.DEFAULT_OPUS_ONE_IN;
   return {
     ...referenceFacts({
       scripts: pkg.scripts,
@@ -86,13 +88,15 @@ export function makeFacts({ pkg, engine, routing, proof, preflight, runner, shel
     proofBudget: usd(capOf(proof.GUARD_PROOF_CAPS.maxBudgetUsd)),
     refusals: refusals(engine.GUARD_DENIAL_KINDS),
     routes: rowsOf([
-      ['Routine upkeep', routing.resolvePrimaryModelForTier('mechanical', {})],
-      ['Most tasks', `sonnet, and opus for one task in ${oneIn}`],
+      ['Routine upkeep', oneOf(scoreboard.TIER_CANDIDATES.mechanical)],
+      ['Most tasks', oneOf(scoreboard.TIER_CANDIDATES.default)],
       [
         'Architecture, security reviews and tasks that are stuck',
-        `${routing.ESCALATION_SPLIT.join(' or ')}, half each`,
+        oneOf(scoreboard.TIER_CANDIDATES.escalated),
       ],
     ]),
+    tryFirings: String(scoreboard.MIN_ARM_FIRINGS),
+    watchOneIn: String(scoreboard.WATCH_ONE_IN),
     caps: rowsOf(engine.MODEL_FAMILIES.map((family) => [family, cap(family)])),
     models: rowsOf(
       engine.MODEL_CATALOGUE.map((model) => [model.label, `\`${model.id}\``]),

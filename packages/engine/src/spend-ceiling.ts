@@ -11,15 +11,21 @@
 import type { EngineConfig } from './config.js';
 import type { InvokeCaps, ModelResponse } from './ports.js';
 
+/** What the first session of a firing may spend: what the person chose for one
+ *  firing, on every model. */
+export const sessionBudget = (
+  config: Pick<EngineConfig, 'maxBudgetUsd' | 'sessionBudgetUsd'>,
+): number => config.sessionBudgetUsd ?? config.maxBudgetUsd;
+
 /** `caps` for the next session, never above what is left under the ceiling.
  *  With no ceiling they are returned as they came. */
 export function capsWithinCeiling(
-  config: Pick<EngineConfig, 'maxBudgetUsd' | 'firingCeilingUsd'>,
+  config: Pick<EngineConfig, 'maxBudgetUsd' | 'sessionBudgetUsd' | 'firingCeilingUsd'>,
   spentUsd: number,
   caps?: InvokeCaps,
 ): InvokeCaps | undefined {
   if (config.firingCeilingUsd === undefined) return caps;
-  const wanted = caps?.maxBudgetUsd ?? config.maxBudgetUsd;
+  const wanted = caps?.maxBudgetUsd ?? sessionBudget(config);
   const left = Math.floor((config.firingCeilingUsd - spentUsd) * 100) / 100;
   return { ...caps, maxBudgetUsd: Math.min(wanted, left) };
 }

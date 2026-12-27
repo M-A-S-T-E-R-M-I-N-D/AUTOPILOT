@@ -142,10 +142,14 @@ export interface ModelResponse {
  * fresh full budget. A driver whose config carries `maxTurns`/`maxBudgetUsd`
  * applies these over it for this one call; a driver with no notion of caps
  * (e.g. Ollama) ignores them.
+ *
+ * `effort` is this firing's own: a driver is built once for the whole flight,
+ * so what one firing is routed to has to travel with its call.
  */
 export interface InvokeCaps {
   readonly maxTurns?: number;
   readonly maxBudgetUsd?: number;
+  readonly effort?: string;
 }
 
 /** Drives a model (cloud `claude -p` or local Ollama) for one firing. */

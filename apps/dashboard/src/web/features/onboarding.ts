@@ -175,8 +175,9 @@ function obGithubConnected() {
 }
 
 // THE FIRST VISIT IN A NARROW WINDOW. One place shows at a time there, and it
-// starts on Fleet, which is empty: the first steps are on Fly. Once only, and
-// never against a reader who already went somewhere.
+// starts on Fleet, which holds nothing yet but the dashboard's own folder: the
+// first steps are on Fly. Once only, and never against a reader who already
+// went somewhere.
 var OB_LED_KEY = 'ap-ob-led';
 function obLeadToFly(state) {
   if (!state || document.body.dataset.subjectMode === 'tabs') return;
@@ -184,7 +185,7 @@ function obLeadToFly(state) {
     if (localStorage.getItem(OB_LED_KEY)) return;
     localStorage.setItem(OB_LED_KEY, '1');
   } catch (err) { return; }
-  if ((state.projects || []).length || location.hash || subjectIsStacked()) return;
+  if (obSignals(state).projectCount || location.hash || subjectIsStacked()) return;
   if ((document.body.dataset.subject || 'fleet') === 'fleet') showSubject('fly');
 }
 

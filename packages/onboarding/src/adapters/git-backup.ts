@@ -112,6 +112,11 @@ export class GitBackup implements BackupVcs {
     assertSafeBaseline(this.repo, this.maxStagedFileBytes);
     const r = await git(this.repo, ['init']);
     if (r.exitCode !== 0) throw new Error(`git init failed: ${gitFailureReason(r)}`);
+    // `main` by name: Git's own setting may say `master`, and the pages, the
+    // landing and the samples all speak of `main`. Not `init -b`, which a Git
+    // older than 2.28 does not know.
+    const named = await git(this.repo, ['symbolic-ref', 'HEAD', 'refs/heads/main']);
+    if (named.exitCode !== 0) throw new Error(`git init failed: ${gitFailureReason(named)}`);
   }
 
   async commitAll(message: string): Promise<string> {

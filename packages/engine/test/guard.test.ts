@@ -1409,6 +1409,86 @@ describe('buildFlightSettings', () => {
     expect(GUARD_TIMEOUT_S).toBe(20);
   });
 
+  // Measured on Claude Code 2.1.357 (2026-12-25): in a folder under the home
+  // folder, `--setting-sources project` also loaded the operator's own
+  // ~/.claude rule files, because that folder is a parent of the project. One
+  // session wrote 22,097 tokens to the cache with them and 1,039 without.
+  describe("the operator's own rule files, for a project under the home folder", () => {
+    const script = p('Z', '/engine/dist/guard-hook.js');
+    const home = p('C', '/homes/ada');
+    const excludes = (root: string, homeDir: string): readonly string[] | undefined =>
+      buildFlightSettings(root, script, { leaveOutRulesOf: [homeDir] }).claudeMdExcludes;
+
+    it('keeps them out, and changes nothing else in the payload', () => {
+      const { claudeMdExcludes, ...rest } = buildFlightSettings(`${home}/shop`, script, {
+        leaveOutRulesOf: [home],
+      });
+      expect(claudeMdExcludes).toEqual([`${home}/.claude/**`]);
+      expect(rest).toStrictEqual(buildFlightSettings(`${home}/shop`, script));
+    });
+
+    it('names the folder with forward slashes and without a doubled one', () => {
+      expect(
+        excludes(p('C', String.raw`\homes\ada\shop`), p('C', String.raw`\homes\ada\\ `).trim()),
+      ).toEqual([`${home}/.claude/**`]);
+    });
+
+    it('stands a ? in for each character of the home folder that a glob would read', () => {
+      expect(excludes(`${home}/shop`, p('C', '/homes/Ada (Work) [x]{y}!*?+@'))).toEqual([
+        p('C', '/homes/Ada ?Work? ?x??y??????/.claude/**'),
+      ]);
+    });
+
+    // Measured on 2.1.357: the match is by letter case, on the project's spelling.
+    it('names the home folder also as the project spells it, and each other name it has', () => {
+      const typed = `${home.toLowerCase()}/shop`;
+      expect(excludes(typed, home)).toEqual(
+        [...new Set([home, home.toLowerCase()])].map((path) => `${path}/.claude/**`),
+      );
+      const real = p('C', '/disk2/ada');
+      expect(
+        buildFlightSettings(`${home}/shop`, script, { leaveOutRulesOf: [home, real, home] })
+          .claudeMdExcludes,
+      ).toEqual([`${home}/.claude/**`, `${real}/.claude/**`]);
+    });
+
+    it("leaves them alone when they are the project's own: the home folder or ~/.claude itself", () => {
+      for (const root of [
+        home,
+        `${home}/`,
+        home.toUpperCase(),
+        `${home}/.claude`,
+        `${home}/.claude/skills/x`,
+      ]) {
+        expect(excludes(root, home), root).toBeUndefined();
+      }
+      expect(excludes(`${home}/.claude-notes`, home)).toEqual([`${home}/.claude/**`]);
+    });
+
+    it('adds nothing unless the operator chose to leave them out', () => {
+      expect('claudeMdExcludes' in buildFlightSettings(ROOT, script)).toBe(false);
+      expect(
+        'claudeMdExcludes' in buildFlightSettings(ROOT, script, { leaveOutRulesOf: [''] }),
+      ).toBe(false);
+    });
+  });
+
+  // Measured on 2.1.357 (2026-12-25): with these flags the operator's own
+  // settings do not load, so their "never" was lost in every flight.
+  it("carries the operator's own deny and ask rules, and never an allow", () => {
+    const script = p('Z', '/engine/dist/guard-hook.js');
+    const permissions = { deny: ['Bash(terraform:*)'], ask: ['WebFetch'] };
+    const { permissions: carried, ...rest } = buildFlightSettings(ROOT, script, { permissions });
+    expect(carried).toStrictEqual(permissions);
+    expect(rest).toStrictEqual(buildFlightSettings(ROOT, script));
+    const askOnly = { deny: [], ask: ['WebFetch'] };
+    expect(buildFlightSettings(ROOT, script, { permissions: askOnly }).permissions).toEqual(
+      askOnly,
+    );
+    const none = { deny: [], ask: [] };
+    expect('permissions' in buildFlightSettings(ROOT, script, { permissions: none })).toBe(false);
+  });
+
   it('quotes both the script path and the target (spaces survive)', () => {
     const root = p('C', '/My Projects/repo');
     const script = p('C', '/tools/guard-hook.js');

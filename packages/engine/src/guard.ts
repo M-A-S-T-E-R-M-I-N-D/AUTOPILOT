@@ -14,7 +14,7 @@
  *
  * Honest scope: this is a TEXTUAL guard over the command string. It blocks the
  * whole class of observed escapes (absolute-path `cd`/`git -C`/reads outside the
- * target) but cannot statically resolve every relative-path dance; the detection
+ * target) but cannot statically resolve every path (a variable, a script, a link); the detection
  * audit remains the backstop, and the OS-level sandbox (macOS/Linux/WSL2 only —
  * "Native Windows is not supported", per the official sandboxing docs) is the
  * end-state on platforms that have it.
@@ -26,6 +26,15 @@
 
 import { fileURLToPath } from 'node:url';
 import { outboundDenial } from './guard-outbound.js';
+import {
+  climbingPathOutside,
+  gitBashToDrive,
+  isUnderRoot,
+  leavesRoot,
+  norm,
+  workingFolder,
+} from './guard-paths.js';
+import type { Dialect } from './guard-shell.js';
 
 export interface ContainmentVerdict {
   readonly allowed: boolean;
@@ -39,30 +48,6 @@ export interface ContainmentVerdict {
  */
 export function guardHookScriptPath(): string {
   return fileURLToPath(new URL('./guard-hook.js', import.meta.url));
-}
-
-/**
- * Normalize a path for comparison: forward slashes, lowercase, no trailing
- * slash, no leading `./` — the same `./`-prefix stripping
- * `comparablePath()` (apps/dashboard/src/flight/intent-claims.ts) applies,
- * since both compare a declared `.autopilot-intent` primary-file claim
- * (which may carry that prefix) against a set of paths that never do.
- */
-function norm(p: string): string {
-  const s = p.replace(/\\/g, '/').replace(/^\.\//, '').toLowerCase();
-  return s.endsWith('/') && s.length > 1 ? s.slice(0, -1) : s;
-}
-
-/** Map a git-bash drive path (`/c/x`) onto its drive-letter form. */
-function gitBashToDrive(p: string): string {
-  const m = /^\/([a-z])\/(.*)$/.exec(p);
-  return m ? `${m[1]}:/${m[2]}` : p;
-}
-
-function isUnderRoot(pathToken: string, root: string): boolean {
-  const p = gitBashToDrive(norm(pathToken));
-  const r = norm(root);
-  return p === r || p.startsWith(`${r}/`);
 }
 
 // POSIX device files — not real filesystem locations (writing discards the
@@ -1098,7 +1083,14 @@ function createsSystemTempFile(command: string): boolean {
  * analysis — no filesystem access — so it is deterministic and fast enough to
  * run on every command.
  */
-export function checkCommandContainment(command: string, targetRoot: string): ContainmentVerdict {
+export function checkCommandContainment(
+  command: string,
+  targetRoot: string,
+  folder: string = targetRoot,
+  // Stryker disable next-line StringLiteral: equivalent. A dialect is only ever
+  // compared with 'powershell'.
+  dialect: Dialect = 'bash',
+): ContainmentVerdict {
   const gitVerdict = checkDestructiveGit(command);
   if (!gitVerdict.allowed) return gitVerdict;
   const gitConfigVerdict = checkGitConfigWrite(command);
@@ -1137,6 +1129,15 @@ export function checkCommandContainment(command: string, targetRoot: string): Co
         reason: `absolute path outside the target repo: ${token} (target: ${targetRoot})`,
       };
     }
+  }
+  const climbs = climbingPathOutside(command, targetRoot, folder, dialect);
+  if (climbs !== null) {
+    return {
+      allowed: false,
+      reason:
+        `${climbs} leads outside the target repo (target: ${targetRoot}) — keep scratch ` +
+        'files in the git-ignored .tmp-autopilot/ instead',
+    };
   }
   return { allowed: true, reason: null };
 }
@@ -1332,6 +1333,8 @@ export async function checkWebFetchDnsRebinding(
 
 interface HookInput {
   readonly tool_name?: unknown;
+  /** The folder the session stands in; a `cd` of an earlier call moved it. */
+  readonly cwd?: unknown;
   readonly tool_input?: {
     readonly command?: unknown;
     readonly file_path?: unknown;
@@ -1416,6 +1419,7 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
     return null;
   }
   const deny = buildDenyDecision;
+  const folder = workingFolder(input.cwd, targetRoot);
 
   // Read/Grep/Glob/Write/Edit/NotebookEdit: containment first (these tools
   // were never path-guarded — only Bash was — so `Read /etc/passwd` or
@@ -1460,13 +1464,21 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
       // A file-tool path field is a literal filesystem path (no shell-escape
       // ambiguity), so a bare leading \\ IS a UNC path — no host-then-
       // separator shape check needed here, unlike the Bash-text extraction.
-      const looksAbsolute =
-        /^[A-Za-z]:[\\/]/.test(field) || /^\//.test(field) || /^\\\\/.test(field);
-      if (!looksAbsolute || SAFE_DEVICE_PATH.test(field)) continue;
-      if (!isUnderRoot(field, targetRoot)) {
+      if (SAFE_DEVICE_PATH.test(field)) continue;
+      if (leavesRoot(field, targetRoot, folder)) {
         return deny(
           `CONTAINMENT: this flight is confined to ${targetRoot} — ${input.tool_name} of a path ` +
             `outside the target repo: ${field}. Work only inside the target repository.`,
+        );
+      }
+    }
+    // A Glob pattern is a path of its own: `../*`, or a full one.
+    if (input.tool_name === 'Glob' && typeof ti.pattern === 'string') {
+      const from = workingFolder(ti.path, targetRoot, folder);
+      if (leavesRoot(ti.pattern, targetRoot, from)) {
+        return deny(
+          `CONTAINMENT: this flight is confined to ${targetRoot} — Glob of a pattern outside the ` +
+            `target repo: ${ti.pattern}. Work only inside the target repository.`,
         );
       }
     }
@@ -1514,12 +1526,12 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
   const coAuthorReason = commitCoAuthorDenial(command);
   if (coAuthorReason !== null) return deny(`AI CO-AUTHOR: ${coAuthorReason}`);
 
-  const verdict = checkCommandContainment(command, targetRoot);
+  // Stryker disable next-line StringLiteral: equivalent for 'bash', which is only
+  // ever compared with 'powershell'; the PowerShell tests hold the other two.
+  const dialect = input.tool_name === 'PowerShell' ? 'powershell' : 'bash';
+  const verdict = checkCommandContainment(command, targetRoot, folder, dialect);
   if (verdict.allowed) {
-    const outboundReason = outboundDenial(
-      command,
-      input.tool_name === 'PowerShell' ? 'powershell' : undefined,
-    );
+    const outboundReason = outboundDenial(command, dialect);
     return outboundReason === null ? null : deny(`OUTBOUND: ${outboundReason}`);
   }
 
@@ -1536,6 +1548,21 @@ export function evaluateHookInput(raw: string, targetRoot: string): string | nul
   );
 }
 
+/** The two permission lists that restrict, as Claude Code's settings hold them. */
+export interface OperatorPermissions {
+  readonly deny: readonly string[];
+  readonly ask: readonly string[];
+}
+
+/** What a flight takes over from the person who started it. */
+export interface OperatorLayer {
+  /** The home folder, in each spelling it has, whose `~/.claude` rule files
+   *  stay out of the flight. Not set, they are followed wherever Claude Code
+   *  finds them. */
+  readonly leaveOutRulesOf?: readonly string[];
+  readonly permissions?: OperatorPermissions;
+}
+
 /** The generated `--settings` payload shape (the documented hooks schema). */
 export interface FlightSettings {
   /** Always false: the `--settings` layer outranks the target repo's own
@@ -1546,6 +1573,12 @@ export interface FlightSettings {
    *  naming the model, a PR footer, a session link) stay out of a flight's
    *  commits and PRs. AUTOPILOT's provenance trailers say who made the work. */
   readonly attribution: { readonly commit: ''; readonly pr: ''; readonly sessionUrl: false };
+  /** The operator's own rule files, when the operator chose to leave them out
+   *  ({@link operatorMemoryExcludes}). Absent when they are followed. */
+  readonly claudeMdExcludes?: readonly string[];
+  /** What the operator's own Claude settings forbid or want to be asked about.
+   *  Never an allow: this can only narrow a flight. Absent when empty. */
+  readonly permissions?: OperatorPermissions;
   readonly hooks: {
     readonly PreToolUse: readonly {
       readonly matcher: string;
@@ -1583,6 +1616,35 @@ export function guardHookCommand(targetRoot: string, guardScriptPath: string): s
 }
 
 /**
+ * The glob for the operator's own `~/.claude` rule files. A flight loads the
+ * project's settings only, but Claude Code also reads the rule files of every
+ * parent folder, and for a project under the home folder one of those parents
+ * is the home folder itself. Measured on 2.1.357 with one person's rules:
+ * 22,097 tokens written to the cache for a session with them, 1,039 without.
+ *
+ * Empty when the home folder is unknown, and when the target is the home
+ * folder or lies inside `~/.claude`: there the files are the project's own.
+ * A character that a glob would read stands as `?`, any one character: a
+ * backslash cannot escape it, since on Windows that is a path separator.
+ * Claude Code spells the home folder as the project's own path does, and the
+ * match is by letter case (measured: `c:/users/…` was not left out by
+ * `C:/Users/…`), so that spelling is named as well.
+ */
+export function operatorMemoryExcludes(targetRoot: string, homeDir: string): readonly string[] {
+  const plain = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/, '');
+  const home = plain(homeDir);
+  if (home === '') return [];
+  const target = plain(targetRoot).toLowerCase();
+  const own = `${home}/.claude`.toLowerCase();
+  if (target === home.toLowerCase() || target === own || target.startsWith(`${own}/`)) return [];
+  const asTyped = plain(targetRoot).slice(0, home.length);
+  const spellings = target.startsWith(`${home.toLowerCase()}/`) ? [home, asTyped] : [home];
+  return [...new Set(spellings)].map(
+    (path) => `${path.replace(/[()[\]{}!*?+@]/g, '?')}/.claude/**`,
+  );
+}
+
+/**
  * Build the settings object a flight passes via `--settings`: PreToolUse hooks
  * that run the guard script with the target root — Bash and PowerShell go through the
  * containment + destructive-git checks, Read/Grep/Glob/Write/Edit/NotebookEdit
@@ -1613,8 +1675,23 @@ export function guardHookCommand(targetRoot: string, guardScriptPath: string): s
  * trailer is the one provenance.ts rule 3 forbids, and the firing's own
  * trailers already name the model. The object form, not `false`, because
  * older CLIs reject a boolean there.
+ *
+ * `operator` adds what the person who started the flight brings: their own
+ * deny and ask rules, which `--setting-sources project` would lose (in print
+ * mode nobody can answer, so an ask refuses; both measured on 2.1.357), and,
+ * when they chose so, the exclusion of their own rule files.
  */
-export function buildFlightSettings(targetRoot: string, guardScriptPath: string): FlightSettings {
+export function buildFlightSettings(
+  targetRoot: string,
+  guardScriptPath: string,
+  operator: OperatorLayer = {},
+): FlightSettings {
+  const claudeMdExcludes = [
+    ...new Set(
+      (operator.leaveOutRulesOf ?? []).flatMap((home) => operatorMemoryExcludes(targetRoot, home)),
+    ),
+  ];
+  const { deny, ask } = operator.permissions ?? { deny: [], ask: [] };
   const guardCommand = {
     type: 'command' as const,
     command: guardHookCommand(targetRoot, guardScriptPath),
@@ -1624,6 +1701,8 @@ export function buildFlightSettings(targetRoot: string, guardScriptPath: string)
   return {
     disableAllHooks: false,
     attribution: { commit: '', pr: '', sessionUrl: false },
+    ...(claudeMdExcludes.length > 0 ? { claudeMdExcludes } : {}),
+    ...(deny.length + ask.length > 0 ? { permissions: { deny, ask } } : {}),
     hooks: {
       PreToolUse: [
         { matcher: 'Bash|PowerShell', hooks: [guardCommand] },

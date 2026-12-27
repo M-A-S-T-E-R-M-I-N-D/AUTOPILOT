@@ -25,8 +25,11 @@ test.describe('dashboard boot smoke', () => {
     // client's own status polls for those subsystems 404 by design. Anything else
     // 404ing would be a regression.
     expect(badResponses.sort()).toEqual([
+      // The recommendations panel (plan 0037) reads its switch once at load; the
+      // fixture wires none, and the panel is never mounted. Alphabetical, so it leads.
+      '404 /api/autonomy',
       // The KEEPER CI-status panel (a round-3 lane): unserved by the fixtures, like its
-      // siblings; the list is alphabetical, so it leads.
+      // siblings.
       '404 /api/ci-status',
       // COLLABORATION panel self-init poll (round 2026-09-18, a357ed97): the
       // hermetic fixture wires no collaboration read; the panel treats the
@@ -44,6 +47,7 @@ test.describe('dashboard boot smoke', () => {
       // GIVE-BACK reads its consent once at load (epic 0007 slice 9); the fixture
       // wires none, and the panel stays hidden, same class as the rest.
       '404 /api/give-back',
+      '404 /api/own-rules',
       '404 /api/pool-client',
       '404 /api/pr-review',
       // publicity self-init poll — the panel extracted to web/features/ (epic

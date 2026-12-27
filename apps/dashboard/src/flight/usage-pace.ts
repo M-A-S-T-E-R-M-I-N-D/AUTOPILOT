@@ -30,10 +30,15 @@ const NEARLY_OUT = 0.9;
 /** Under this at the reset, a real part of the week would expire. */
 const ROOM_BELOW = 0.8;
 
-/** What the weekly reading advises, or null when it cannot say. */
+/** These windows stop every session; one model's own limit leaves the others. */
+const STOPS_ALL = new Set(['five_hour', 'seven_day', 'usage']);
+
+/** What the weekly reading advises, or null when it cannot say. Nothing flies
+ *  while a window is used up, so there is no "room" to point at then. */
 export function weekPace(windows: readonly UsageWindow[], now: number): WeekPace | null {
+  if (windows.some((w) => w.refused && STOPS_ALL.has(w.window))) return null;
   const week = windows.find((w) => w.window === 'seven_day');
-  if (!week || week.refused || week.utilization === null || week.resetsAt === null) return null;
+  if (!week || week.utilization === null || week.resetsAt === null) return null;
   if (now - week.readAt > FRESH_MS) return null;
   const start = week.resetsAt - WEEK_MS;
   const passed = (week.readAt - start) / WEEK_MS;

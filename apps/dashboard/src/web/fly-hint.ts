@@ -16,7 +16,11 @@
  *  web-msnsndki-dz3vn1) — named alongside `flightProgressLabel`'s family in
  *  `@autopilot/tokens`' `strings.ts`. */
 export type FlyHintKey =
-  'flyHintFixedMode' | 'flyHintTotalMode' | 'flyHintCapsWithTurns' | 'flyHintCapsNoTurns';
+  | 'flyHintFixedMode'
+  | 'flyHintLanesMode'
+  | 'flyHintTotalMode'
+  | 'flyHintCapsWithTurns'
+  | 'flyHintCapsNoTurns';
 
 /** The bundle's `tr(key, subs)` (`web/features/locale.ts`), injected into
  *  {@link flyHintText} the same route `flightProgressOf` takes — the
@@ -41,23 +45,27 @@ export type FlyHintTranslator = (
  *  `flyHintCapsWithTurns`/`flyHintCapsNoTurns` the trailing clause (passed
  *  in as `{caps}`, a pre-rendered substitution like `flightProgressLabel`'s
  *  `{progress}`/`{eta}`), so each locale's grammar decides where the
- *  numbers land. */
+ *  numbers land. A fleet flies `count` firings on EVERY lane, so with more
+ *  than one lane the sentence names them and counts them all. */
 export function flyHintText(
   isTotalMode: boolean,
   perFiring: number,
   totalUsd: number,
   count: number,
+  lanes: number,
   maxTurns: number | null,
   tr: FlyHintTranslator,
 ): string {
+  // The launch lowers a firing to the total (`launchBudgets`), so say that amount.
+  const each = isTotalMode && totalUsd > 0 ? Math.min(perFiring, totalUsd) : perFiring;
   const caps = maxTurns
-    ? tr('flyHintCapsWithTurns', { perFiring, maxTurns })
-    : tr('flyHintCapsNoTurns', { perFiring });
+    ? tr('flyHintCapsWithTurns', { perFiring: each, maxTurns })
+    : tr('flyHintCapsNoTurns', { perFiring: each });
   if (isTotalMode) {
-    const estimate =
-      perFiring > 0 && totalUsd > 0 ? Math.max(1, Math.floor(totalUsd / perFiring)) : 0;
-    return tr('flyHintTotalMode', { remaining: totalUsd, perFiring, estimate, caps });
+    const estimate = each > 0 && totalUsd > 0 ? Math.floor(totalUsd / each) : 0;
+    return tr('flyHintTotalMode', { remaining: totalUsd, perFiring: each, estimate, caps });
   }
-  const ceiling = Math.round(count * perFiring * 100) / 100;
+  const ceiling = Math.round(lanes * count * perFiring * 100) / 100;
+  if (lanes > 1) return tr('flyHintLanesMode', { lanes, count, perFiring, ceiling, caps });
   return tr('flyHintFixedMode', { count, perFiring, ceiling, caps });
 }

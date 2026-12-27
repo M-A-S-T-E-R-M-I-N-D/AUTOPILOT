@@ -1187,7 +1187,7 @@ describe('GitVcs', () => {
 
     expect(result.ok).toBe(false);
     expect(result.details).toBe(
-      "Not landed yet: this folder has changes that are not committed. Commit them (or run git stash), then land again. The flight's work is safe.",
+      "Not landed yet: this folder has changes that are not committed. Commit them (or run git stash -u), then land again. The flight's work is safe.",
     );
     expect(await vcs.currentBranch()).toBe('autopilot/flight'); // never switched away
   });

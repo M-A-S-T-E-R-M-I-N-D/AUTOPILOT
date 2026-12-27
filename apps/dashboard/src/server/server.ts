@@ -54,6 +54,13 @@ import {
 } from './give-back.js';
 import type { GiveBackApi } from '../flight/give-back-execute.js';
 import {
+  AUTONOMY_RATE_LIMIT,
+  AUTONOMY_RATE_WINDOW_MS,
+  handleAutonomy,
+  handleRecommend,
+} from './autonomy.js';
+import type { AutonomyApi } from '../flight/autonomy-execute.js';
+import {
   handleShelf,
   handleShelfFile,
   handleShelfVerdict,
@@ -154,7 +161,13 @@ import {
 } from './routing-console.js';
 export type { RoutingConsoleApi, RoutingConsoleRouteApi };
 import { handleCiStatus } from './ci-status-route.js';
-import { handleUsageLimit } from './usage-limit-route.js';
+import {
+  handleOwnRules,
+  OWN_RULES_RATE_LIMIT,
+  OWN_RULES_RATE_WINDOW_MS,
+  type OwnRulesApi,
+} from './own-rules-route.js';
+import { handleUsageLimit, type PaceFacts } from './usage-limit-route.js';
 import type { UsageWindow } from '../flight/usage-limit.js';
 import { handleWhatsNew } from './whats-new-route.js';
 import { handleBenchmark, type BenchmarkApi } from './benchmark-route.js';
@@ -986,6 +999,11 @@ export interface ServerDeps extends RouteDeps {
   /** GIVE-BACK (epic 0007 slice 9): the operator's choice to fly for
    *  AUTOPILOT itself, and the flights it starts — `flight/give-back-execute.ts`. */
   readonly giveBack?: GiveBackApi;
+  /** What AUTOPILOT would answer to the proposals that wait (plan 0037). It
+   *  only recommends — `flight/autonomy-execute.ts`. */
+  readonly autonomy?: AutonomyApi;
+  /** Whether flights follow the person's own Claude rule files — `flight/own-rules.ts`. */
+  readonly ownRules?: OwnRulesApi;
   /** What workshops made, and the person's answer to it — `flight/shelf.ts`. */
   readonly shelf?: ShelfApi;
   /** CONTRIBUTOR JOURNEY (board web-mtt3hery-l8v0lf) slice 1 of 4: a
@@ -1037,6 +1055,8 @@ export interface ServerDeps extends RouteDeps {
   readonly ciStatus?: CiStatusApi;
   /** What the Claude account has left — see `flight/usage-limit.ts`. */
   readonly usageLimit?: () => readonly UsageWindow[];
+  /** What turns the pace of the week into a suggestion for the Fly bar. */
+  readonly paceFacts?: PaceFacts;
   /** WHAT'S NEW (operator, 2026-09-24): the facts behind the once-per-
    *  version message — see `read/whats-new.ts`. */
   readonly whatsNew?: WhatsNewApi;
@@ -4162,6 +4182,10 @@ export function createServer(deps: ServerDeps = {}): Server {
   const prReviewLimiter = createRateLimiter(PR_REVIEW_RATE_LIMIT, PR_REVIEW_RATE_WINDOW_MS);
   const poolClientLimiter = createRateLimiter(POOL_CLIENT_RATE_LIMIT, POOL_CLIENT_RATE_WINDOW_MS);
   const giveBackLimiter = createRateLimiter(GIVE_BACK_RATE_LIMIT, GIVE_BACK_RATE_WINDOW_MS);
+  // Apart, so that pressing for recommendations never holds up turning them off.
+  const autonomyLimiter = createRateLimiter(AUTONOMY_RATE_LIMIT, AUTONOMY_RATE_WINDOW_MS);
+  const recommendLimiter = createRateLimiter(AUTONOMY_RATE_LIMIT, AUTONOMY_RATE_WINDOW_MS);
+  const ownRulesLimiter = createRateLimiter(OWN_RULES_RATE_LIMIT, OWN_RULES_RATE_WINDOW_MS);
   const issueTriageLimiter = createRateLimiter(
     ISSUE_TRIAGE_RATE_LIMIT,
     ISSUE_TRIAGE_RATE_WINDOW_MS,
@@ -4531,6 +4555,16 @@ export function createServer(deps: ServerDeps = {}): Server {
       return;
     }
 
+    if (path === '/api/autonomy') {
+      void handleAutonomy(req, res, deps.autonomy, headers, autonomyLimiter);
+      return;
+    }
+
+    if (path === '/api/autonomy/recommend') {
+      void handleRecommend(req, res, deps.autonomy, headers, recommendLimiter);
+      return;
+    }
+
     if (path === '/api/contributor-issues') {
       void handleContributorIssueList(req, res, deps.contributorIssueList, headers);
       return;
@@ -4593,7 +4627,12 @@ export function createServer(deps: ServerDeps = {}): Server {
     }
 
     if (path === '/api/usage-limit') {
-      handleUsageLimit(req, res, deps.usageLimit, headers);
+      void handleUsageLimit(req, res, deps.usageLimit, headers, deps.paceFacts);
+      return;
+    }
+
+    if (path === '/api/own-rules') {
+      void handleOwnRules(req, res, deps.ownRules, headers, ownRulesLimiter);
       return;
     }
 

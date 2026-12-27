@@ -66,8 +66,8 @@ Machine-verified, not self-reported (`MASTER-PLAN.md` §17.1 draws this line exp
 ## 5. Limitations & known failure modes
 
 - **Flights are not sandboxed.** Bash is not jailed by default; the CLI-level guard (§4) blocks the *observed*
-  escape shapes (absolute-path `cd`/`git -C`, destructive git) but "cannot statically resolve every relative-path
-  dance or git invocation" — the detection audit is the backstop, not a preventive guarantee. The OS-level Bash
+  escape shapes (full and `..` paths, destructive git) but "cannot statically resolve every path (a
+  variable, a link, a script) or git invocation" — the detection audit is the backstop, not a preventive guarantee. The OS-level Bash
   sandbox that would close this is **platform-gated: macOS/Linux/WSL2 only, not native Windows**
   (`docs/FLIGHT-CONTAINMENT.md`). **Never point a flight at a sandbox nested under a repo you care about.**
 - **Self-report/verification conflation.** Cost, token counts, and the agent's own `completion` tag are self-reported
@@ -102,7 +102,7 @@ hand-maintained._
 
 | Pointer | Value |
 |---|---|
-| Engine/package version | `0.60.1` (`package.json`) |
+| Engine/package version | `0.61.1` (`package.json`) |
 | Firing-Prompt-Version (current) | `firing-v18` |
 | Evaluation data | `docs/SELF-STUDY/PAPER.md` §4 `DATA:SUMMARY` — regenerate with `pnpm self-study:update` |
 | Prompt-version regression gate | `pnpm self-study:gate` (§2) — pass/fail against the pinned suite before bumping `Firing-Prompt-Version` |

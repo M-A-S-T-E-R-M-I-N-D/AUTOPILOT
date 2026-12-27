@@ -119,6 +119,7 @@ describe('runBoardTriage', () => {
       target: dir,
       config: DEFAULT_ENGINE_CONFIG,
       auth: DEFAULT_AUTH,
+      settingsPath: join(dir, 'guard.settings.json'),
       pidRegistry: new CliDescendantRegistry(join(dir, 'pids')),
       now: () => 1_000_000,
       settingsChanged: () => [],
@@ -382,6 +383,7 @@ describe('runBoardTriage', () => {
       expect(constructed[0]?.options).toMatchObject({
         repo: dir,
         auth: DEFAULT_AUTH,
+        settingsPath: deps.settingsPath,
         config: {
           primaryModel: 'haiku',
           fallbackModel: 'sonnet',

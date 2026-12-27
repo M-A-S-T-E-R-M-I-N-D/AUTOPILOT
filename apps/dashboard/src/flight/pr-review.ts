@@ -1059,7 +1059,8 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // green, an unverifiable commit read as verified — re-opens the exact
   // hole the four-lane rung fell through: ungated code published. Same
   // defeat-a-safety-mechanism class as triage-factors.ts above.
-  'flight/lane-head.ts',
+  // Prefix: `lane-head-store.ts` writes and reads the rows that carry it.
+  'flight/lane-head',
   // A CONVERGENCE RED IS THE FLEET'S NEXT TASK (2026-09-25): mints a
   // queued, high-severity board task with no approval gate. Widening what
   // it files steers every lane's next pick.
@@ -1259,6 +1260,13 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // THE USAGE LIMIT: writes one file beside the database from what the CLI
   // printed. A PR that kept more than the windows would store account details.
   'flight/usage-limit',
+  // THE PERSON'S OWN PROHIBITIONS: passes the deny and ask rules of their Claude
+  // settings to a flight, and keeps the choice to follow their rule files. A PR
+  // that dropped a rule, or read a broken file as "nothing is forbidden", would
+  // let a flight do what they forbade.
+  'flight/own-rules',
+  'server/own-rules',
+  'web/features/own-rules',
   // GIVE-BACK (epic 0007 slice 9): `give-back.ts` decides when a contribution
   // flight may start with nobody pressing anything, what consent that needs
   // and which issues it may take; `give-back-execute.ts` posts the claim under
@@ -1278,6 +1286,14 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // on a consent nobody gave.
   'web/features/give-back',
   'server/give-back',
+  // RECOMMENDATIONS (plan 0037): the consent, the daily caps, the rules that
+  // keep a delete, a merge or a secret away from the model, and the reading of
+  // its reply. They only advise; a PR that let one be applied, or that softened
+  // the consent text, would decide in the operator's place. Prefix, so the core,
+  // `autonomy-advice.ts` and `autonomy-execute.ts` share one marker.
+  'flight/autonomy',
+  'web/features/autonomy',
+  'server/autonomy',
   // KEEPER DISCUSSIONS TRIAGE (epic 0007 S8): `discussions-triage.ts` now
   // POSTS replies (`addDiscussionComment`) and applies labels
   // (`addLabelsToLabelable`) via hand-rolled `gh api graphql` mutations

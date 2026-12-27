@@ -144,7 +144,7 @@ to delete.
 To use another port, set `AUTOPILOT_DASHBOARD_PORT` for `start`, and also for a later `restart`:
 
 ```
-$env:AUTOPILOT_DASHBOARD_PORT='4318'; pnpm dashboard:start      # PowerShell
+$env:AUTOPILOT_DASHBOARD_PORT='4318'; pnpm.cmd dashboard:start  # PowerShell
 set AUTOPILOT_DASHBOARD_PORT=4318&& pnpm dashboard:start        # Windows Command Prompt
 AUTOPILOT_DASHBOARD_PORT=4318 pnpm dashboard:start              # macOS, Linux, Git Bash
 ```
@@ -713,6 +713,45 @@ Once a tenth of the week has passed, the same line also says where the week is g
 more flights, running out before the reset, or nearly used up. It is advice from a reading less
 than an hour old. It starts no flight and slows none down.
 
+When one step would help, a last sentence names it for the lanes and engine now in the Fly bar.
+Running out early: one lane fewer, or, at one lane, a cheaper model. Room left: one lane more, only
+if the check behind the Lucky button allows it now. Nearly used up: one lane on the cheapest model,
+for something small that cannot wait. The Fly bar has no field for a Claude model: write a line
+`Model: sonnet` in the project's SOUL, or set `AUTOPILOT_MODEL`, which wins over it. Codex and
+Gemini lanes do not use the Claude week, so with one of them there is no such sentence. A Claude
+flight writes the same advice once in its log, right after the containment check, without the
+extra lane: it does not ask that check. Nobody acts on it but you.
+
+### Asking what AUTOPILOT would answer
+
+"What AUTOPILOT would answer" is a panel under "Fly for AUTOPILOT" on the main page. It is off
+until you tick its consent and turn it on; after turning it off, it asks for the consent again. "Recommend on what waits" then gives
+each proposal that waits for you one of three answers, with one sentence why: approve, not now,
+or leave to you. **It only advises.** You still approve or reject on the project's board, and
+nothing is approved, rejected, started or changed by a recommendation. It never asks by itself.
+
+- **Kept from Claude:** `OPERATOR` and `VERDICT blocked` or `close` titles, and a proposal with a
+  word about deleting, publishing, merging, installing, sending, secrets, permissions, safety
+  rules or money. Code answers "leave to you" for those. It is a list of English and Hebrew
+  words: broad, so it leaves many with you, but a proposal that says it in other words passes.
+- **The cost:** one short question per proposal, on the model Ask uses, with no tools. At most 5
+  per press, 20 in 24 hours and $1 in 24 hours. Each question may spend $0.20, and one that
+  reports no price is counted at that. The check comes before a question, so the last one can go
+  a little over.
+- **The count:** "7 of 9 matched your answer" compares recommendations with what you did on the
+  board. Approving matches "approve"; deleting the proposal matches "not now". Your first answer
+  counts, whatever happens to the task later. Beside it stand how often it said "approve" and you
+  rejected, and how many it left to you, which are not counted. A proposal that still waits or
+  that was set aside is not in the numbers. You see the advice before you answer, so a high count
+  also holds the times you followed it.
+- **The files:** `autonomy.json` (your choice) and `recommendations.json` (the last 24 hours of
+  questions and the last 500 recommendations), beside the database. A recommendation is made again
+  when the proposal's text or AUTOPILOT's rules change. A choice that cannot be read
+  is off. If the panel says the record cannot be read, nothing is asked: delete
+  `recommendations.json` to start a new one, which also starts the count and the 24 hours again.
+
+A project's own automatic mode is a separate switch, and this one does not change it.
+
 ## 10. OTLP span export (wiring an OTel collector)
 
 Every firing already emits spans internally; setting one environment variable before
@@ -870,6 +909,13 @@ the lane branch reset onto the shared tip — and the lane flies fresh:
 ```
   🪺 parked head moved aside: moved 42f40654 aside under refs/autopilot/parked/autopilot/flight-worktree-fly-autopilot--fleet-2/42f40654 and reset '…' onto 'autopilot/flight' — this lane flies fresh; …
 ```
+
+The same happens to a commit whose flight ended before its checks did, by
+Stop, a crash or a power cut. The launch line above then ends with `the last
+flight ended before its checks did: nobody tested this head`. No inbox task
+names the ref, because that flight could not write one. Each firing
+is recorded before it starts; if that record cannot be written, the firing
+does not start (`flight/lane-head-store.ts`).
 
 To pick the unit back up: `git for-each-ref refs/autopilot/parked` lists
 every kept head; `git checkout -b <name> <ref>` gives you the branch to

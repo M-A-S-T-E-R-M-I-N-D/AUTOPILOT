@@ -37,7 +37,7 @@ The answer is no. If the guard crashes, is missing, or takes longer than {{guard
 
 It is a seat belt, not a locked room.
 
-- It reads the text of a command. A script that the flight writes and then runs can do things the guard never sees.
+- It reads the text of a command. Code that the flight runs, a script it wrote or a line for `node -e`, can do things the guard never sees, and so can a path that is hidden in a variable or behind a link.
 - The takeoff check does not test web fetches or PowerShell.
 - It has been measured on Claude Code only, not in a real flight on Codex or Gemini.
 - A rule set by your organisation in Claude Code can still switch it off.

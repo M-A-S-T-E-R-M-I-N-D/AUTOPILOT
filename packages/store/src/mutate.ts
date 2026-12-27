@@ -429,21 +429,44 @@ function recordEvaluationLabel(
     .run(projectId, 'evaluation-label', JSON.stringify({ taskId, title, verdict }), createdAt);
 }
 
+/** The person's answer to a waiting task that AUTOPILOT did not write itself
+ *  (lifted from the backlog, imported from GitHub). It is an event of its own,
+ *  because the approve/reject rate above is about AUTOPILOT's own proposals. */
+export const PROPOSAL_ANSWER_EVENT = 'proposal-answer';
+
+function recordProposalAnswer(
+  store: Store,
+  projectId: string,
+  taskId: string,
+  verdict: 'approved' | 'rejected',
+  createdAt: number,
+): void {
+  store.db
+    .prepare(
+      'INSERT INTO events (project_id, firing_id, type, payload, created_at) VALUES (?, NULL, ?, ?, ?)',
+    )
+    .run(projectId, PROPOSAL_ANSWER_EVENT, JSON.stringify({ taskId, verdict }), createdAt);
+}
+
 /**
  * Delete a task outright — the operator's "reject / remove" (a dismissed
  * proposal or an obsolete task). Returns whether a row was actually removed.
  * A self-proposed (`source: 'self'`) task's deletion also records a
  * `'rejected'` evaluation label ({@link recordEvaluationLabel}) — deleting
  * the agent's own proposal, approved or not yet, is the clearest "reject"
- * verdict short of an in-app rating.
+ * verdict short of an in-app rating. Any other task counts as rejected only
+ * while it still waits for an answer ({@link PROPOSAL_ANSWER_EVENT}).
  */
 export function deleteTask(store: Store, taskId: string, nowMs = Date.now()): boolean {
   const before = store.db
-    .prepare('SELECT project_id, title, source FROM tasks WHERE id = ?')
-    .get(taskId) as { project_id: string; title: string; source: string } | undefined;
+    .prepare('SELECT project_id, title, status, source FROM tasks WHERE id = ?')
+    .get(taskId) as
+    { project_id: string; title: string; status: string; source: string } | undefined;
   const info = store.db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
   if (info.changes > 0 && before && before.source === 'self') {
     recordEvaluationLabel(store, before.project_id, taskId, before.title, 'rejected', nowMs);
+  } else if (info.changes > 0 && before?.status === 'needs_approval') {
+    recordProposalAnswer(store, before.project_id, taskId, 'rejected', nowMs);
   }
   return info.changes > 0;
 }
@@ -652,11 +675,8 @@ export function setTaskStatus(
         .prepare('SELECT project_id, title, status, source FROM tasks WHERE id = ?')
         .get(taskId) as
         { project_id: string; title: string; status: string; source: string } | undefined;
-      const isApproval =
-        before !== undefined &&
-        before.source === 'self' &&
-        before.status === 'needs_approval' &&
-        status === 'queued';
+      const isAnswered = before?.status === 'needs_approval' && status === 'queued';
+      const isApproval = isAnswered && before.source === 'self';
       const isVerdictClose = isApproval && VERDICT_CLOSE_KIND_RE.test(before!.title);
       const isVerdictBlocked = isApproval && VERDICT_BLOCKED_KIND_RE.test(before!.title);
       const finalStatus = isVerdictClose || isVerdictBlocked ? 'done' : status;
@@ -689,6 +709,8 @@ export function setTaskStatus(
           'approved',
           updatedAt,
         );
+      } else if (isAnswered) {
+        recordProposalAnswer(store, before.project_id, taskId, 'approved', updatedAt);
       }
       return true;
     })();

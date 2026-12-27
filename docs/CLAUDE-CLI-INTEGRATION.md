@@ -80,7 +80,7 @@ claude --print --model <model> --fallback-model <model> --effort <level>
   `--setting-sources project` and `--strict-mcp-config` keep out the
   operator's user settings, hooks, rules, skills, agents, plugins and MCP
   servers; only the target repo's `.claude/settings.json` and its `CLAUDE.md`
-  load. The `local` source stays out (THREAT-MODEL T16): a
+  load (for a repo under the home folder, see below). The `local` source stays out (THREAT-MODEL T16): a
   firing's own Bash can write `.claude/settings.local.json`, and a session
   that loads it runs the `env`, `apiKeyHelper` or hooks it names outside the
   guard. Measured on 2.1.353 in a repo outside the home folder: with
@@ -94,6 +94,22 @@ claude --print --model <model> --fallback-model <model> --effort <level>
   (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) and the claude.ai connectors
   (`ENABLE_CLAUDEAI_MCP_SERVERS=false`). The opt-out
   (`isolateOperatorConfig: false`) drops all of this.
+  **Under the home folder** the `project` source also loads the operator's own
+  `~/.claude` rule files and `AGENTS.md`, because that folder is a parent of the
+  project (measured on 2.1.357; not so in a folder outside it). They cost tokens
+  (in one try, a session wrote 16,652 tokens to the cache with them and 1,322
+  without), but they often hold prohibitions, so a flight follows them unless
+  the operator switches them off in the Fly bar (`flight/own-rules.ts`); then
+  the flight settings file names them in `claudeMdExcludes`. The project's own
+  `CLAUDE.md` and `.claude/rules` loaded either way. Outside the home folder
+  they do not load, and the Fly bar says so. The match is by letter case, so
+  the home folder is named as the project spells it too, and a project's own
+  `claudeMdExcludes` counts for the operator's files as well (both measured). The operator's own
+  `permissions.deny` and `permissions.ask` do not load anywhere under these
+  flags, so the flight settings file carries them. Measured in print mode, where
+  nobody can answer: a denied read and a read to be asked about were both
+  refused. The question behind a recommendation needs no
+  repository, so it passes `--setting-sources ""` (`loadsProjectSource: false`).
 - **The flight settings file** (`buildFlightSettings`, `packages/engine/src/guard.ts`)
   carries the containment guard (`FLIGHT-CONTAINMENT.md`):
   - a `PreToolUse` hook for each guarded family (`Bash|PowerShell`, the file
@@ -104,7 +120,14 @@ claude --print --model <model> --fallback-model <model> --effort <level>
     guard off (`--settings` outranks project and local settings; only managed
     settings outrank it);
   - `attribution: { commit: "", pr: "", sessionUrl: false }`, so the CLI adds no
-    `Co-Authored-By` trailer to the commits a firing makes (`ATTRIBUTION.md`).
+    `Co-Authored-By` trailer to the commits a firing makes (`ATTRIBUTION.md`);
+  - `claudeMdExcludes: ["<home>/.claude/**"]` when the operator switched their
+    own rule files off and the target is neither the home folder nor inside its
+    `.claude` (`operatorMemoryExcludes`);
+  - `permissions: { deny, ask }` from the operator's own `settings.json`, never
+    `allow`. A flight does not start when that file is there and cannot be read.
+    `.claude/settings.local.json` of the project does not load (T16), nor do the
+    rules in it. The commit review and the board triage get this file as well.
 - **Credentials stay with the CLI.** `CLAUDE_CODE_SUBPROCESS_ENV_SCRUB=1` makes
   the CLI start each Bash command and hook without the Anthropic and
   cloud-provider credentials it signs in with. Other secrets in the
