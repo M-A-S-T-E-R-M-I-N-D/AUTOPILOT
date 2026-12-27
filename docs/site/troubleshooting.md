@@ -9,7 +9,7 @@ Start with the doctor. It changes nothing, and every line that starts with `[!!]
 
 ```bash
 pnpm dashboard:doctor
-pnpm dashboard:doctor /path/to/your/project
+pnpm dashboard:doctor "/path/to/your/project"
 ```
 
 ## The dashboard does not open

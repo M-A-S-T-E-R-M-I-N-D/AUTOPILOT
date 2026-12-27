@@ -31,6 +31,7 @@ import {
   sessionFlightDataFor,
   type FlightProgressTranslator,
 } from '../../src/web/flight-progress.js';
+import { FLY_MAX_TURNS } from '../../src/flight/budget.js';
 import { onboardingJs } from '../../src/web/features/onboarding.js';
 import { fmtCost, fmtDuration } from '../../src/web/format.js';
 
@@ -52,6 +53,10 @@ describe('the staged running frame', () => {
   /** The populated fixture's flying card, its log prepended the way open()'s
    *  stageProgress route does it. */
   const fixtureProjects = [{ id: fixtureFlyingId(), status: 'flying', flightLog: [shippedFiring] }];
+
+  it('shows the turn limit that the program really has', () => {
+    expect(runningFlight.maxTurnsPerFiring).toBe(FLY_MAX_TURNS);
+  });
 
   it('names the populated fixture’s flying project, so the staged log lands on the right card', () => {
     expect(FLYING_PROJECT_ID).toBe(fixtureFlyingId());

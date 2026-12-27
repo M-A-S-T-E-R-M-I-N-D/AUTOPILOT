@@ -12,6 +12,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  truncateSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
@@ -92,6 +93,29 @@ describe('putOnShelf', () => {
     writeFileSync(join(box, 'private.wav'), 'private');
     linkSync(join(box, 'private.wav'), join(lane, 'out', 'calm.wav'));
     expect(putOnShelf(state, lane, SHOW, made(1))).toBeNull();
+  });
+
+  it('takes a picture only when its first bytes say so too', () => {
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]);
+    writeFileSync(join(lane, 'out', 'title.png'), png);
+    make('page.png', '<html><script>1</script></html>');
+    make('drawing.png', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    make('empty.png', '');
+    writeFileSync(join(lane, 'out', 'photo.png'), Buffer.from([0xff, 0xd8, 0xff, 0xe0]));
+    writeFileSync(join(lane, 'out', 'huge.png'), png);
+    truncateSync(join(lane, 'out', 'huge.png'), 40 * 1024 * 1024 + 1);
+    const piece = putOnShelf(state, lane, 'out/*.png', made(1));
+    expect(piece?.files.map((file) => file.name)).toEqual(['title.png']);
+  });
+
+  it.each([
+    ['jpg', Buffer.from([0xff, 0xd8, 0xff, 0xe0])],
+    ['webp', Buffer.from('RIFF\0\0\0\0WEBPVP8 ')],
+  ])('knows a real .%s, and no text with that name', (extension, bytes) => {
+    writeFileSync(join(lane, 'out', `real.${extension}`), bytes);
+    make(`words.${extension}`, 'RIFF of words');
+    const piece = putOnShelf(state, lane, `out/*.${extension}`, made(1));
+    expect(piece?.files.map((file) => file.name)).toEqual([`real.${extension}`]);
   });
 
   it('takes only what is new when the check made the old ones again', () => {

@@ -30,6 +30,7 @@ export default defineConfig({
       'packages/engine/test/guard.test.ts',
       'packages/engine/test/guard-shared-git.test.ts',
       'packages/engine/test/guard-outbound.test.ts',
+      'packages/engine/test/guard-paths.test.ts',
     ],
   },
 });

@@ -15,6 +15,7 @@ import {
   unratifySoulAmendment,
   createTask,
   deleteTask,
+  PROPOSAL_ANSWER_EVENT,
   setTaskStatus,
   setTaskFocus,
   reorderTasks,
@@ -527,6 +528,29 @@ describe('APPROVED-VERDICT CASCADE (board web-mt5g8l1w-p2dddo)', () => {
       .prepare(`SELECT id FROM tasks WHERE project_id = 'p1' AND status != 'done' ORDER BY id`)
       .all() as { id: string }[];
     expect(open).toEqual([]);
+  });
+
+  it('records the answer to a waiting backlog task apart from the evaluation labels', () => {
+    seedProject('p1');
+    for (const id of ['a', 'b', 'c']) {
+      const status = id === 'c' ? 'queued' : 'needs_approval';
+      const task = { id, projectId: 'p1', title: id, source: 'backlog', status, createdAt: 1 };
+      createTask(store, task as Parameters<typeof createTask>[1]);
+    }
+    setTaskStatus(store, 'a', 'queued', 2);
+    deleteTask(store, 'b', 3);
+    deleteTask(store, 'c', 4); // it no longer waited for an answer
+
+    // The seeded project brings a `firing` event of its own.
+    const events = `SELECT type, payload FROM events WHERE type != 'firing' ORDER BY id`;
+    const rows = store.db.prepare(events).all() as {
+      type: string;
+      payload: string;
+    }[];
+    expect(rows.map((r) => [r.type, JSON.parse(r.payload)])).toEqual([
+      [PROPOSAL_ANSWER_EVENT, { taskId: 'a', verdict: 'approved' }],
+      [PROPOSAL_ANSWER_EVENT, { taskId: 'b', verdict: 'rejected' }],
+    ]);
   });
 
   it('still records an approved evaluation label for a cascaded VERDICT close', () => {

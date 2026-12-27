@@ -6,6 +6,8 @@
  * is and when it resets, or that nothing is left and when it comes back. It is
  * what a flight last heard from Claude Code (`flight/usage-limit.ts`), so before
  * the first flight, and with an API key, there is nothing to say and no line.
+ * With it, one step for what is chosen now (`flight/pace-suggestion.ts`). It is a
+ * sentence: it fills in no field.
  *
  * Two sentences of the core page wait here as well, because the core script has no
  * room for them: that a stopped flight is over (`features/fly.ts` asks at every
@@ -81,21 +83,54 @@ function usagePaceText(pace) {
   if (pace.advice === 'ahead') return ' ' + tr('usagePaceAhead', { time: usageTime(pace.runsOutAt) });
   return pace.advice === 'room' ? ' ' + tr('usagePaceRoom', { pct: Math.round(pace.usedAtReset * 100) }) : '';
 }
+function usageSuggestionText(step) {
+  if (!step) return '';
+  if (step.kind === 'lanes') return ' ' + tr('usagePaceLanes', { lanes: step.lanes });
+  return ' ' + tr(step.kind === 'small' ? 'usagePaceSmall' : 'usagePaceModel', { model: step.model });
+}
+// What is chosen in the Fly bar now: the server says what the week means for it.
+function usageQuery() {
+  var value = function (field) { return field.value.trim(); };
+  var all = function (selector) { return Array.from(document.querySelectorAll(selector), value).join(','); };
+  return '?' + new URLSearchParams({
+    lanes: all('#fly-lanes'), engines: all('#fly-engine, #fly-lane-engines select'), folder: all('#fly-folder'),
+    mode: all('#fly-mode'),
+  });
+}
+var usageAsked = '';
+// The line without its suggestion, and the choice that suggestion was for.
+var usageShown = { query: '', plain: '' };
 function loadUsageLimit() {
   var line = document.getElementById('usage-limit');
   if (!line) return;
-  fetch('/api/usage-limit', { headers: { accept: 'application/json' } })
+  var query = usageAsked = usageQuery();
+  fetch('/api/usage-limit' + query, { headers: { accept: 'application/json' } })
     .then(function (r) { return r.ok ? r.json() : null; })
+    .catch(function () { return null; })
     .then(function (data) {
-      if (!data) return;
+      // An answer about an earlier choice says nothing about this one.
+      if (query !== usageAsked) return;
+      if (!data) {
+        if (query !== usageShown.query) line.textContent = usageShown.plain;
+        return;
+      }
       var text = usageLimitText(data.windows || []);
       if (text) text += usagePaceText(data.pace);
+      usageShown = { query: query, plain: text };
+      if (text) text += usageSuggestionText(data.suggestion);
       if (line.textContent !== text) line.textContent = text;
       if (line.hidden !== !text) line.hidden = !text;
-    })
-    .catch(function () {});
+    });
 }
 loadUsageLimit();
 setInterval(loadUsageLimit, USAGE_LIMIT_POLL_MS);
+(function () {
+  var again = function () { if (usageQuery() !== usageAsked) loadUsageLimit(); };
+  var form = document.getElementById('fly-form');
+  var hint = document.getElementById('fly-hint');
+  if (form) form.addEventListener('change', again);
+  // features/fly.ts rewrites the hint also when Lucky or a saved folder sets the lanes.
+  if (hint) new MutationObserver(again).observe(hint, { childList: true });
+})();
 `.trim();
 }

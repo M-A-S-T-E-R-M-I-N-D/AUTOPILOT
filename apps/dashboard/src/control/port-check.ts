@@ -108,7 +108,7 @@ function otherPortLines(port: number): readonly string[] {
   const next = port < LAST_PORT ? port + 1 : port - 1;
   return [
     '  PowerShell:',
-    `  $env:AUTOPILOT_DASHBOARD_PORT='${next}'; pnpm dashboard:start`,
+    `  $env:AUTOPILOT_DASHBOARD_PORT='${next}'; pnpm.cmd dashboard:start`,
     '  Windows Command Prompt:',
     `  set AUTOPILOT_DASHBOARD_PORT=${next}&& pnpm dashboard:start`,
     '  macOS, Linux, Git Bash:',

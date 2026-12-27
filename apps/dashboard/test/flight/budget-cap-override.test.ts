@@ -56,7 +56,9 @@ describe('fly.ts wires the "Budget: $N" SOUL line', () => {
     );
     expect(flySource).toMatch(/if \(hasContributionFlown\) \{[^}]+return true;/);
     expect(flySource).toContain('isStrictScopeSpent(readTakeable().unheld, fleetTaskScope)');
-    expect(flySource).toContain('if (isContribution && claimedTaskId === null) return null;');
+    expect(flySource).toMatch(
+      /if \(isContribution && claimedTaskId === null\) \{\s*recordLaneHead\([^\n]+\n\s*return null;/,
+    );
     // Model calls the cap does not count, and GitHub posts the consent does not name.
     expect(flySource).toContain('isContribution ? null : resolveCommitReviewModel(process.env)');
     expect(flySource).toMatch(

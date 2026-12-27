@@ -11,21 +11,23 @@ import { findComfyUi, runFlow } from './lib/comfyui.mjs';
 import { withoutTexts } from './lib/png.mjs';
 import { flowFor, recipeProblems } from './lib/recipe.mjs';
 
-export function readRecipe(path) {
+/** `addOn` is the person's word for the one add-on (`ADD_ON` in lib/recipe.mjs). It
+ *  is read where the check is started, never from the recipe or the project. */
+export function readRecipe(path, addOn = process.env.COMFYUI_NODES) {
   let recipe;
   try {
     recipe = JSON.parse(readFileSync(path, 'utf8'));
   } catch (error) {
     throw new Error(`this recipe cannot be read: ${error.message}`);
   }
-  const problems = recipeProblems(recipe);
+  const problems = recipeProblems(recipe, addOn);
   if (problems.length > 0) throw new Error(problems.join('; '));
   return recipe;
 }
 
 /** Makes the recipe at `path` and returns it with its pictures, texts removed. */
 export async function makePictures(path, options = {}) {
-  const recipe = readRecipe(path);
+  const recipe = readRecipe(path, options.addOn);
   const address = await findComfyUi(options.address);
   const name = basename(path, '.json');
   const prefix = `autopilot/${randomUUID().slice(0, 8)}`;

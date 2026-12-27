@@ -88,6 +88,7 @@ import {
   describeGitStateChange,
   describeUnreadableGitState,
   type FileFingerprint,
+  type OperatorLayer,
   buildFlightSettings,
   buildGeminiFlightSettings,
   guardHookScriptPath,
@@ -157,14 +158,16 @@ import { flightGateSpec, storedGateOf } from './flight/flight-gate.js';
 import { gateConvergedBranch } from './flight/convergence-gate.js';
 import {
   FRESH_LANE,
-  LANE_HEAD_UNVERIFIED_EVENT,
-  LANE_HEAD_VERIFIED_EVENT,
   laneHeadAfterFiring,
   laneHeadAfterSettingsCheck,
-  laneHeadAtLaunch,
-  latestLaneHeadMarker,
   type LaneHeadVerification,
 } from './flight/lane-head.js';
+import {
+  readLaneHeadAtLaunch,
+  writeFiringStart,
+  writeLaneHead,
+  type LaneAt,
+} from './flight/lane-head-store.js';
 import {
   allPaths,
   committedSettingsChanges,
@@ -265,7 +268,14 @@ import {
   proveGuard,
   withGuardProbeFile,
 } from './flight/guard-proof.js';
-import { recordUsageLimit, USAGE_LIMIT_FILE } from './flight/usage-limit.js';
+import { paceLogLine } from './flight/pace-suggestion.js';
+import {
+  operatorLayer,
+  OWN_RULES_FILE,
+  ownRulesLog,
+  projectLeavesRulesOut,
+} from './flight/own-rules.js';
+import { readUsageLimit, recordUsageLimit, USAGE_LIMIT_FILE } from './flight/usage-limit.js';
 import { deriveWorktreePlan } from './flight/worktree.js';
 import {
   claimableCandidates,
@@ -631,35 +641,28 @@ async function main(): Promise<void> {
     // real transition (keyed by the head's sha) so the next launch can tell
     // a still-parked head from one the operator has since moved.
     let laneHead: LaneHeadVerification = FRESH_LANE;
+    const laneAt = (sha: string): LaneAt => ({ projectId, branch: worktreePlan.branch, sha });
     const recordLaneHead = (head: LaneHeadVerification, sha: string): void => {
       try {
-        store.db
-          .prepare(
-            'INSERT INTO events (project_id, firing_id, type, payload, created_at) VALUES (?, ?, ?, ?, ?)',
-          )
-          .run(
-            projectId,
-            null,
-            head.verified ? LANE_HEAD_VERIFIED_EVENT : LANE_HEAD_UNVERIFIED_EVENT,
-            JSON.stringify({ branch: worktreePlan.branch, sha, reason: head.reason }),
-            now(),
-          );
+        writeLaneHead(store, laneAt(sha), head, now());
       } catch {
-        // Telemetry is best-effort — never let it take the flight down.
+        // Never take the flight down. The row of the firing stays open then,
+        // so the next launch sets the head aside instead of trusting it.
       }
     };
-    const laneHeadMarkerRows = (): { type: string; payload: string | null }[] => {
+    // Before a firing: until the row after it, a head that moved is one nobody
+    // judged (a Stop or a crash between the commit and its gate). Without that
+    // row a stopped firing could be published, so none starts.
+    const recordFiringStart = async (firing: number): Promise<boolean> => {
+      if (flightRoot === target) return true;
       try {
-        return store.db
-          .prepare(
-            'SELECT type, payload FROM events WHERE project_id = ? AND type IN (?, ?) ORDER BY id DESC LIMIT 100',
-          )
-          .all(projectId, LANE_HEAD_VERIFIED_EVENT, LANE_HEAD_UNVERIFIED_EVENT) as {
-          type: string;
-          payload: string | null;
-        }[];
-      } catch {
-        return [];
+        const sha = await new GitVcs(worktreePlan.path).head();
+        writeFiringStart(store, laneAt(sha), laneHead, firing, now());
+        return true;
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error);
+        out(`  ⛔ firing ${firing} does not start: its start could not be recorded (${why})`);
+        return false;
       }
     };
     // The linked worktree's OWN root — always what `git worktree list
@@ -723,10 +726,8 @@ async function main(): Promise<void> {
         // What the previous flight left on this lane branch is trusted only
         // if a gate judged it; a parked head stays parked while it is the
         // same commit the marker named (flight/lane-head.ts).
-        laneHead = laneHeadAtLaunch(
-          latestLaneHeadMarker(laneHeadMarkerRows(), worktreePlan.branch),
-          await new GitVcs(worktreePlan.path).head(),
-        );
+        const laneVcs = new GitVcs(worktreePlan.path);
+        laneHead = readLaneHeadAtLaunch(store, laneAt(await laneVcs.head()));
         if (!laneHead.verified) {
           // A head parked by a PREVIOUS flight is a dead end for the lane: the
           // seven-lane rung showed the next firing does not finish it (five
@@ -740,10 +741,10 @@ async function main(): Promise<void> {
           );
           if (aside.ok) {
             out(
-              `  🪺 parked head moved aside: ${aside.details} — this lane flies fresh; the unfinished unit is kept under ${aside.rescueRef}`,
+              `  🪺 parked head moved aside: ${aside.details} — this lane flies fresh; the unfinished unit is kept under ${aside.rescueRef} (${laneHead.reason})`,
             );
             laneHead = FRESH_LANE;
-            recordLaneHead(laneHead, await new GitVcs(worktreePlan.path).head());
+            recordLaneHead(laneHead, await laneVcs.head());
           } else {
             out(`  ⚠ parked head stays parked: ${aside.details}`);
           }
@@ -794,6 +795,10 @@ async function main(): Promise<void> {
               : `  ⏩ lane worktree left as-is: ${forward.details}`,
           );
         }
+        // The head may have moved to the target's tip. This closes the row of a
+        // firing the last flight never ended, or a flight that ends before its
+        // first firing would make the next one take that tip for untested work.
+        recordLaneHead(laneHead, await laneVcs.head());
       }
     } catch (err) {
       // mkdirSync et al. can throw (permissions, disk full, …) where
@@ -1407,7 +1412,18 @@ async function main(): Promise<void> {
       guardSettingsFileName(lockProjectId, instanceId),
     );
     const guardScriptPath = guardHookScriptPath();
-    const flightSettings = buildFlightSettings(flightRoot, guardScriptPath);
+    // The person's own prohibitions fly along (flight/own-rules.ts). When their
+    // settings cannot be read, nobody knows what they forbid: refuse.
+    let operator: OperatorLayer;
+    try {
+      operator = operatorLayer(join(dirname(dbPath), OWN_RULES_FILE));
+    } catch (error) {
+      out(`⛔ ${error instanceof Error ? error.message : String(error)}`);
+      out('   Repair that file, then press Fire again.');
+      process.exitCode = 1;
+      return;
+    }
+    const flightSettings = buildFlightSettings(flightRoot, guardScriptPath, operator);
     writeFileSync(guardSettingsPath, `${JSON.stringify(flightSettings, null, 2)}\n`);
     // GUARD SETTINGS VERIFICATION (STPA finding, flight/guard-verify.ts): a
     // silent write/parse failure here — a truncated write, a stale file left
@@ -1466,6 +1482,9 @@ async function main(): Promise<void> {
       return;
     }
     const engineRoute = engineChoice.route;
+    ownRulesLog(operator, engineRoute.engine, projectLeavesRulesOut(flightRoot)).forEach((line) =>
+      out(line),
+    );
     // A gemini lane's guard is a BeforeTool hook in a settings file of its own,
     // handed to the child as GEMINI_CLI_SYSTEM_SETTINGS_PATH, so it is written
     // and read back here the way the Claude file above is: fail CLOSED. The
@@ -1659,6 +1678,7 @@ async function main(): Promise<void> {
                   allowedTools: TOOL_LESS_ALLOWED_TOOLS,
                   disallowedTools: TOOL_LESS_DISALLOWED_TOOLS,
                 },
+                settingsPath: guardSettingsPath,
                 auth,
                 pidRegistry,
               }),
@@ -1708,6 +1728,7 @@ async function main(): Promise<void> {
               ...cliCaps,
             })
           : null;
+    const usageLimitPath = join(dirname(dbPath), USAGE_LIMIT_FILE);
     // One model for the proof and for the firings, so what is proven is what flies.
     const flightModel = (onActivity: (activity: Activity) => void): ModelPort =>
       nonClaudeModel(onActivity) ??
@@ -1717,8 +1738,7 @@ async function main(): Promise<void> {
         auth,
         onActivity,
         onWebSearch: recordWebSearch,
-        onRateLimit: (reading) =>
-          recordUsageLimit(join(dirname(dbPath), USAGE_LIMIT_FILE), reading, Date.now()),
+        onRateLimit: (reading) => recordUsageLimit(usageLimitPath, reading, Date.now()),
         settingsPath: guardSettingsPath,
         // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
         // invocation's child pid so a future startup's sweepStale can
@@ -1770,6 +1790,16 @@ async function main(): Promise<void> {
       return;
     }
     out('Containment guard: proven, this CLI denied the forbidden test calls.');
+    // The proof was a call, so the reading is fresh now. One line for the
+    // operator; nothing below reads it. A lane knows only that it has siblings.
+    const paceLine =
+      engineRoute.engine === 'claude'
+        ? paceLogLine(readUsageLimit(usageLimitPath, Date.now()), Date.now(), {
+            lanes: inFleet ? 2 : 1,
+            model: tierOverride('default', process.env) ?? soulModel,
+          })
+        : null;
+    if (paceLine !== null) out(paceLine);
     const loop: LoopDeps = {
       firing: {
         // Every attempt of a firing (the quota fallback and the finish-line
@@ -1795,6 +1825,7 @@ async function main(): Promise<void> {
       buildPrompt: async (firing, retro) => {
         firingBeganAt = Date.now();
         currentFiring = firing;
+        if (!(await recordFiringStart(firing))) return null;
         // The assign→fly loop: hand the OPEN board to every firing, re-read fresh
         // so a task added from the dashboard mid-flight is seen by the next firing.
         //
@@ -1851,7 +1882,10 @@ async function main(): Promise<void> {
         );
         // With no claim the prompt would send the agent to the repo's own
         // backlog, on the contribution's budget.
-        if (isContribution && claimedTaskId === null) return null;
+        if (isContribution && claimedTaskId === null) {
+          recordLaneHead(laneHead, await vcs.head()); // no firing after all
+          return null;
+        }
         // SLICE-RELAY DUP fix 1 (RESEARCH-LIBRARY): a board claim is a CODE
         // event, not an agent-initiated one, so the prompt's "declare before
         // starting" doctrine never actually fires for it — the incident that
@@ -2106,10 +2140,9 @@ async function main(): Promise<void> {
             claudeSettingsChanged(),
             `after firing ${outcome.record.firing}`,
           );
-          if (next !== laneHead) {
-            laneHead = next;
-            recordLaneHead(laneHead, await vcs.head());
-          }
+          laneHead = next;
+          // Always, not only on a change: it closes the row the firing opened.
+          recordLaneHead(laneHead, await vcs.head());
           if (!laneHead.verified) {
             out(
               `  ⏸ sync-back withheld: ${laneHead.reason} — parked on ${worktreePlan.branch} until a green firing verifies the head`,
@@ -2427,6 +2460,7 @@ async function main(): Promise<void> {
       target,
       config,
       auth,
+      settingsPath: guardSettingsPath,
       pidRegistry,
       now,
       settingsChanged: claudeSettingsChanged,

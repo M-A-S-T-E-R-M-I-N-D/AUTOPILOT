@@ -259,7 +259,9 @@ export async function runLoop(
                   resilience: { ...config.resilience, primaryModel: routedModel },
                 }
               : {}),
-            ...(routedBudget !== undefined ? { maxBudgetUsd: routedBudget } : {}),
+            ...(routedBudget !== undefined
+              ? { maxBudgetUsd: routedBudget, sessionBudgetUsd: config.maxBudgetUsd }
+              : {}),
             ...(routedEffort !== undefined ? { effort: routedEffort } : {}),
             ...(ceiling !== undefined ? { firingCeilingUsd: ceiling } : {}),
           }

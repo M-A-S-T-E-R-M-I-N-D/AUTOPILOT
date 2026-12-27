@@ -10,16 +10,16 @@ Three limits, from the quickest to the most lasting. All amounts are list prices
 ## Limit one flight by number
 
 1. Press the gear beside **Fire**.
-2. Under **Budget mode**, choose **by count**.
+2. In the list beside it, choose **by count**.
 3. Set **Firings**, and the dollars each firing may use under **$ / firing**.
-4. Read the sentence under the bar. It says what the whole flight may use.
+4. Read the sentence under the bar. It says what the whole flight may use. With more than one lane, every lane flies that many firings, and the sentence counts them all.
 
 A firing that stops with unsaved work gets one short extension on top of that: [how much, for each model](models.md#what-one-firing-may-spend).
 
 ## Limit one flight by its total
 
 1. Press the gear beside **Fire**.
-2. Under **Budget mode**, choose **by total $**.
+2. In the list beside it, choose **by total $**.
 3. Set **Stop at total $**.
 
 The flight goes on, one firing after another. It ends when less is left than the dollars of one firing, or after {{totalFirings}} firings. So with a total of $10 and $5 for each firing, up to $5 can stay unused. A total that is not larger than one firing makes exactly one.

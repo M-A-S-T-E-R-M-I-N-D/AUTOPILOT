@@ -579,7 +579,7 @@ export function createLandingExecuteApi(
           reason: 'merge-failed',
           details:
             'Not landed yet: this folder has changes that are not committed. ' +
-            "Commit them (or run git stash), then land again. The flight's work is safe. " +
+            "Commit them (or run git stash -u), then land again. The flight's work is safe. " +
             '(checked before the gate)',
           restarting: false,
         };

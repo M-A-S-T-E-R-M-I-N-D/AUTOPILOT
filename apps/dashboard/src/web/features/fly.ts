@@ -151,13 +151,18 @@ function flyInit() {
   // decomposition", slice 2, twenty-fourth cut) — its real compiled source
   // via .toString(), not a hand-retyped copy. It can no longer drift apart.
 ${flyHintText.toString()}
+  function flyLaneCount() {
+    var cap = lanesEl ? (Number(lanesEl.max) || 8) : 8;
+    return Math.min(Math.floor(lanesEl ? (Number(lanesEl.value) || 1) : 1), cap);
+  }
   function updateFlyHint() {
     if (!flyHintEl) return;
     var perFiring = budgetEl ? (Number(budgetEl.value) || 0) : 0;
     var isTotalMode = !!(modeEl && modeEl.value === 'total');
     var totalUsd = totalEl ? (Number(totalEl.value) || 0) : 0;
     var count = firingsEl ? (Number(firingsEl.value) || 1) : 1;
-    flyHintEl.textContent = flyHintText(isTotalMode, perFiring, totalUsd, count, flyMaxTurns, tr);
+    var hintLanes = flyLaneCount();
+    flyHintEl.textContent = flyHintText(isTotalMode, perFiring, totalUsd, count, hintLanes, flyMaxTurns, tr);
   }
   function applyMode() {
     var total = modeEl && modeEl.value === 'total';
@@ -699,9 +704,9 @@ ${flyHintText.toString()}
   // lane past the last row flies the Engine above, as the server reads a
   // short list. Rows already there keep their choice when Lanes changes.
   function applyLanes() {
+    updateFlyHint();
     if (!laneEnginesEl) return;
-    var cap = lanesEl ? (Number(lanesEl.max) || 8) : 8;
-    var lanes = Math.min(Math.floor(lanesEl ? (Number(lanesEl.value) || 1) : 1), cap);
+    var lanes = flyLaneCount();
     var want = lanes > 1 ? lanes : 0;
     var rows = laneEnginesEl.querySelectorAll('.fly-lane-engine');
     for (var i = rows.length; i < want; i++) laneEnginesEl.appendChild(laneEngineRow(i));

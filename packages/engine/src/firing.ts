@@ -44,12 +44,13 @@ import type {
   ModelResponse,
   CommitReview,
   CommitReviewPort,
+  InvokeCaps,
 } from './ports.js';
 import type { EngineConfig } from './config.js';
 import type { RateLimitReading } from './rate-limit.js';
 import { evaluateDiffSize } from './diff-size-gate.js';
 import { runCommitReview } from './commit-review.js';
-import { capsWithinCeiling, chargedUsd } from './spend-ceiling.js';
+import { capsWithinCeiling, chargedUsd, sessionBudget } from './spend-ceiling.js';
 
 export interface FiringDeps {
   readonly model: ModelPort;
@@ -202,6 +203,10 @@ function resultTextOf(resp: ModelResponse): string {
   return result ? result : resp.stdout;
 }
 
+/** Only Claude's CLI takes `--effort`; a Codex or Gemini firing names none. */
+const effortOf = (config: EngineConfig): { readonly effort?: string } =>
+  config.engine === undefined || config.engine === 'claude' ? { effort: config.effort } : {};
+
 /** Run one atomic firing over the injected ports. */
 export async function runFiring(
   deps: FiringDeps,
@@ -220,11 +225,13 @@ export async function runFiring(
   const resumeSessionId = input.resumeSessionId ?? undefined;
 
   // Held to a total, every session gets what is left of it and is counted
-  // against it (spend-ceiling.ts). Without one nothing is passed, as before.
+  // against it (spend-ceiling.ts). Without one the driver's own cap holds.
   const isHeld = config.firingCeilingUsd !== undefined;
-  const firstCaps = capsWithinCeiling(config, 0);
+  // The effort always goes along: the driver knows only the flight's own.
+  const effort = effortOf(config);
+  const firstCaps: InvokeCaps = { ...capsWithinCeiling(config, 0), ...effort };
   let resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId, firstCaps);
-  let charged = chargedUsd(resp, firstCaps?.maxBudgetUsd ?? config.maxBudgetUsd);
+  let charged = chargedUsd(resp, firstCaps.maxBudgetUsd ?? sessionBudget(config));
 
   let state = input.state;
   const attemptedPrimary = modelTry === config.primaryModel;
@@ -247,7 +254,7 @@ export async function runFiring(
     attempts = 2;
     quotaFallback = true;
     resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId, firstCaps);
-    charged = chargedUsd(resp, firstCaps?.maxBudgetUsd ?? config.maxBudgetUsd);
+    charged = chargedUsd(resp, firstCaps.maxBudgetUsd ?? sessionBudget(config));
   }
 
   // ---- un-fakeable cross-checks ----
@@ -271,7 +278,10 @@ export async function runFiring(
   // what made every wall-clock death skip it (2026-09-19, 22 firings).
   const ownSessionId = resp.envelope?.sessionId ?? resp.sessionId ?? null;
   let extended = false;
-  const extensionCaps = capsWithinCeiling(config, charged, finishLineCaps(config)) ?? {};
+  const extensionCaps: InvokeCaps = {
+    ...capsWithinCeiling(config, charged, finishLineCaps(config)),
+    ...effort,
+  };
   // Under a total, too little may be left for an extension to be of use.
   // Without one the caps never go below that minimum (finishLineCaps).
   const canExtend = (extensionCaps.maxBudgetUsd ?? 0) >= FINISH_LINE_MIN_BUDGET_USD;
@@ -577,8 +587,9 @@ export async function runFiring(
     ...(timedOut ? { timedOut: true } : {}),
     ...(review !== null ? { review } : {}),
     ...(config.engine !== undefined ? { engine: config.engine } : {}),
-    // Only Claude's CLI takes `--effort`; a Codex or Gemini record names none.
-    ...(config.engine === undefined || config.engine === 'claude' ? { effort: config.effort } : {}),
+    ...effort,
+    // Up to 0.61.0 a routed effort was written down but never sent.
+    ...(effort.effort !== undefined ? { effortSent: true } : {}),
   };
   // Same reasoning as the gate port's catch above: loop.ts has no try/catch
   // around runFiring, and this save runs after the model has been paid for.

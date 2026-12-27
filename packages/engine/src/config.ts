@@ -73,6 +73,13 @@ export interface EngineConfig {
    */
   readonly isolateOperatorConfig?: boolean;
   /**
+   * `false` loads no settings source, so no `CLAUDE.md` and no rule file
+   * either: for a call whose prompt holds all it needs. The project source also
+   * finds the operator's own `~/.claude` rules when the folder lies under the
+   * home folder. Unset or `true` loads the project source.
+   */
+  readonly loadsProjectSource?: boolean;
+  /**
    * The CLI this flight's firings fly on (`claude`, `codex` or `gemini`,
    * epic 0036), carried onto `FiringRecord.engine` so the fleet report
    * can judge each engine on its own firings. Absent when the launcher names
@@ -85,6 +92,12 @@ export interface EngineConfig {
    * (a GIVE-BACK contribution) would pay for both. Unset, it is refired.
    */
   readonly noQuotaRefire?: boolean;
+  /**
+   * What the first session of this firing may spend, set when `maxBudgetUsd` was
+   * scaled to a dearer model. Every model stops at the amount the person chose;
+   * only the finish-line extension grows with the price. Unset, `maxBudgetUsd`.
+   */
+  readonly sessionBudgetUsd?: number;
   /**
    * The most this one firing may spend over all its sessions
    * (`spend-ceiling.ts`): what is left of a flight held to one total. Unset,

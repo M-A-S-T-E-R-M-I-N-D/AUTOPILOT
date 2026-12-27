@@ -137,6 +137,12 @@ import { createCollaborationApi } from '../flight/collaboration.js';
 import { readProjectRoutingConsole } from '../flight/routing-console.js';
 import { createRoutingConsoleRouteApi } from '../flight/routing-console-execute.js';
 import { createCiStatusApi, createGhRun } from '../control/ci-status.js';
+import {
+  operatorLayer,
+  OWN_RULES_FILE,
+  ownRulesState,
+  saveOwnRulesChoice,
+} from '../flight/own-rules.js';
 import { readUsageLimit, USAGE_LIMIT_FILE } from '../flight/usage-limit.js';
 import { createWhatsNewApi, githubPulse } from '../read/whats-new.js';
 import { readBenchmarkAt } from '../read/benchmark.js';
@@ -150,6 +156,11 @@ import {
   releaseRemoteFor,
 } from '../flight/update-check.js';
 import { createGiveBackApi } from '../flight/give-back-execute.js';
+import {
+  AUTONOMY_FILE,
+  createAutonomyApi,
+  RECOMMENDATIONS_FILE,
+} from '../flight/autonomy-execute.js';
 import { isAnyFlightLockLive } from '../flight/lock.js';
 import { spawn, execFile } from 'node:child_process';
 import { createControlExecuteApi } from '../flight/control-execute.js';
@@ -170,6 +181,10 @@ import {
   readFlightOwnerPid,
 } from '../flight/lock.js';
 import { luckyPlan, type LuckyProbe } from '../flight/lucky-plan.js';
+import { tierOverride } from '../flight/model-scoreboard.js';
+import { flownEngines } from './own-rules-route.js';
+import type { PaceFacts } from './usage-limit-route.js';
+import { samePath } from '../paths.js';
 import { detectDiskClass, DISK_PROBE_TIMEOUT_MS, type DiskClass } from '../flight/disk-class.js';
 import {
   luckyFit,
@@ -203,6 +218,7 @@ import {
   buildAskEscalationConfig,
   buildFlightSettings,
   guardHookScriptPath,
+  soulModelPin,
 } from '@autopilot/engine';
 import { realCliExec, makeCliExec } from '../connection/cli-probe.js';
 import { launchClaudeLogin } from '../connection/login.js';
@@ -419,6 +435,35 @@ const askEngineConfig = {
 };
 const askAuth = () => readConnectionConfig(join(dirname(dbPath), 'connection.json'));
 
+// RECOMMENDATIONS (plan 0037): off until the operator turns them on. The same
+// tool-less call as Ask, one short sentence at low effort. It needs no code,
+// so it starts in the state folder, and it loads no rule file: those would cost
+// more than the question.
+const ADVICE_TIMEOUT_MS = 60_000;
+const ownRulesPath = join(dirname(dbPath), OWN_RULES_FILE);
+
+const autonomy = createAutonomyApi({
+  dbPath,
+  settingsPath: join(dirname(dbPath), AUTONOMY_FILE),
+  ledgerPath: join(dirname(dbPath), RECOMMENDATIONS_FILE),
+  ask: async (prompt, maxUsd) => {
+    const model = new ClaudeCliModel({
+      repo: dirname(dbPath),
+      config: {
+        ...askEngineConfig,
+        effort: 'low',
+        maxBudgetUsd: maxUsd,
+        loadsProjectSource: false,
+      },
+      auth: askAuth(),
+      timeoutMs: ADVICE_TIMEOUT_MS,
+    });
+    const { text, meta } = askOutcome(await model.invoke(askModel, prompt));
+    return { text, model: meta.model, costUsd: meta.costUsd };
+  },
+  log: (line) => process.stdout.write(`${line}\n`),
+});
+
 // Ask escalation tier (epic 0012 slice 2, `docs/epics/0012-agentic-ask-
 // escalation.md`): overlays the read-only Read/Grep/Glob posture
 // (`packages/engine/src/ask-escalation.ts`) onto tier 1's own model/auth
@@ -456,7 +501,7 @@ function askEscalationDepsFor(projectId: string): AskEscalationDeps {
       );
       writeFileSync(
         guardSettingsPath,
-        `${JSON.stringify(buildFlightSettings(root, guardHookScriptPath()), null, 2)}\n`,
+        `${JSON.stringify(buildFlightSettings(root, guardHookScriptPath(), operatorLayer(ownRulesPath)), null, 2)}\n`,
       );
       const model = new StreamingClaudeCliModel({
         repo: root,
@@ -766,6 +811,46 @@ async function cachedDiskClass(target: string): Promise<DiskClass> {
   return answer;
 }
 
+/** The folder the Fly bar names, or the default one. */
+const flyTarget = (folder: string | null): string =>
+  resolve(folder ?? flightApi.defaultFolder?.() ?? process.cwd());
+
+/** This computer and the board of `target` as they are now. */
+async function luckyProbe(target: string, queuedTasks: number): Promise<LuckyProbe> {
+  const flights = flightApi.statusAll?.() ?? [];
+  return {
+    cpuLoadPct: await measureCpuLoadPct(),
+    logicalCores: cpus().length,
+    freeRamGb: freemem() / 1024 ** 3,
+    queuedTasks,
+    runningFlights: flights.filter((f) => f.running || f.queued).length,
+    diskClass: await cachedDiskClass(target),
+  };
+}
+
+/** What the Fly bar's suggestion needs beside the pace of the week. */
+const paceFacts: PaceFacts = {
+  engine: () => {
+    const inherited = firingEngineRequestFromEnv(process.env);
+    if (!inherited.ok) return 'unknown';
+    return inherited.route?.engine ?? 'claude';
+  },
+  model: (folder) => {
+    const pinned = tierOverride('default', process.env);
+    if (pinned !== undefined) return pinned;
+    const target = flyTarget(folder);
+    const { projects } = readFleetFromStore(dbPath, Date.now());
+    // By its folder: two projects can have one folder name, and so one id.
+    const project = projects.find((p) => p.rootPath && samePath(p.rootPath, target));
+    return soulModelPin(project?.soul ?? '');
+  },
+  lanesThatFit: async (folder) => {
+    const target = flyTarget(folder);
+    const queuedTasks = projectQueuedTaskCount(dbPath, deriveFlyProjectId(target));
+    return luckyPlan(await luckyProbe(target, queuedTasks)).lanes;
+  },
+};
+
 const server = createServer({
   // Epic 0036 (GitHub #21 slice S1): each project card also carries the
   // engine its running lanes fly, from the registry, so a lane card can name
@@ -787,7 +872,7 @@ const server = createServer({
   // probe costs ~340 ms on Windows — worth paying once, never per roll.
   // Keyed by folder, because a fleet can fly targets on different volumes.
   lucky: async (folder, ask) => {
-    const target = resolve(folder ?? flightApi.defaultFolder?.() ?? process.cwd());
+    const target = flyTarget(folder);
     const projectId = deriveFlyProjectId(target);
     const fleet = readFleetFromStore(dbPath, Date.now());
     const project = fleet.projects.find((p) => p.id === projectId);
@@ -795,16 +880,7 @@ const server = createServer({
     // stops at thirty rows and the planner would size its lanes from the
     // page depth instead of the board's (2026-09-22).
     const queuedTasks = project ? projectQueuedTaskCount(dbPath, projectId) : 0;
-    const flights = flightApi.statusAll?.() ?? [];
-    const runningFlights = flights.filter((f) => f.running || f.queued).length;
-    const probe: LuckyProbe = {
-      cpuLoadPct: await measureCpuLoadPct(),
-      logicalCores: cpus().length,
-      freeRamGb: freemem() / 1024 ** 3,
-      queuedTasks,
-      runningFlights,
-      diskClass: await cachedDiskClass(target),
-    };
+    const probe = await luckyProbe(target, queuedTasks);
     const plan = luckyPlan(probe);
     const fit = await rollLuckyFit(
       projectId,
@@ -1016,6 +1092,7 @@ const server = createServer({
     },
   }),
   giveBack,
+  autonomy,
   shelf: {
     list: (projectId) => readShelf(dirname(dbPath), projectId),
     file: (projectId, id, name) => shelfFile(dirname(dbPath), projectId, id, name),
@@ -1058,6 +1135,16 @@ const server = createServer({
   // the browser — see `control/ci-status.ts`'s `createCiStatusApi`.
   ciStatus: createCiStatusApi(),
   usageLimit: () => readUsageLimit(join(dirname(dbPath), USAGE_LIMIT_FILE), Date.now()),
+  paceFacts,
+  ownRules: {
+    state: (folder, engines) =>
+      ownRulesState(flyTarget(folder || null), flownEngines(engines, paceFacts.engine()), {
+        choicePath: ownRulesPath,
+        home: homedir(),
+        env: process.env,
+      }),
+    save: (include) => saveOwnRulesChoice(ownRulesPath, include),
+  },
   // THE BENCHMARK (operator, 2026-09-26): every model the fleet has flown.
   benchmark: (projectId) => readBenchmarkAt(dbPath, Date.now(), projectId),
   // THE VERSIONS SCREEN (board ap-mui2h3s1-1): the project's MYTH, LEGACY and

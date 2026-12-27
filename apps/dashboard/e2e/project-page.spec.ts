@@ -58,6 +58,7 @@ test.describe('project page (/p/:id)', () => {
       '404 /api/contributor-issues',
       '404 /api/donations',
       '404 /api/fly',
+      '404 /api/own-rules',
       '404 /api/pool-client',
       '404 /api/pr-review',
       // publicity self-init poll — the panel extracted to web/features/ (epic

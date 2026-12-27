@@ -436,6 +436,7 @@ export function applyInvokeCaps(config: EngineConfig, caps?: InvokeCaps): Engine
     ...config,
     ...(caps.maxTurns !== undefined ? { maxTurns: caps.maxTurns } : {}),
     ...(caps.maxBudgetUsd !== undefined ? { maxBudgetUsd: caps.maxBudgetUsd } : {}),
+    ...(caps.effort !== undefined ? { effort: caps.effort } : {}),
   };
 }
 
@@ -501,6 +502,8 @@ export function buildClaudeArgs(
     // no MCP server at all. The flight's --settings (the containment guard)
     // is its own source and still loads. Never --bare: it skips the hooks
     // --settings defines, the guard among them, and never reads OAuth.
+    // Under the home folder, `project` also finds the operator's own
+    // ~/.claude rule files; the --settings file can exclude them (guard.ts).
     // Not `local` (THREAT-MODEL T16): a firing's own Bash can write
     // .claude/settings.local.json, and the next session would run the env,
     // apiKeyHelper or hooks it names outside the guard (measured on Claude
@@ -508,7 +511,11 @@ export function buildClaudeArgs(
     // which `local` alone does not.
     ...(c.isolateOperatorConfig === false
       ? []
-      : ['--setting-sources', 'project', '--strict-mcp-config']),
+      : [
+          '--setting-sources',
+          c.loadsProjectSource === false ? '' : 'project',
+          '--strict-mcp-config',
+        ]),
     '--max-turns',
     String(c.maxTurns),
     '--max-budget-usd',

@@ -2,10 +2,12 @@
 // SPDX-FileCopyrightText: 2026 1337 · REL AZEUS · MΔSTERMIND
 // SPDX-License-Identifier: Apache-2.0
 
+import { statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { DashboardControl } from './control.js';
 import { ghDoctorCheck } from './gh-doctor.js';
+import { doctorFolder } from './doctor-folder.js';
 import { ciRunReport } from './ci-status.js';
 import { maintenanceSweepReport } from './maintenance-sweep.js';
 import { DEFAULT_PORT } from '../server/server.js';
@@ -172,15 +174,22 @@ async function main(): Promise<void> {
       // `doctor <folder>` adds the flight PREFLIGHT for that target — the
       // same go/no-go the Fly button and the fleet launcher apply, so a
       // refused launch can be understood and fixed from the terminal.
-      const preflightFolder = process.argv[3];
-      if (preflightFolder !== undefined) {
+      const asked = doctorFolder(
+        process.argv.slice(3),
+        (path) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true,
+      );
+      if (asked !== null && 'problem' in asked) {
+        out(`[!!] ${asked.problem}`);
+        process.exitCode = 1;
+      } else if (asked !== null) {
+        const folder = resolve(asked.folder);
         const report = evaluatePreflight(
-          gatherPreflightFacts(resolve(preflightFolder), dirname(resolveDbPath()), {
-            savedGate: storedGateOf(resolveDbPath(), resolve(preflightFolder)),
+          gatherPreflightFacts(folder, dirname(resolveDbPath()), {
+            savedGate: storedGateOf(resolveDbPath(), folder),
             repoRoot: resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..'),
           }),
         );
-        out(`preflight for ${resolve(preflightFolder)}:`);
+        out(`preflight for ${folder}:`);
         for (const line of formatPreflight(report)) out(line);
         if (!report.go) process.exitCode = 1;
       }

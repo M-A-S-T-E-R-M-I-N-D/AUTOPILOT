@@ -690,6 +690,12 @@ export interface FiringRecord {
    * written before the field existed.
    */
   readonly effort?: string;
+  /**
+   * True when `effort` went to the CLI with the call. Up to 0.61.0 a routed
+   * effort was recorded and the CLI ran at the flight's own, so `effort` on a
+   * record without this proves nothing.
+   */
+  readonly effortSent?: boolean;
 }
 
 /**

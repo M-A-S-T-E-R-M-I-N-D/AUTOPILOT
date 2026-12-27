@@ -9,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { soulBudgetCapUsd, soulOptsOutOfInternet, soulTurnCap } from '@autopilot/engine';
 import { detectGate, generateStarterSoul, readFsSnapshot } from '@autopilot/onboarding';
@@ -27,11 +27,13 @@ describe.each([
   it("passes the card's own tests, without the tool", () => {
     // node --test inside a test runner reports to its parent unless told not to.
     const { NODE_TEST_CONTEXT: _parent, ...env } = process.env;
+    const files = readdirSync(`${card}/tests`).filter((file) => file.endsWith('.test.mjs'));
     const said = execFileSync(
       process.execPath,
-      ['--test', '--test-reporter=tap', `${card}/tests/check.test.mjs`],
+      ['--test', '--test-reporter=tap', ...files.map((file) => `${card}/tests/${file}`)],
       { encoding: 'utf8', env, windowsHide: true },
     );
+    expect(files).toContain('check.test.mjs');
     expect(said).toMatch(/^# pass [1-9]\d*$/m);
     expect(said).toMatch(/^# fail 0$/m);
   }, 60_000);

@@ -34,10 +34,29 @@ what was asked, or whether it is good. That is for the person to say, so never s
 | node `66`, `batch_size` | how many pictures, 1 to 4                                           |
 
 `flow` is ComfyUI's API format. Only ComfyUI's own nodes that this card knows are allowed; the check
-names any other. Leave `filename_prefix` out: the file gets the recipe's name.
+names any other. There is one exception, described below. Leave `filename_prefix` out: the file gets the
+recipe's name.
 
 `ingredients` lists every model the flow loads, each with `name`, `licence` and `from`. Never write a
 licence you did not read. If you do not know it, stop and ask.
+
+## A title on the picture
+
+When the person asks for a title or a banner **with the quiet-corner nodes**, copy
+`with-quiet-corner/project-title.json` into `recipes/` under a new name. It finds the calmest place,
+picks a colour that can be read there, and adds a soft veil if one is needed. Change:
+
+| Where               | What                                                                    |
+| ------------------- | ----------------------------------------------------------------------- |
+| `title`             | what the person asked for                                               |
+| node `84`, `text`   | the title: A to Z, digits and plain signs only, best under 20 letters   |
+| node `74`, `text`   | the scene, with a wide calm part, and no words in it                    |
+| node `80`           | the box for the title, in % of the picture: `box_width`, `box_height`   |
+| node `81`           | `brand_colours`: empty, or the person's own, such as `#ffcc00, #003366` |
+| nodes `62` and `66` | `width` and `height`, as above                                          |
+
+These three nodes are an add-on, and only the person can allow it, with `COMFYUI_NODES`. If the check
+refuses them, say so and end. Do not set the variable yourself, and do not install the nodes.
 
 ## Good to know
 

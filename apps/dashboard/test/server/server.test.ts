@@ -105,6 +105,22 @@ describe('createServer (live loopback)', () => {
     expect(configure).not.toHaveBeenCalled();
   });
 
+  it('refuses another page that turns recommendations on, or asks for them', async () => {
+    const configure = vi.fn();
+    const recommend = vi.fn();
+    const base = await start({ autonomy: { configure, recommend } as never });
+    for (const path of ['/api/autonomy', '/api/autonomy/recommend']) {
+      const res = await fetch(base + path, {
+        method: 'POST',
+        headers: { origin: 'https://evil.example', 'content-type': 'application/json' },
+        body: '{"mode":"recommend","consent":true}',
+      });
+      expect(res.status, path).toBe(403);
+    }
+    expect(configure).not.toHaveBeenCalled();
+    expect(recommend).not.toHaveBeenCalled();
+  });
+
   it('allows a request whose Host header is loopback by name', async () => {
     const base = await start();
     const res = await requestWithHost(base, 'localhost');

@@ -11,8 +11,8 @@ script and verified by CI — edit the source, not the file.
 
 ## Start here
 
-- [site/README.md](site/README.md) — the short pages for users (first flight, the guard, models and cost), built locally with
-  `pnpm docs:site`.
+- [guide/index.md](guide/index.md) — the user guide: first flight, your own project, limits, landing, stop and undo, removing it.
+  **Generated** from [site/README.md](site/README.md) by `pnpm docs:site`.
 - [RUNBOOK.md](RUNBOOK.md) — every known failure mode and its recovery: the stale-4317-server ritual, kill
   procedures, SQLite/WAL corruption and snapshot restore, the flight instance lock, containment-breach response.
 - [RELEASING.md](RELEASING.md) — versioning policy, the release ritual, milestone tags, pre-release maturity.
@@ -127,5 +127,7 @@ script and verified by CI — edit the source, not the file.
 
 ---
 
-**Suggested reading order for a newcomer:** README (root) → RUNBOOK → ARCHITECTURE → ACTION-PLAN →
+**To use AUTOPILOT:** the [user guide](guide/index.md) is enough.
+
+**Suggested reading order for a contributor:** README (root) → RUNBOOK → ARCHITECTURE → ACTION-PLAN →
 FEATURE-COVERAGE → adr/README → epics/README → ENGINEERING-DOCTRINE → FAILURE-DOCTRINE → RESEARCH-LIBRARY.

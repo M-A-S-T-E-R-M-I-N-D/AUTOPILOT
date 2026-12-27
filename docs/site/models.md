@@ -5,15 +5,17 @@ SPDX-License-Identifier: Apache-2.0
 
 # Models and cost
 
-AUTOPILOT flies on your own Claude subscription. You set a limit for each firing, and it picks a model that suits the task.
+AUTOPILOT flies on your own Claude subscription. You set a limit for each firing, and it picks the model for each task.
 
 ## Which model flies
 
-| Kind of task | Model |
+| Kind of task | It chooses between |
 | --- | --- |
 {{routes}}
 
-A task keeps its model from one firing to the next. The split between two models is deliberate: it lets us compare them on real work.
+In a new project, AUTOPILOT first compares them on your own work: it flies each model in turn until each has {{tryFirings}} firings on that kind of task. **So one of your first firings may fly on fable, the most expensive one.** After that, most tasks go to the model that costs least for each finished commit, among those that finish about as often as the best. One task in {{watchOneIn}} still goes to another model, to keep comparing.
+
+To choose the model yourself from the first firing, [add the line `Model: sonnet`](#set-limits-for-one-project) to the project.
 
 If the model you asked for is not available, Claude Code may answer with another one. The flight log shows the model that really answered.
 

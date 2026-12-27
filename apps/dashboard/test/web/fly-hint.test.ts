@@ -30,7 +30,7 @@ const heTr = translatorFor('he');
 
 describe('flyHintText', () => {
   it('renders the firing-count mode sentence with a rounded total ceiling', () => {
-    const text = flyHintText(false, 2.5, 0, 3, null, enTr);
+    const text = flyHintText(false, 2.5, 0, 3, 1, null, enTr);
 
     expect(text).toBe(
       '3 firing(s) × $2.5 each — spends up to $7.5 total · each firing: up to $2.5.',
@@ -38,7 +38,7 @@ describe('flyHintText', () => {
   });
 
   it('appends the turn cap clause when the server has reported one', () => {
-    const text = flyHintText(false, 2, 0, 3, 40, enTr);
+    const text = flyHintText(false, 2, 0, 3, 1, 40, enTr);
 
     expect(text).toBe(
       '3 firing(s) × $2 each — spends up to $6 total · each firing: up to $2 and 40 turns.',
@@ -46,7 +46,7 @@ describe('flyHintText', () => {
   });
 
   it('renders the total-budget mode sentence with the funded-firings estimate', () => {
-    const text = flyHintText(true, 2, 10, 1, null, enTr);
+    const text = flyHintText(true, 2, 10, 1, 1, null, enTr);
 
     // 10 remaining / 2 per firing = up to 5 more firings
     expect(text).toBe(
@@ -54,36 +54,40 @@ describe('flyHintText', () => {
     );
   });
 
-  it('clamps the total-budget estimate to at least 1 firing once any budget remains', () => {
-    const text = flyHintText(true, 5, 1, 1, null, enTr);
+  it('says what a firing really gets when the total is smaller, as the launch does', () => {
+    const text = flyHintText(true, 5, 1, 1, 1, null, enTr);
 
-    // 1 remaining / 5 per firing rounds down to 0, but Math.max(1, ...) floors it at 1
     expect(text).toBe(
-      'Keeps firing while the remaining $1 can fund another $5 firing — ≈ up to 1 firing(s) · each firing: up to $5.',
+      'Keeps firing while the remaining $1 can fund another $1 firing — ≈ up to 1 firing(s) · each firing: up to $1.',
     );
   });
 
   it('estimates 0 firings — not 1 — when no total budget remains at all', () => {
-    const text = flyHintText(true, 5, 0, 1, null, enTr);
+    const text = flyHintText(true, 5, 0, 1, 1, null, enTr);
 
-    // totalUsd=0: no budget remains, so the "at least 1" clamp must not
-    // apply here — unlike the totalUsd=1 case above where some (rounds-down
-    // to <1) budget still remains.
+    // An empty field is no total yet, so the amount for one firing stays as typed.
     expect(text).toBe(
       'Keeps firing while the remaining $0 can fund another $5 firing — ≈ up to 0 firing(s) · each firing: up to $5.',
     );
   });
 
   it('estimates 0 firings when the per-firing budget is 0', () => {
-    const text = flyHintText(true, 0, 10, 1, null, enTr);
+    const text = flyHintText(true, 0, 10, 1, 1, null, enTr);
 
     expect(text).toBe(
       'Keeps firing while the remaining $10 can fund another $0 firing — ≈ up to 0 firing(s) · each firing: up to $0.',
     );
   });
 
+  it('counts every lane, because each of them flies all the firings', () => {
+    expect(flyHintText(false, 10, 0, 4, 2, null, enTr)).toBe(
+      '2 lanes × 4 firing(s) × $10 each — spends up to $80 total · each firing: up to $10.',
+    );
+    expect(flyHintText(false, 10, 0, 4, 2, null, heTr)).toContain('עד $80 בסך הכול');
+  });
+
   it('rounds the firing-count ceiling to cents', () => {
-    const text = flyHintText(false, 0.1, 0, 3, null, enTr);
+    const text = flyHintText(false, 0.1, 0, 3, 1, null, enTr);
 
     // 3 * 0.1 = 0.30000000000000004 in raw float math — must round to 0.3
     expect(text).toBe(
@@ -92,10 +96,10 @@ describe('flyHintText', () => {
   });
 
   it('renders the Hebrew table for both sentence shapes and the turn-cap clause', () => {
-    expect(flyHintText(false, 2, 0, 3, 40, heTr)).toBe(
+    expect(flyHintText(false, 2, 0, 3, 1, 40, heTr)).toBe(
       'הפעלות: 3 × $2 כל אחת — מוציא עד $6 בסך הכול · כל הפעלה: עד $2 ו-40 תורות.',
     );
-    expect(flyHintText(true, 2, 10, 1, null, heTr)).toBe(
+    expect(flyHintText(true, 2, 10, 1, 1, null, heTr)).toBe(
       'ממשיך להפעיל כל עוד היתרה, $10, מספיקה להפעלה נוספת של $2 — הפעלות: עד כ-5 · כל הפעלה: עד $2.',
     );
   });
