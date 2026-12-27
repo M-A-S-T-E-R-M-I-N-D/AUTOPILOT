@@ -1615,6 +1615,15 @@ export function guardHookCommand(targetRoot: string, guardScriptPath: string): s
   return `node "${guardScriptPath.replace(/\\/g, '/')}" "${targetRoot.replace(/\\/g, '/')}"`;
 }
 
+/** A path with forward slashes and none at its end. A loop and no `/\/+$/`: that
+ *  pattern starts again at every slash, so a hundred thousand of them took five seconds. */
+function barePath(path: string): string {
+  const forward = path.replace(/\\/g, '/');
+  let end = forward.length;
+  while (forward.charAt(end - 1) === '/') end -= 1;
+  return forward.slice(0, end);
+}
+
 /**
  * The glob for the operator's own `~/.claude` rule files. A flight loads the
  * project's settings only, but Claude Code also reads the rule files of every
@@ -1631,13 +1640,12 @@ export function guardHookCommand(targetRoot: string, guardScriptPath: string): s
  * `C:/Users/…`), so that spelling is named as well.
  */
 export function operatorMemoryExcludes(targetRoot: string, homeDir: string): readonly string[] {
-  const plain = (path: string): string => path.replace(/\\/g, '/').replace(/\/+$/, '');
-  const home = plain(homeDir);
+  const home = barePath(homeDir);
   if (home === '') return [];
-  const target = plain(targetRoot).toLowerCase();
+  const target = barePath(targetRoot).toLowerCase();
   const own = `${home}/.claude`.toLowerCase();
   if (target === home.toLowerCase() || target === own || target.startsWith(`${own}/`)) return [];
-  const asTyped = plain(targetRoot).slice(0, home.length);
+  const asTyped = barePath(targetRoot).slice(0, home.length);
   const spellings = target.startsWith(`${home.toLowerCase()}/`) ? [home, asTyped] : [home];
   return [...new Set(spellings)].map(
     (path) => `${path.replace(/[()[\]{}!*?+@]/g, '?')}/.claude/**`,

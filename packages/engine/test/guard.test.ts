@@ -1433,6 +1433,15 @@ describe('buildFlightSettings', () => {
       ).toEqual([`${home}/.claude/**`]);
     });
 
+    it('drops a long row of slashes at the end, keeps one before a name, and is quick about both', () => {
+      const row = '/'.repeat(200_000);
+      const startedAt = performance.now();
+      expect(excludes(`${home}/shop${row}`, `${home}${row}`)).toEqual([`${home}/.claude/**`]);
+      expect(excludes(`${home}/shop`, `${home}${row}x`)).toEqual([`${home}${row}x/.claude/**`]);
+      // The pattern that stood here needed about twenty seconds for the second one.
+      expect(performance.now() - startedAt).toBeLessThan(5000);
+    });
+
     it('stands a ? in for each character of the home folder that a glob would read', () => {
       expect(excludes(`${home}/shop`, p('C', '/homes/Ada (Work) [x]{y}!*?+@'))).toEqual([
         p('C', '/homes/Ada ?Work? ?x??y??????/.claude/**'),
