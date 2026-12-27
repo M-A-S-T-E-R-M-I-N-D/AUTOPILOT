@@ -63,6 +63,7 @@ function ownRulesText(state) {
   return parts.join(' ');
 }
 function paintOwnRules(state) {
+  if (typeof document === 'undefined') return;
   var host = document.getElementById('own-rules');
   if (!host) return;
   ownRulesNow = state;
@@ -86,6 +87,8 @@ function paintOwnRules(state) {
   if (note.textContent !== text) note.textContent = text;
 }
 function loadOwnRules(again) {
+  // The timer, or an answer, can outlive the page (under a test, always).
+  if (typeof document === 'undefined') return;
   var query = ownRulesQuery();
   if (query === ownRulesAsked && again !== true) {
     // The language can change under it.

@@ -71,6 +71,31 @@ describe("the line about the person's own Claude rules", () => {
     expect(asked.at(-1)).toBe('/homes/shop');
   });
 
+  // As in pr-review.ts: a run in which every test passed went red over this.
+  it('looks no more once the page is gone, also when an answer comes late', async () => {
+    const late: (() => void)[] = [];
+    const answers = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (input: string, init?: RequestInit) => {
+      if (input.startsWith('/api/own-rules')) await new Promise<void>((go) => late.push(go));
+      return answers(input, init);
+    }) as typeof fetch;
+    await open();
+    expect(late).toHaveLength(1);
+    const lost = vi.fn();
+    process.on('unhandledRejection', lost);
+    vi.stubGlobal('document', undefined);
+    try {
+      late[0]!();
+      await vi.advanceTimersByTimeAsync(501);
+      vi.useRealTimers();
+      await new Promise((go) => setTimeout(go, 0));
+    } finally {
+      vi.unstubAllGlobals();
+      process.off('unhandledRejection', lost);
+    }
+    expect(lost).not.toHaveBeenCalled();
+  });
+
   it('is a switch that is on, with its words tied to it', async () => {
     await open();
     await lockOn('/homes/shop', { kind: 'switch', include: true });
