@@ -97,6 +97,8 @@ import {
   GeminiCliModel,
   FileInstanceLock,
   FileGateSemaphore,
+  OldCodeProof,
+  restoreAfterProof,
   RetryLoadedGate,
   nestedSemaphore,
   CliDescendantRegistry,
@@ -131,6 +133,7 @@ import {
   soulModelPin,
   firingIdOf,
   scanUsagePoolListPriceUsd,
+  skillRecord,
   type LoopDeps,
   type GatePort,
   type EngineConfig,
@@ -275,6 +278,7 @@ import {
   ownRulesLog,
   projectLeavesRulesOut,
 } from './flight/own-rules.js';
+import { testsOnly, wantsRedProof } from './flight/red-proof-choice.js';
 import { readUsageLimit, recordUsageLimit, USAGE_LIMIT_FILE } from './flight/usage-limit.js';
 import { deriveWorktreePlan } from './flight/worktree.js';
 import {
@@ -675,6 +679,19 @@ async function main(): Promise<void> {
     // match its own worktree entry and misread as a sibling's.
     let worktreeRoot = target;
     let targetBranch = '';
+    // Before anything reads or moves a flight folder: a run on the old code that
+    // was killed left that code in it, and it must not be taken for work.
+    const isProofRestored = async (folder: string): Promise<boolean> => {
+      try {
+        const done = await restoreAfterProof(folder);
+        if (done !== null) out(`  ✓ ${done}`);
+        return true;
+      } catch (error) {
+        out(`⛔ ${error instanceof Error ? error.message : String(error)}`);
+        process.exitCode = 1;
+        return false;
+      }
+    };
     try {
       mkdirSync(dirname(worktreePlan.path), { recursive: true });
       targetBranch = await new GitVcs(target).currentBranch();
@@ -727,6 +744,7 @@ async function main(): Promise<void> {
         // if a gate judged it; a parked head stays parked while it is the
         // same commit the marker named (flight/lane-head.ts).
         const laneVcs = new GitVcs(worktreePlan.path);
+        if (!(await isProofRestored(worktreePlan.path))) return;
         laneHead = readLaneHeadAtLaunch(store, laneAt(await laneVcs.head()));
         if (!laneHead.verified) {
           // A head parked by a PREVIOUS flight is a dead end for the lane: the
@@ -843,6 +861,7 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       return;
     }
+    if (flightRoot === target && !(await isProofRestored(target))) return;
 
     // Self-heal BEFORE this flight's own board read: a prior flight that
     // crashed or exited before reaching its own end-of-flight reconciliation
@@ -1221,6 +1240,15 @@ async function main(): Promise<void> {
     const recordWebSearch = (search: WebSearchAudit): void => {
       recordStreamEvent('web-search', search);
     };
+    // Kept per firing, so that a skill can later be judged by what passed with it.
+    const recordSkillsOffered = (names: readonly string[]): void => {
+      recordStreamEvent('skills-offered', {
+        skills: names.map((name) => skillRecord(flightRoot, name)),
+      });
+    };
+    const recordSkillUsed = (name: string): void => {
+      recordStreamEvent('skill-used', skillRecord(flightRoot, name));
+    };
 
     // Containment audit: snapshot every repo that must NOT change (the dashboard's
     // own cwd, and now — bash containment slice 3 — `target` itself, since Bash
@@ -1554,21 +1582,23 @@ async function main(): Promise<void> {
 
     // A gate that crashed from load runs once more before the head is left
     // unverified — see adapters/retry-loaded-gate.ts (2026-09-25).
-    const innerGate = new RetryLoadedGate({
-      inner: new DynamicGate({
-        cwd: flightRoot,
-        commands: () => perFiringGateCommands(buildGateSpec()),
-        timeoutMs: FLIGHT_GATE_STEP_TIMEOUT_MS,
-        ...(gateSemaphore ? { semaphore: gateSemaphore } : {}),
-      }),
-      onRetry: () =>
-        out(
-          `  ↻ the gate crashed from load, not from the work — running it once more in ${LOADED_GATE_RETRY_PAUSE_MS / 1000}s`,
-        ),
-      // The retry waits for the burst that killed the first run to pass; a
-      // stop request ends the wait, not the verdict (2026-10-02).
-      pause: () => sleepUnlessStopped(LOADED_GATE_RETRY_PAUSE_MS, shouldStop),
-    });
+    const plainGate = (specNow: () => GateSpec): GatePort =>
+      new RetryLoadedGate({
+        inner: new DynamicGate({
+          cwd: flightRoot,
+          commands: () => perFiringGateCommands(specNow()),
+          timeoutMs: FLIGHT_GATE_STEP_TIMEOUT_MS,
+          ...(gateSemaphore ? { semaphore: gateSemaphore } : {}),
+        }),
+        onRetry: () =>
+          out(
+            `  ↻ the gate crashed from load, not from the work — running it once more in ${LOADED_GATE_RETRY_PAUSE_MS / 1000}s`,
+          ),
+        // The retry waits for the burst that killed the first run to pass; a
+        // stop request ends the wait, not the verdict (2026-10-02).
+        pause: () => sleepUnlessStopped(LOADED_GATE_RETRY_PAUSE_MS, shouldStop),
+      });
+    const innerGate = plainGate(buildGateSpec);
     const formatFix = deriveFormatFixCommand(flightGate.format);
     const gate = formatFix
       ? new RemediatingGate({
@@ -1738,6 +1768,8 @@ async function main(): Promise<void> {
         auth,
         onActivity,
         onWebSearch: recordWebSearch,
+        onSkillsOffered: recordSkillsOffered,
+        onSkillUsed: recordSkillUsed,
         onRateLimit: (reading) => recordUsageLimit(usageLimitPath, reading, Date.now()),
         settingsPath: guardSettingsPath,
         // ORPHAN SWEEP crash-path follow-up (ap-mt2ukjg5-2): persists this
@@ -1800,6 +1832,21 @@ async function main(): Promise<void> {
           })
         : null;
     if (paceLine !== null) out(paceLine);
+    // A repair for somebody else's repository has to show a test that fails
+    // without it. The plain gate: one that repairs would commit the old code.
+    const asksForRedTest = wantsRedProof(process.env, isContribution, flightRoot);
+    if (asksForRedTest)
+      out(
+        'Test first: the new tests of each commit also run on the old code, and must fail there (AUTOPILOT_TEST_FIRST=off).',
+      );
+    const redProof = asksForRedTest
+      ? new OldCodeProof({
+          repo: flightRoot,
+          tests: plainGate(() => testsOnly(buildGateSpec())),
+          hasTestCommand: () => testsOnly(buildGateSpec()).test !== undefined,
+          gate: innerGate,
+        })
+      : undefined;
     const loop: LoopDeps = {
       firing: {
         // Every attempt of a firing (the quota fallback and the finish-line
@@ -1811,8 +1858,10 @@ async function main(): Promise<void> {
         store: sink,
         clock: new SystemClock(),
         ...(reviewer ? { reviewer } : {}),
+        ...(redProof ? { redProof } : {}),
       },
-      stopRequested: () => Promise.resolve(shouldStop()),
+      // A folder that still holds old code is no place for another firing.
+      stopRequested: () => Promise.resolve(shouldStop() || redProof?.holdsOldCode === true),
       loadState: () => Promise.resolve(INITIAL_RESILIENCE_STATE),
       saveState: () => Promise.resolve(),
       nextFiring: () => Promise.resolve(sink.reserveNextFiring()),

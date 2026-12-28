@@ -144,6 +144,15 @@ describe('activitiesFromEvent', () => {
     ]);
   });
 
+  it('names the skill that a Skill call uses', () => {
+    const acts = activitiesFromEvent(
+      assistant([{ type: 'tool_use', name: 'Skill', input: { skill: 'verify', args: 'quick' } }]),
+    );
+    expect(acts.map(({ tool, target, kind }) => ({ tool, target, kind }))).toEqual([
+      { tool: 'Skill', target: 'verify', kind: 'other' },
+    ]);
+  });
+
   it('falls back to an empty target when a tool has no known input field', () => {
     const acts = activitiesFromEvent(
       assistant([{ type: 'tool_use', name: 'ExitPlanMode', input: { plan: 'do the thing' } }]),

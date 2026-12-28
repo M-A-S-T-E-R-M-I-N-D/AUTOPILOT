@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 export * from './git.js';
+export * from './old-code-proof.js';
 export * from './worktree.js';
 export * from './merge-conflict-context.js';
 export * from './merge-escalation-agent.js';

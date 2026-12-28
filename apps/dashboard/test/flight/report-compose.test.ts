@@ -1186,6 +1186,8 @@ describe('hasComposeLeak', () => {
     ['a Stripe live secret key', `sk_live_${'a'.repeat(24)}`],
     ['an Anthropic API key', `sk-ant-${'a'.repeat(20)}`],
     ['a generic 48-char sk- key', `sk-${'a'.repeat(48)}`],
+    ['an OpenAI project key', `sk-proj-${'aB3_'.repeat(10)}`],
+    ['an OpenAI service account key', `sk-svcacct-${'aB3-'.repeat(10)}x`],
     ['an npm token', `npm_${'a'.repeat(36)}`],
     ['a JWT-shaped string', `eyJ${'a'.repeat(10)}.${'b'.repeat(10)}.${'c'.repeat(10)}`],
     [

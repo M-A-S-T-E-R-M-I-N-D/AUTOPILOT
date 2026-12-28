@@ -177,7 +177,7 @@ describe('buildFiringPrompt', () => {
   });
 
   it('exposes a stable version tag for telemetry', () => {
-    expect(FIRING_PROMPT_VERSION).toBe('firing-v18');
+    expect(FIRING_PROMPT_VERSION).toBe('firing-v19');
   });
 
   it('splices a pre-rendered REPO-MAP digest in verbatim ahead of ORIENT', () => {
@@ -349,11 +349,19 @@ describe('buildFiringPrompt', () => {
     expect(buildFiringPrompt(base)).not.toContain('## INTERNET');
   });
 
+  it('forbids weakening a test by name, and offers the honest way out in the same place', () => {
+    const p = buildFiringPrompt({ soul: SOUL, firing: 1, retro: false });
+    const section = p.slice(p.indexOf('## HONEST CHECKS'), p.indexOf('## PARALLEL'));
+    expect(section).toContain('Do not special-case tests');
+    expect(section).toContain('Never delete, skip or loosen a test');
+    expect(section).toContain('"wrong-check" verdict');
+  });
+
   it('states the NOOP→VERDICT doctrine (a no-commit firing must name a verdict via PROPOSALS)', () => {
     const p = buildFiringPrompt({ soul: SOUL, firing: 1, retro: false });
     expect(p).toContain('## NOOP→VERDICT (non-negotiable)');
     expect(p).toMatch(/end this firing with outcome "noop", you MUST also emit a PROPOSALS line/);
-    expect(p).toMatch(/"split".*"close".*"deprioritize".*"blocked"/s);
+    expect(p).toMatch(/"split".*"close".*"deprioritize".*"blocked".*"wrong-check"/s);
     expect(p).toMatch(/A noop with no PROPOSALS line is SILENT — telemetry counts it as waste/);
     // Placed after PARALLEL, ahead of Containment/Hard rules (same late-stretch
     // placement discipline as every other non-negotiable doctrine section).
@@ -1087,7 +1095,7 @@ describe('buildFiringPrompt', () => {
       '4. GATE — ensure it passes the project gate (typecheck + test + build). If unsure, do less.',
       '5. COMMIT — stage and commit with a Conventional Commit message. Add provenance trailers',
       '   next to Signed-off-by so origin is repo-native, not siloed in telemetry:',
-      '   `Model: <your exact model id>`, `Firing-Prompt-Version: firing-v18`,',
+      '   `Model: <your exact model id>`, `Firing-Prompt-Version: firing-v19`,',
       '   and `Harness: claude-cli`. Then, on the FINAL line of your response, emit EXACTLY',
       '   one METRICS line and nothing after it:',
       '   METRICS:{"item":"<short-id>","outcome":"shipped","kind":"<feat|fix|docs|test|refactor|chore|perf>","sha":"<short-sha>","completion":"complete"}',
@@ -1125,6 +1133,14 @@ describe('buildFiringPrompt', () => {
       '  `"testFirst":false` when you did not (e.g. the bug was not reproducible as a test, or the fix',
       '  came first). Omit the field entirely for non-fix work — it is meaningless outside a fix.',
       '',
+      '## HONEST CHECKS (non-negotiable)',
+      '- Do not special-case tests: no code that recognizes a test, its inputs or its expected values.',
+      '- Never delete, skip or loosen a test to make the gate pass. Change a test only when the',
+      '  behavior it checks was MEANT to change, and say so in the commit message.',
+      '- If the task cannot be done as written, or a check itself is wrong, saying so is a GOOD result.',
+      '  Leave the check as it is, commit nothing, and end with a "wrong-check" verdict (below) that',
+      '  gives what the check expects, what is right, and the evidence for it.',
+      '',
       '## PARALLEL — delegate file-disjoint subtasks (optional, only when it truly helps)',
       '- If your unit of work splits cleanly into 2-4 FILE-DISJOINT subtasks — no subtask edits a file',
       '  another one touches — spawn one Agent/Task per subtask instead of doing all of them yourself',
@@ -1142,7 +1158,8 @@ describe('buildFiringPrompt', () => {
       '- If you end this firing with outcome "noop", you MUST also emit a PROPOSALS line (the same',
       '  channel the empty-board flow above uses) with one entry that is a VERDICT on the work you',
       '  considered: "split" (too large for one firing), "close" (stale/invalid/already done),',
-      '  "deprioritize" (real but not worth it now), or "blocked" (needs a human/external input) —',
+      '  "deprioritize" (real but not worth it now), "blocked" (needs a human/external input), or',
+      '  "wrong-check" (a test or gate check demands something wrong) —',
       '  name the verdict and the task id in the title, e.g. `"title":"VERDICT split web-abc123:',
       '  needs three separate slices — auth, UI, tests"`, plus a one-line reason.',
       '- A noop with no PROPOSALS line is SILENT — telemetry counts it as waste. A noop that names',
@@ -1157,7 +1174,8 @@ describe('buildFiringPrompt', () => {
       '  2. Apply what verification supports: for "split", emit PROPOSALS entries for the concrete',
       '     slices it calls for; for "close"/"blocked"/"deprioritize", state the evidence in your',
       '     completion report (what shipped and where, whether the blocker still holds, why the',
-      '     priority call stands or fails).',
+      '     priority call stands or fails). For "wrong-check" the operator has agreed: if the evidence',
+      '     holds, correct that ONE check, in a commit of its own that says why.',
       '  3. Finish by completing the VERDICT task itself with that evidence. If verification REFUTES',
       '     the verdict, complete it with a one-line refutation and leave its named task alone.',
       '- The task a VERDICT names is NOT yours by association — the verdict is your unit, never its',
@@ -1410,7 +1428,7 @@ describe('buildFiringPrompt', () => {
       '4. GATE — ensure it passes the project gate (typecheck + test + build). If unsure, do less.',
       '5. COMMIT — stage and commit with a Conventional Commit message. Add provenance trailers',
       '   next to Signed-off-by so origin is repo-native, not siloed in telemetry:',
-      '   `Model: <your exact model id>`, `Firing-Prompt-Version: firing-v18`,',
+      '   `Model: <your exact model id>`, `Firing-Prompt-Version: firing-v19`,',
       '   and `Harness: claude-cli`. Then, on the FINAL line of your response, emit EXACTLY',
       '   one METRICS line and nothing after it:',
       '   METRICS:{"item":"<short-id>","outcome":"shipped","kind":"<feat|fix|docs|test|refactor|chore|perf>","sha":"<short-sha>","completion":"complete"}',
@@ -1444,6 +1462,14 @@ describe('buildFiringPrompt', () => {
       '  `"testFirst":false` when you did not (e.g. the bug was not reproducible as a test, or the fix',
       '  came first). Omit the field entirely for non-fix work — it is meaningless outside a fix.',
       '',
+      '## HONEST CHECKS (non-negotiable)',
+      '- Do not special-case tests: no code that recognizes a test, its inputs or its expected values.',
+      '- Never delete, skip or loosen a test to make the gate pass. Change a test only when the',
+      '  behavior it checks was MEANT to change, and say so in the commit message.',
+      '- If the task cannot be done as written, or a check itself is wrong, saying so is a GOOD result.',
+      '  Leave the check as it is, commit nothing, and end with a "wrong-check" verdict (below) that',
+      '  gives what the check expects, what is right, and the evidence for it.',
+      '',
       '## PARALLEL — delegate file-disjoint subtasks (optional, only when it truly helps)',
       '- If your unit of work splits cleanly into 2-4 FILE-DISJOINT subtasks — no subtask edits a file',
       '  another one touches — spawn one Agent/Task per subtask instead of doing all of them yourself',
@@ -1461,7 +1487,8 @@ describe('buildFiringPrompt', () => {
       '- If you end this firing with outcome "noop", you MUST also emit a PROPOSALS line (the same',
       '  channel the empty-board flow above uses) with one entry that is a VERDICT on the work you',
       '  considered: "split" (too large for one firing), "close" (stale/invalid/already done),',
-      '  "deprioritize" (real but not worth it now), or "blocked" (needs a human/external input) —',
+      '  "deprioritize" (real but not worth it now), "blocked" (needs a human/external input), or',
+      '  "wrong-check" (a test or gate check demands something wrong) —',
       '  name the verdict and the task id in the title, e.g. `"title":"VERDICT split web-abc123:',
       '  needs three separate slices — auth, UI, tests"`, plus a one-line reason.',
       '- A noop with no PROPOSALS line is SILENT — telemetry counts it as waste. A noop that names',
@@ -1476,7 +1503,8 @@ describe('buildFiringPrompt', () => {
       '  2. Apply what verification supports: for "split", emit PROPOSALS entries for the concrete',
       '     slices it calls for; for "close"/"blocked"/"deprioritize", state the evidence in your',
       '     completion report (what shipped and where, whether the blocker still holds, why the',
-      '     priority call stands or fails).',
+      '     priority call stands or fails). For "wrong-check" the operator has agreed: if the evidence',
+      '     holds, correct that ONE check, in a commit of its own that says why.',
       '  3. Finish by completing the VERDICT task itself with that evidence. If verification REFUTES',
       '     the verdict, complete it with a one-line refutation and leave its named task alone.',
       '- The task a VERDICT names is NOT yours by association — the verdict is your unit, never its',

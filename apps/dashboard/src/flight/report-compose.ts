@@ -368,6 +368,38 @@ export function parseReportComposeOutput(text: string): ReportComposeOutput | nu
   return { title, body, labels, action, language, severity, severityReasoning };
 }
 
+/** Formats of keys and tokens. Each list below is one kind of leak. */
+export const SECRET_RULES: readonly RegExp[] = [
+  /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY(?: BLOCK)?-----/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bgh[posru]_[A-Za-z0-9]{36,}\b/,
+  /\bgithub_pat_[A-Za-z0-9_]{22,}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
+  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\bsk_live_[0-9a-zA-Z]{24,}\b/,
+  /\bsk-ant-[A-Za-z0-9_-]{20,}\b/,
+  /\bsk-[A-Za-z0-9]{48}\b/,
+  /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}\b/,
+  /\bnpm_[A-Za-z0-9]{36}\b/,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+  /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}/,
+  /:\/\/[^/\s:@]+:[^/\s:@]+@/,
+];
+
+/** A home folder with a name in it. */
+export const HOME_FOLDER_RULES: readonly RegExp[] = [
+  /[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._-]+/,
+  /(?<![A-Za-z0-9])\/Users\/[A-Za-z0-9._-]+/,
+  /(?<![A-Za-z0-9])\/home\/[A-Za-z0-9._-]+/,
+  /\/(?:mnt\/)?[a-z]\/Users\/[A-Za-z0-9._-]+/i,
+];
+
+/** An address at a provider for private people. */
+export const PRIVATE_MAIL_RULES: readonly RegExp[] = [
+  // No longer name exists, and without the limit one long line takes minutes.
+  /[A-Za-z0-9._%+-]{1,64}@(?:gmail|outlook|hotmail|yahoo|icloud|protonmail|proton|live|aol)\.[A-Za-z.]{2,}/i,
+];
+
 /**
  * Composed-output leak guard: the same high-confidence secret/personal-path
  * shapes `scripts/ci/secret-scan.mjs`'s `findSecrets` and `scripts/ci/
@@ -388,24 +420,9 @@ export function parseReportComposeOutput(text: string): ReportComposeOutput | nu
  * "by hand" above is enforced there, rule for rule.
  */
 export const COMPOSE_LEAK_RULES: readonly RegExp[] = [
-  /-----BEGIN(?: [A-Z0-9]+)* PRIVATE KEY(?: BLOCK)?-----/,
-  /\bAKIA[0-9A-Z]{16}\b/,
-  /\bgh[posru]_[A-Za-z0-9]{36,}\b/,
-  /\bgithub_pat_[A-Za-z0-9_]{22,}\b/,
-  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-  /\bAIza[0-9A-Za-z_-]{35}\b/,
-  /\bsk_live_[0-9a-zA-Z]{24,}\b/,
-  /\bsk-ant-[A-Za-z0-9_-]{20,}\b/,
-  /\bsk-[A-Za-z0-9]{48}\b/,
-  /\bnpm_[A-Za-z0-9]{36}\b/,
-  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
-  /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}/,
-  /:\/\/[^/\s:@]+:[^/\s:@]+@/,
-  /[A-Za-z]:[\\/]Users[\\/][A-Za-z0-9._-]+/,
-  /(?<![A-Za-z0-9])\/Users\/[A-Za-z0-9._-]+/,
-  /(?<![A-Za-z0-9])\/home\/[A-Za-z0-9._-]+/,
-  /\/(?:mnt\/)?[a-z]\/Users\/[A-Za-z0-9._-]+/i,
-  /[A-Za-z0-9._%+-]+@(?:gmail|outlook|hotmail|yahoo|icloud|protonmail|proton|live|aol)\.[A-Za-z.]{2,}/i,
+  ...SECRET_RULES,
+  ...HOME_FOLDER_RULES,
+  ...PRIVATE_MAIL_RULES,
 ];
 
 /** True when `text` matches any high-confidence secret or personal-path

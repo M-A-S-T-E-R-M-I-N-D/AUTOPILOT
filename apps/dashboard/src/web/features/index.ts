@@ -41,6 +41,7 @@ import { poolClientJs } from './pool-client.js';
 import { popoversJs } from './popovers.js';
 import { prReviewJs } from './pr-review.js';
 import { prefsJs } from './prefs.js';
+import { prepareJs } from './prepare.js';
 import { processHealthJs } from './process-health.js';
 import { publicityJs } from './publicity.js';
 import { releaseJs } from './release.js';
@@ -98,6 +99,7 @@ export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [
   popoversJs,
   prReviewJs,
   prefsJs,
+  prepareJs,
   processHealthJs,
   publicityJs,
   releaseJs,
@@ -163,6 +165,7 @@ export const FEATURE_MODULE_FUNCTIONS_BY_BASENAME: Readonly<Record<string, () =>
   popovers: popoversJs,
   'pr-review': prReviewJs,
   prefs: prefsJs,
+  prepare: prepareJs,
   'process-health': processHealthJs,
   publicity: publicityJs,
   release: releaseJs,

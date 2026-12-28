@@ -17,6 +17,7 @@ import type { StartedOn } from './resilience.js';
 import { computeRealCostUsd } from './usage-pool.js';
 import type { GuardDenialDetail } from './stream.js';
 import type { CommitReview } from './ports.js';
+import type { RepairRecord } from './repair-turn.js';
 
 // ---- self-report parsing ----------------------------------------------------
 
@@ -650,6 +651,13 @@ export interface FiringRecord {
    * every ordinary firing.
    */
   readonly extended?: boolean;
+  /**
+   * Set when the gate was red and the same session got one bounded turn to
+   * repair its commit before the revert (`repair-turn.ts`). Cost, turns and
+   * tokens are the SUM of both, as with {@link extended}. `gateChecks` holds
+   * both runs. Absent for a firing that needed none or could not get one.
+   */
+  readonly repair?: RepairRecord;
   /**
    * Set (true) when this firing's model attempt was killed by the CLI
    * driver's own wall-clock cap (THIRD CAP — `adapters/claude-cli.ts`'s

@@ -98,6 +98,7 @@ import { roundPanelJs } from '../../src/web/features/round-panel.js';
 import { routingConsoleJs } from '../../src/web/features/routing-console.js';
 import { searchJs } from '../../src/web/features/search.js';
 import { shelfJs } from '../../src/web/features/shelf.js';
+import { prepareJs } from '../../src/web/features/prepare.js';
 import { snackbarJs } from '../../src/web/features/snackbar.js';
 import { subjectNavJs } from '../../src/web/features/subject-nav.js';
 import { tourJs } from '../../src/web/features/tour.js';
@@ -115,6 +116,7 @@ import {
   benchmarkSubjectHtml,
   giveBackHtml,
   shelfHtml,
+  prepareHtml,
 } from '../../src/web/shell-html.js';
 import { gogglesMarkInlineSvg } from '../../src/assets/goggles-mark.js';
 
@@ -193,6 +195,7 @@ const ROUND_PANEL_TS = featureTs('round-panel');
 const ROUTING_CONSOLE_TS = featureTs('routing-console');
 const SEARCH_TS = featureTs('search');
 const SHELF_TS = featureTs('shelf');
+const PREPARE_TS = featureTs('prepare');
 const SNACKBAR_TS = featureTs('snackbar');
 const SUBJECT_NAV_TS = featureTs('subject-nav');
 const TOUR_TS = featureTs('tour');
@@ -1467,6 +1470,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
     'pool-client.ts': ['poolClientJs'],
     'popovers.ts': ['popoversJs'],
     'pr-review.ts': ['prReviewJs'],
+    'prepare.ts': ['prepareJs'],
     'process-health.ts': ['processHealthJs'],
     'publicity.ts': ['publicityJs'],
     'release.ts': ['releaseJs'],
@@ -1733,6 +1737,7 @@ describe('discoverFeatureModules against the real src/web/features directory —
       directPopoversManifest,
       directPrReviewManifest,
       directPrefsManifest,
+      buildAssemblyManifest(readFileSync(PREPARE_TS, 'utf8'), PREPARE_TS, ['prepareJs']),
       directProcessHealthManifest,
       directPublicityManifest,
       directReleaseManifest,
@@ -2099,6 +2104,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source).toContain("import { roundPanelJs } from './round-panel.js';");
     expect(source).toContain("import { searchJs } from './search.js';");
     expect(source).toContain("import { shelfJs } from './shelf.js';");
+    expect(source).toContain("import { prepareJs } from './prepare.js';");
     expect(source).toContain("import { snackbarJs } from './snackbar.js';");
     expect(source).toContain("import { subjectNavJs } from './subject-nav.js';");
     expect(source).toContain("import { switcherJs } from './switcher.js';");
@@ -2184,7 +2190,7 @@ describe('generateFeatureModulesIndexSource', () => {
     expect(source.indexOf("'./tour.js'")).toBeLessThan(source.indexOf("'./update.js'"));
     expect(source.indexOf("'./update.js'")).toBeLessThan(source.indexOf("'./versions.js'"));
     expect(source).toContain(
-      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, autonomyJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyNotesJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, ownRulesJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, usageLimitJs, versionsJs];',
+      'export const FEATURE_MODULE_FUNCTIONS: Array<() => string> = [activityHeatmapJs, activityJs, askSheetJs, autonomyJs, backlogJs, busyJs, ciStatusJs, collaborationJs, connectJs, contributorIssueListJs, contributorStandingJs, coordinationJs, discussionsTriageJs, docsViewerJs, evolutionJs, firingTimelineStateJs, firingTimelineJs, flightConsoleJs, flightSummaryJs, flyNotesJs, flyJs, foundationJs, giveBackJs, issueTriageJs, landingJs, localeDataJs, localeJs, metricsJs, mirrorPassJs, notificationsJs, officeMapJs, onboardingJs, ownRulesJs, pipelineJs, poolClientJs, popoversJs, prReviewJs, prefsJs, prepareJs, processHealthJs, publicityJs, releaseJs, reportCaptureClientJs, reportMenuJs, roundPanelJs, routingConsoleJs, searchJs, shelfJs, snackbarJs, subjectNavJs, switcherJs, tourJs, updateJs, usageLimitJs, versionsJs];',
     );
 
     const result = ts.transpileModule(source, {
@@ -2297,6 +2303,7 @@ describe('cross-checking the manifest against every relative import shell.ts dec
     // shape, fleet page only, hidden until its client fills it.
     'giveBackHtml',
     'shelfHtml',
+    'prepareHtml',
     // ADR 0012 slice 2b (2026-09-26): the chunk composers pass the composed
     // chunks through these pure transforms (core's STRINGS.en narrowed, the
     // deferred chunks headed) — served-chunk assembly, never a splice.
@@ -3489,6 +3496,22 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     expect(await reconstructAutonomyJs()).toBe(autonomyJs());
   });
 
+  /** prepareJs's own reconstruction: the zero-slot shape, no splices. */
+  async function reconstructPrepareJs(): Promise<string> {
+    const source = readFileSync(PREPARE_TS, 'utf8');
+    const bindings = await resolveManifestBindings(
+      findSpliceManifest(source, PREPARE_TS),
+      FEATURES_DIR,
+    );
+    return (
+      await assembleFunctionFromManifest(source, 'prepareJs', bindings, undefined, PREPARE_TS)
+    ).trim();
+  }
+
+  it('prepareJs: assembleFunctionFromManifest reproduces the real function output exactly, from web/features/prepare.ts', async () => {
+    expect(await reconstructPrepareJs()).toBe(prepareJs());
+  });
+
   /** shelfJs's own reconstruction: the zero-slot shape, no splices. */
   async function reconstructShelfJs(): Promise<string> {
     const shelfSource = readFileSync(SHELF_TS, 'utf8');
@@ -4646,6 +4669,7 @@ describe("reconstructing shell.ts's one remaining bundle-composing function byte
     nestedOutputs.set('routingConsoleJs', await reconstructRoutingConsoleJs());
     nestedOutputs.set('searchJs', await reconstructSearchJs());
     nestedOutputs.set('shelfJs', await reconstructShelfJs());
+    nestedOutputs.set('prepareJs', await reconstructPrepareJs());
     nestedOutputs.set('subjectNavJs', await reconstructSubjectNavJs());
     nestedOutputs.set('tourJs', await reconstructTourJs());
     nestedOutputs.set('updateJs', await reconstructUpdateJs());
@@ -4894,6 +4918,10 @@ describe("reconstructing shell.ts's renderShell() byte-for-byte — the document
     if (exprText === 'giveBackHtml(project)') {
       // The give-back panel's mount: the same exported-helper call slot.
       return giveBackHtml(project);
+    }
+    if (exprText === 'prepareHtml(project)') {
+      // Prepare's section, project page only: the same slot.
+      return prepareHtml(project);
     }
     if (exprText === 'shelfHtml(project)') {
       // The shelf's section: again the same slot.

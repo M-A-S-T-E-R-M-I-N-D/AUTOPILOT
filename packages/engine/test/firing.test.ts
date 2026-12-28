@@ -112,6 +112,8 @@ class FakeVcs implements VcsPort {
       /** Makes `diffNumstat` reject with this message — a third-party port
        *  whose implementation can fail (the shipped GitVcs never does). */
       readonly diffNumstatError?: string;
+      /** What `diffText` gives for any range; an Error makes it reject. */
+      readonly diff?: string | Error;
       /** Makes `revertLast` reject with this message — a merge commit in the
        *  range (git wants -m), or a tree the gate's own build re-dirtied. */
       readonly revertError?: string;
@@ -151,6 +153,10 @@ class FakeVcs implements VcsPort {
     }
     return Promise.resolve(this.opts.diffStats ?? []);
   };
+  diffText(): Promise<string> {
+    const { diff = '' } = this.opts;
+    return diff instanceof Error ? Promise.reject(diff) : Promise.resolve(diff);
+  }
   revertReasons: (string | undefined)[] = [];
   revertLast(sinceRef?: string, reason?: string): Promise<void> {
     this.revertCalls++;
@@ -343,6 +349,55 @@ describe('runFiring', () => {
 
     expect(out.record.effort).toBe('medium');
     expect(store.records[0]).toMatchObject({ effort: 'medium', effortSent: true });
+  });
+
+  describe('a commit that makes the tests weaker', () => {
+    const skipped = [
+      '--- a/login.test.ts',
+      '+++ b/login.test.ts',
+      '@@ -1 +1 @@',
+      "-it('works', () => {",
+      "+it.skip('works', () => {",
+    ].join('\n');
+
+    async function gateChecksFor(diff: string | Error, green = true) {
+      const vcs = new FakeVcs({
+        heads: ['h0', 'h1'],
+        last: { subject: 'feat: AP-1', shortSha: 'abc' },
+        existing: new Set(['abc']),
+        diff,
+      });
+      const out = await runFiring(
+        deps(
+          new FakeModel([shippedResponse('AP-1', 'abc')]),
+          vcs,
+          new FakeGate(green),
+          new FakeStore(),
+        ),
+        DEFAULT_ENGINE_CONFIG,
+        { ...baseInput, state: INITIAL_RESILIENCE_STATE },
+      );
+      return { result: out.gateResult, labels: out.record.gateChecks.map(({ label }) => label) };
+    }
+
+    it('lands, and the firing says so beside its checks', async () => {
+      const { result, labels } = await gateChecksFor(skipped);
+      expect(result).toBe('passed');
+      expect(labels).toContain('tests (WARN 1 switched off: login.test.ts)');
+    });
+
+    it('is not mentioned when nothing was lost, or when the gate was red anyway', async () => {
+      const said = [await gateChecksFor(''), await gateChecksFor(skipped, false)];
+      expect(said.flatMap(({ labels }) => labels).filter((l) => l.startsWith('tests ('))).toEqual(
+        [],
+      );
+    });
+
+    it('does not stop the flight when the diff cannot be read', async () => {
+      const { result, labels } = await gateChecksFor(new Error('git is gone'));
+      expect(result).toBe('passed');
+      expect(labels).toContain('tests (not compared: git is gone)');
+    });
   });
 
   it('DIFF-SIZE GATE (BACKLOG-999 C4): a warn-tier oversize LANDS with a loud check label', async () => {
@@ -1438,7 +1493,7 @@ describe('runFiring', () => {
       expect(model.resumeIds).toEqual([undefined]);
     });
 
-    it('reuses the SAME resumeSessionId on the quota-fallback retry (not the fallback model starting cold)', async () => {
+    it('starts the fallback model clean: a session is never resumed by another model', async () => {
       const model = new FakeModel([quotaResponse(), shippedResponse('AP-8', 'vwx')]);
       const vcs = new FakeVcs({
         heads: ['h0', 'h1'],
@@ -1455,7 +1510,32 @@ describe('runFiring', () => {
       });
 
       expect(model.calls).toEqual(['fable', 'opus']);
-      expect(model.resumeIds).toEqual(['prior-firing-session', 'prior-firing-session']);
+      expect(model.resumeIds).toEqual(['prior-firing-session', undefined]);
+    });
+
+    it('resumes only with the model the session ran on', async () => {
+      const resumedBy = async (resumeModel: string) => {
+        const model = new FakeModel([shippedResponse('AP-9', 'yza')]);
+        const vcs = new FakeVcs({
+          heads: ['h0', 'h1'],
+          last: { subject: 'feat: AP-9', shortSha: 'yza' },
+          existing: new Set(['yza']),
+        });
+        const out = await runFiring(
+          deps(model, vcs, new FakeGate(true), new FakeStore()),
+          DEFAULT_ENGINE_CONFIG,
+          {
+            ...baseInput,
+            state: INITIAL_RESILIENCE_STATE,
+            resumeSessionId: 'prior-firing-session',
+            resumeModel,
+          },
+        );
+        expect(out.sessionModel).toBe('fable');
+        return model.resumeIds;
+      };
+      expect(await resumedBy('fable')).toEqual(['prior-firing-session']);
+      expect(await resumedBy('sonnet')).toEqual([undefined]);
     });
 
     it("records the model port's resumed flag on the FiringRecord (the measurable-win telemetry signal)", async () => {

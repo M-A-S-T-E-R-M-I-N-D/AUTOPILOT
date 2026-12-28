@@ -424,6 +424,17 @@ the pass off. `AUTOPILOT_REVIEW_EFFORT` sets how hard it thinks: `medium` by def
 and takes about three times as long (187 s against 65 s on one 13 KB diff), and the flight waits for it.
 The flight prints which one it is running when it starts.
 
+**A test that fails first** (`AUTOPILOT_TEST_FIRST`): after a commit passes the gate, its new tests
+run once more on the old code, and must fail there. If they pass there too, or if code was added
+without a test, the session gets its one repair turn, and then the commit is reverted. It is on for a
+contribution and in a checkout with a remote called `upstream`; `on` and `off` decide it for any
+other project. A commit is not held back when nobody can tell: a check that crashed, tests that stand
+inside the code itself (Rust), a commit that only takes code away, or one that moves a submodule.
+
+During that run the flight's folder holds the old code. If the flight is killed there, the next
+launch puts the commit back and says so; what was in the folder is kept in `git stash`. If it cannot,
+it does not start, and names the folder and the marker file.
+
 **Subagent delegation, per project** (board ap-muo35gzl-2): a firing may hand file-disjoint
 subtasks to subagents through the Agent, Task and Workflow tools (the prompt's PARALLEL section).
 To keep ONE project's firings from delegating, add the line `Subagents: off` to that project's

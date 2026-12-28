@@ -128,6 +128,11 @@ describe('verdictDeferTargets (generalized — investigation of 2026-08-21)', ()
     ).toEqual(['ap-mt6qc9k3-0', 'inbox-extract-first-feature-now-md', 'github-42']);
   });
 
+  it('takes a task out of the queue while the operator rules on the check in its way', () => {
+    const proposals = [{ title: 'VERDICT wrong-check web-aaa111-bbb222: price.test wants 3' }];
+    expect(verdictDeferTargets(proposals)).toEqual(['web-aaa111-bbb222']);
+  });
+
   it('takes the whole hyphen chain as the id — ritual-minted suffixes and every other shape (2026-10-01)', () => {
     // Round 52, fleet-4: "VERDICT close ap-muostm93-ci-red" deferred
     // `ap-muostm93-ci`, a task that does not exist, so the next firing

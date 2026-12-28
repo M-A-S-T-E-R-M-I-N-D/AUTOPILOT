@@ -115,6 +115,7 @@ export const DEFERRED_OPERATOR_FEATURES: readonly string[] = [
   'tour',
   'onboarding',
   'shelf',
+  'prepare',
   'report-capture-client',
   'report-menu',
   'update',

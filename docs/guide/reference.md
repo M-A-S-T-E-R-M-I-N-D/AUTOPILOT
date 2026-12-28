@@ -97,6 +97,7 @@ A name that ends in `_MS` takes milliseconds: `60000` is one minute.
 | `AUTOPILOT_OLLAMA_MODEL` | Which Ollama model that is |
 | `AUTOPILOT_OLLAMA_BASE_URL` | Where Ollama answers, if it is not at its usual address |
 | `AUTOPILOT_REVIEW_MODEL` | The model that reads each commit once more. `off` skips it |
+| `AUTOPILOT_TEST_FIRST` | `on`: the new tests of each commit also run on the old code, and must fail there. `off` never asks. Unset, it is on in a project with a remote called `upstream` |
 | `AUTOPILOT_REVIEW_EFFORT` | How hard that model thinks: `low` to `max`. The default is `medium`; `xhigh` finds more and takes longer |
 | `AUTOPILOT_ENGINE` | `claude`, `codex` or `gemini`. Only `claude` has flown for real |
 | `AUTOPILOT_ENGINE_MODEL` | The model for Codex or Gemini. Needed with either of them |

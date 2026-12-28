@@ -429,6 +429,10 @@ const BENIGN_ADAPTERS = new Set([
  *  entry here either — they're already caught by the broad `guard`/`auth`/
  *  `containment` substring markers above. */
 const BENIGN_ENGINE_SRC = new Set([
+  // skill-record.ts: reads names out of the CLI's stream and hashes the
+  // project's own SKILL.md for the record. It starts no skill, grants nothing
+  // and writes nothing; a wrong edit makes a statistic wrong, never a flight.
+  'skill-record.ts',
   // models.ts: a PURE descriptive catalogue of model ids/labels/notes plus
   // three total functions over strings — no I/O, no process, no decision
   // surface. It deliberately never gates: an id absent from it is passed
@@ -477,6 +481,9 @@ const BENIGN_ENGINE_SRC = new Set([
   // exact-path marker below) is what turns a failing verdict into a real
   // revert decision; this module only computes the verdict.
   'diff-size-gate.ts',
+  // test-changes.ts: PURE counting over a diff its caller hands in; it only words
+  // a warning, and can neither pass nor fail a commit.
+  'test-changes.ts',
   // commit-review.ts: the commit-time review (BACKLOG-999 C5) — prompt text,
   // reply parsing, and one call through an injected, tool-less ModelPort. It
   // is advisory by construction: its result only rides FiringRecord.review
@@ -1164,6 +1171,10 @@ const BENIGN_WEB_FEATURES = new Set([
   // Two notes on the Fly bar: how the last flight ended, and that the dollars
   // are no bill on a subscription. Text only, no request.
   'fly-notes.ts',
+  // PREPARE: sends a draft to this computer's own check and shows the answer, the
+  // other project's rules and its issues as textContent. The route that reads
+  // them, server/contribution-route.ts, is flagged.
+  'prepare.ts',
   // Plays or shows a made file and posts "keep" or "try again" to this computer.
   // Which files exist at all is decided by flight/shelf.ts, which is flagged.
   'shelf.ts',

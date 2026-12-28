@@ -1530,6 +1530,9 @@ describe('GitVcs — the guard clauses the record depends on', () => {
       expect(diff).toContain('diff --git a/a.txt b/a.txt');
       expect(diff).toContain('+three');
       expect(diff).toContain('b/b.txt');
+      // The names in it are read by their prefix, whatever this computer's git shows.
+      gitSync(dir, ['config', 'diff.noprefix', 'true']);
+      expect(await vcs.diffText(first, second)).toBe(diff);
     });
 
     it('degrades to empty on an unborn-HEAD ref or a ref git rejects', async () => {

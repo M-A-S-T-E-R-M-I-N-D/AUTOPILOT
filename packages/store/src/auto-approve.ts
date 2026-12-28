@@ -13,7 +13,9 @@
  *   - `OPERATOR ...` tasks: work only a person can do, which no lane claims;
  *   - `VERDICT blocked ...`: a blocker only a person can lift;
  *   - `VERDICT close ...`: approving one CLOSES the tasks it names — a
- *     judgement on existing work, not new work entering the pool.
+ *     judgement on existing work, not new work entering the pool;
+ *   - `VERDICT wrong-check ...`: approving one lets a firing change a check
+ *     that stood in its way, so an agent never gets that from itself.
  * Those still wait for the ✓. An auto-approved task records an
  * `'auto-approved'` event, never the operator's `'approved'` evaluation
  * label: the approval-rate signal stays the operator's own judgement.
@@ -25,7 +27,7 @@ import { isClaimableTitle } from './mutate.js';
 export const AUTO_APPROVE_SETTING_EVENT = 'auto-approve-setting';
 export const AUTO_APPROVED_EVENT = 'task-auto-approved';
 
-const VERDICT_CLOSE_PREFIX_RE = /^VERDICT close/i;
+const OPERATOR_VERDICT_RE = /^VERDICT (?:close|wrong-check)/i;
 
 /** Whether this project's proposals enter the pool without the operator. */
 export function isAutoApproveOn(store: Store, projectId: string): boolean {
@@ -65,7 +67,7 @@ export function setAutoApprove(
 
 /** Whether a proposal with this title may skip the operator in auto mode. */
 export function isAutoApprovable(title: string): boolean {
-  return isClaimableTitle(title) && !VERDICT_CLOSE_PREFIX_RE.test(title.trim());
+  return isClaimableTitle(title) && !OPERATOR_VERDICT_RE.test(title.trim());
 }
 
 /** Record that a proposal entered the pool on auto mode, for the audit trail. */

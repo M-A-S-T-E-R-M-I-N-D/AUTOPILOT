@@ -167,6 +167,15 @@ import {
   OWN_RULES_RATE_WINDOW_MS,
   type OwnRulesApi,
 } from './own-rules-route.js';
+import {
+  CONTRIBUTION_RATE_LIMIT,
+  CONTRIBUTION_RATE_WINDOW_MS,
+  handleContributionChoices,
+  handlePrepareContribution,
+  handleTargetRead,
+  TARGET_READS,
+  type PrepareContributionApi,
+} from './contribution-route.js';
 import { handleUsageLimit, type PaceFacts } from './usage-limit-route.js';
 import type { UsageWindow } from '../flight/usage-limit.js';
 import { handleWhatsNew } from './whats-new-route.js';
@@ -1004,6 +1013,9 @@ export interface ServerDeps extends RouteDeps {
   readonly autonomy?: AutonomyApi;
   /** Whether flights follow the person's own Claude rule files — `flight/own-rules.ts`. */
   readonly ownRules?: OwnRulesApi;
+  /** What a pull request to somebody else's repository would make public. It
+   *  sends nothing — `github/contribution-prepare.ts`. */
+  readonly prepareContribution?: PrepareContributionApi;
   /** What workshops made, and the person's answer to it — `flight/shelf.ts`. */
   readonly shelf?: ShelfApi;
   /** CONTRIBUTOR JOURNEY (board web-mtt3hery-l8v0lf) slice 1 of 4: a
@@ -4186,6 +4198,10 @@ export function createServer(deps: ServerDeps = {}): Server {
   const autonomyLimiter = createRateLimiter(AUTONOMY_RATE_LIMIT, AUTONOMY_RATE_WINDOW_MS);
   const recommendLimiter = createRateLimiter(AUTONOMY_RATE_LIMIT, AUTONOMY_RATE_WINDOW_MS);
   const ownRulesLimiter = createRateLimiter(OWN_RULES_RATE_LIMIT, OWN_RULES_RATE_WINDOW_MS);
+  const contributionLimiter = createRateLimiter(
+    CONTRIBUTION_RATE_LIMIT,
+    CONTRIBUTION_RATE_WINDOW_MS,
+  );
   const issueTriageLimiter = createRateLimiter(
     ISSUE_TRIAGE_RATE_LIMIT,
     ISSUE_TRIAGE_RATE_WINDOW_MS,
@@ -4628,6 +4644,27 @@ export function createServer(deps: ServerDeps = {}): Server {
 
     if (path === '/api/usage-limit') {
       void handleUsageLimit(req, res, deps.usageLimit, headers, deps.paceFacts);
+      return;
+    }
+
+    if (path === '/api/contribution/choices') {
+      void handleContributionChoices(req, res, deps.prepareContribution, headers);
+      return;
+    }
+
+    if (Object.hasOwn(TARGET_READS, path)) {
+      void handleTargetRead(req, res, deps.prepareContribution, headers, contributionLimiter);
+      return;
+    }
+
+    if (path === '/api/contribution/prepare') {
+      void handlePrepareContribution(
+        req,
+        res,
+        deps.prepareContribution,
+        headers,
+        contributionLimiter,
+      );
       return;
     }
 

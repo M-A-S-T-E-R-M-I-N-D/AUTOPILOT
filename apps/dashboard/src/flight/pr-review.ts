@@ -1196,6 +1196,17 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   // computation) and flight/inbox.ts (its dashboard-side wrapper).
   'inbox/add.ts',
   'engine/src/firing.ts',
+  // What `firing.ts` stands on since it was split: the verdict on a fresh
+  // commit, and the one extra turn before a revert. A PR that read a red gate as
+  // green, or let the turn repeat, would ship broken work or spend without end.
+  'engine/src/commit-judgement.ts',
+  'engine/src/repair-turn.ts',
+  // THE TEST THAT FAILS FIRST: puts old code into the flight's folder and takes it
+  // out again, and can turn a green commit red. A PR that restored less, or wrote
+  // over a file git does not know, would lose somebody's work.
+  'engine/src/red-proof.ts',
+  'engine/src/adapters/old-code-proof.ts',
+  'flight/red-proof-choice',
   // What one firing may spend of a total, and what a session is charged when the
   // CLI names no price: the money limit itself.
   'engine/src/spend-ceiling.ts',
@@ -1267,6 +1278,10 @@ const SECURITY_SENSITIVE_PATH_MARKERS = [
   'flight/own-rules',
   'server/own-rules',
   'web/features/own-rules',
+  // PREPARE: takes the private words of this computer to what checks a pull
+  // request (`src/github/` is listed as a whole). A PR that went on without a
+  // list it cannot read would call a text clean that nobody compared.
+  'server/contribution-route',
   // GIVE-BACK (epic 0007 slice 9): `give-back.ts` decides when a contribution
   // flight may start with nobody pressing anything, what consent that needs
   // and which issues it may take; `give-back-execute.ts` posts the claim under

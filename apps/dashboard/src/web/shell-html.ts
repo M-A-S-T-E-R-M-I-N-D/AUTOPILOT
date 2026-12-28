@@ -217,6 +217,36 @@ export function shelfHtml(project?: string): string {
   );
 }
 
+/** PREPARE (`features/prepare.ts`), on a project page: hidden until the project
+ *  has a repository on GitHub to prepare for. */
+export function prepareHtml(project?: string): string {
+  if (project === undefined) return '';
+  return (
+    '  <section class="prepare" id="prepare" aria-labelledby="prepare-title" data-subject="fleet" hidden>\n' +
+    '    <h2 class="shelf-head" id="prepare-title" data-i18n="prepareTitle">Prepare a pull request</h2>\n' +
+    '    <p class="muted" data-i18n="prepareIntro">See exactly what would become public in another repository, and what speaks against it. Nothing is sent.</p>\n' +
+    '    <form class="gh-issue-form" id="prepare-form">\n' +
+    '      <label for="prepare-remote" data-i18n="prepareRemote">Repository</label>\n' +
+    '      <select id="prepare-remote" dir="ltr"></select>\n' +
+    '      <label for="prepare-base" data-i18n="prepareInto">Its branch that takes the change</label>\n' +
+    '      <input id="prepare-base" type="text" dir="ltr" required autocomplete="off" spellcheck="false">\n' +
+    '      <div class="prepare-target" id="prepare-rules" aria-live="polite"></div>\n' +
+    '      <button type="button" id="prepare-issues-ask" data-i18n="prepareIssuesAsk">Show their open issues</button>\n' +
+    '      <p class="muted prepare-note" data-i18n="prepareIssuesNote">Read from GitHub without your sign-in. Nothing is written there.</p>\n' +
+    '      <div class="prepare-target" id="prepare-issues" aria-live="polite"></div>\n' +
+    '      <label for="prepare-branch" data-i18n="prepareBranch">Your branch</label>\n' +
+    '      <select id="prepare-branch" dir="ltr"></select>\n' +
+    '      <label for="prepare-heading" data-i18n="prepareHeading">Title</label>\n' +
+    '      <input id="prepare-heading" type="text" dir="auto" required autocomplete="off">\n' +
+    '      <label for="prepare-body" data-i18n="prepareBody">Description</label>\n' +
+    '      <textarea id="prepare-body" rows="8" dir="auto"></textarea>\n' +
+    '      <button type="submit" data-i18n="prepareCheck">Check it</button>\n' +
+    '    </form>\n' +
+    '    <div class="prepare-answer" id="prepare-answer" aria-live="polite"></div>\n' +
+    '  </section>\n'
+  );
+}
+
 export function subjectNavHtml(project?: string): string {
   const links =
     project === undefined

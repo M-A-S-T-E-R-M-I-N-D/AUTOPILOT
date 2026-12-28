@@ -126,6 +126,10 @@ function toActivity(
   if (query !== null)
     return { tool: name, target: truncate(query), kind: 'search', reasoning, ...usage };
 
+  const skill = str(input['skill']);
+  if (skill !== null)
+    return { tool: name, target: truncate(skill), kind: 'other', reasoning, ...usage };
+
   // Agent/Task tool calls carry no command/path/pattern — their input is a
   // subagent brief (`description`, `prompt`, `subagent_type`). The short
   // `description` is the best one-line label; without this the activity

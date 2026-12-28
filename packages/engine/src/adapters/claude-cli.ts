@@ -25,6 +25,7 @@ import {
   type WebSearchAudit,
 } from '../stream.js';
 import { latestRateLimit, rateLimitFromEvent, type RateLimitReading } from '../rate-limit.js';
+import { skillsOfferedFromEvent, skillsUsedFromEvent } from '../skill-record.js';
 
 function strOrNull(v: unknown): string | null {
   return typeof v === 'string' ? v : null;
@@ -555,6 +556,10 @@ export interface StreamingClaudeCliOptions extends ClaudeCliOptions {
   /** Called for each WebSearch the agent issues, with the untruncated query
    *  (THREAT-MODEL T6 — the flight persists it as a `web-search` audit row). */
   readonly onWebSearch?: (search: WebSearchAudit) => void;
+  /** Called once per session with the names of the skills it was offered. */
+  readonly onSkillsOffered?: (names: readonly string[]) => void;
+  /** Called for each skill the agent uses, with its name. */
+  readonly onSkillUsed?: (name: string) => void;
   /** Called for each reading of the account limit (`rate-limit.ts`). */
   readonly onRateLimit?: (reading: RateLimitReading) => void;
 }
@@ -610,6 +615,12 @@ export class StreamingClaudeCliModel implements ModelPort {
       return { ...retry, resumed: false };
     }
     return resumeWasRequested(resumeSessionId) ? { ...first, resumed: true } : first;
+  }
+
+  private reportSkills(event: Record<string, unknown>): void {
+    const offered = skillsOfferedFromEvent(event);
+    if (offered !== null) this.opts.onSkillsOffered?.(offered);
+    for (const name of skillsUsedFromEvent(event)) this.opts.onSkillUsed?.(name);
   }
 
   private execOnce(
@@ -702,6 +713,7 @@ export class StreamingClaudeCliModel implements ModelPort {
         if (this.opts.onWebSearch) {
           for (const search of webSearchesFromEvent(event)) this.opts.onWebSearch(search);
         }
+        this.reportSkills(event);
         if (this.opts.onText) {
           const delta = textDeltaFromEvent(event);
           if (delta !== null) this.opts.onText(delta);

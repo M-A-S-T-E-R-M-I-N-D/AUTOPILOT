@@ -33,6 +33,7 @@ const SECRET_CONTENT_PATTERNS: readonly RegExp[] = [
   /\bsk_live_[0-9a-zA-Z]{24,}\b/,
   /\bsk-ant-[A-Za-z0-9_-]{20,}\b/,
   /\bsk-[A-Za-z0-9]{48}\b/,
+  /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}\b/,
   /\bnpm_[A-Za-z0-9]{36}\b/,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
   /https:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/_-]{20,}/,
@@ -47,7 +48,8 @@ const SKIP_DIR_NAMES = new Set(['.git', 'node_modules']);
 // Secrets are always tiny; skip larger files rather than slurp them whole.
 const MAX_SCANNED_FILE_BYTES = 1024 * 1024;
 
-function looksLikeSecretFilename(name: string): boolean {
+/** Whether a file with this name (no folder) is usually a key or a credential. */
+export function looksLikeSecretFilename(name: string): boolean {
   return SECRET_FILENAME_PATTERNS.some((re) => re.test(name));
 }
 
