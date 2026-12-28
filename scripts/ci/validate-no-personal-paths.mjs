@@ -75,7 +75,7 @@ const RULES = [
   // Personal-provider email addresses (PII)
   {
     id: 'personal-email',
-    re: /[A-Za-z0-9._%+-]+@(?:gmail|outlook|hotmail|yahoo|icloud|protonmail|proton|live|aol)\.[A-Za-z.]{2,}/i,
+    re: /[A-Za-z0-9._%+-]{1,64}@(?:gmail|outlook|hotmail|yahoo|icloud|protonmail|proton|live|aol)\.[A-Za-z.]{2,}/i,
     // The operator's DECLARED public identity (2026-09-07) — the one address
     // that is allowed to appear in attribution surfaces on purpose. Anything
     // else on a personal provider is still a leak.

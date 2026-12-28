@@ -136,6 +136,10 @@ function readRemotes(rootPath: string, args: readonly string[]): string | null {
   }
 }
 
+/** The names of the remotes of `rootPath`, such as `origin`. */
+export const readProjectRemoteNames = (rootPath: string): readonly string[] =>
+  (readRemotes(rootPath, []) ?? '').split(/\r?\n/).filter(Boolean);
+
 /** Every GitHub repository named by the remotes of `rootPath`, each once, asked
  *  of git now: for a write, where a five-minute-old answer is not enough. */
 export function readProjectRemotes(rootPath: string): readonly string[] {

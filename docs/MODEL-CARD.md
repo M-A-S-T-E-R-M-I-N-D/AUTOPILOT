@@ -49,7 +49,8 @@ Machine-verified, not self-reported (`MASTER-PLAN.md` §17.1 draws this line exp
 
 - **Gated loop with revert-on-fail.** Every firing runs the project's own gate (typecheck + lint + format + test +
   build, plus this repo's CI validators) before a commit counts as shipped; a failing gate reverts the change rather
-  than landing it.
+  than landing it. Before the revert, the session that made the commit gets one bounded turn to repair it, and the
+  whole gate runs again; the record keeps both runs.
 - **Un-fakeable telemetry.** `metrics.gate_result`, `metrics.sha_verified`, and `metrics.head_advanced` are computed
   by the harness independently of the agent's own end-of-firing report — a firing cannot self-report "shipped" and
   have that be the only record (`docs/SELF-STUDY/PAPER.md` §3).
@@ -102,8 +103,8 @@ hand-maintained._
 
 | Pointer | Value |
 |---|---|
-| Engine/package version | `0.61.1` (`package.json`) |
-| Firing-Prompt-Version (current) | `firing-v18` |
+| Engine/package version | `0.62.0` (`package.json`) |
+| Firing-Prompt-Version (current) | `firing-v19` |
 | Evaluation data | `docs/SELF-STUDY/PAPER.md` §4 `DATA:SUMMARY` — regenerate with `pnpm self-study:update` |
 | Prompt-version regression gate | `pnpm self-study:gate` (§2) — pass/fail against the pinned suite before bumping `Firing-Prompt-Version` |
 | Containment posture | `docs/FLIGHT-CONTAINMENT.md` — detection (done) + CLI prevention (done) + OS sandbox

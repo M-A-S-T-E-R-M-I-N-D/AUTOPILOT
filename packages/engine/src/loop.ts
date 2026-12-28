@@ -205,6 +205,7 @@ export async function runLoop(
   // leaks to a different flight/worktree, since a new flight is a new process
   // with a fresh `undefined`.
   let resumeSessionId: string | undefined;
+  let resumeModel: string | undefined;
   // Cost semantics v3: one scan for the whole flight (see LoopDeps.scanUsagePool).
   const machineWide30dListPriceUsd = deps.scanUsagePool ? await deps.scanUsagePool() : null;
 
@@ -278,6 +279,7 @@ export async function runLoop(
       // to `undefined` — FiringInput's `resumeSessionId?: string | null`
       // accepts a missing key or an explicit null/string, not `undefined`.
       ...(resumeSessionId !== undefined ? { resumeSessionId } : {}),
+      ...(resumeSessionId !== undefined && resumeModel !== undefined ? { resumeModel } : {}),
     });
     state = outcome.state;
     // Resume scope narrowed (founder policy 2026-08-20, docs/epics/
@@ -290,6 +292,7 @@ export async function runLoop(
     // whole point of resuming.
     resumeSessionId =
       outcome.gateResult === 'checkpointed' ? (outcome.sessionId ?? undefined) : undefined;
+    resumeModel = outcome.sessionModel;
     await deps.saveState(state);
     if (deps.onFiringComplete) await deps.onFiringComplete(outcome);
 
@@ -305,6 +308,12 @@ export async function runLoop(
     }
     // A record the store refused is the one trace of this firing that would
     // otherwise vanish — runFiring reports it rather than throwing.
+    const { repair } = outcome.record;
+    if (repair !== undefined) {
+      deps.log(
+        `${repair.failed} failed; the session got one repair turn, ${repair.worked ? 'and the checks passed' : 'and it did not help'}`,
+      );
+    }
     if (outcome.recordError !== undefined) {
       deps.log(
         `firing ${outcome.record.firing} record NOT saved — the flight goes on without it: ${outcome.recordError}`,

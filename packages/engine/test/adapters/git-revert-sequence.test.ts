@@ -183,7 +183,9 @@ describe('GitVcs.diffText — which git it runs, and which output it trusts', ()
     });
 
     expect(await vcs.diffText('HEAD~1', 'HEAD')).toBe('');
-    expect(gitCalls()).toEqual(['diff --no-color --no-ext-diff HEAD~1 HEAD']);
+    expect(gitCalls()).toEqual([
+      'diff --no-color --no-ext-diff --no-relative --src-prefix=a/ --dst-prefix=b/ HEAD~1 HEAD',
+    ]);
   });
 });
 

@@ -190,6 +190,7 @@ import {
   benchmarkSubjectHtml,
   giveBackHtml,
   shelfHtml,
+  prepareHtml,
 } from './shell-html.js';
 import { ACT_ICONS, actIconName as sharedActIconName } from './activity-icon.js';
 import { tipPosition as sharedTipPosition } from './tip-position.js';
@@ -5962,7 +5963,7 @@ ${contextRailHtml(project)}
     </form>
     <div class="fly-flights" id="fly-flights" role="group" aria-label="Active flights" data-i18n-aria="activeFlights"></div>
   </section>
-${shelfHtml(project)}${giveBackHtml(project)}  <section class="searchbar" id="searchbar" aria-label="Search a project" data-i18n-aria="searchProject" data-subject="${project !== undefined ? 'fleet' : 'fly'}" hidden>
+${shelfHtml(project)}${prepareHtml(project)}${giveBackHtml(project)}  <section class="searchbar" id="searchbar" aria-label="Search a project" data-i18n-aria="searchProject" data-subject="${project !== undefined ? 'fleet' : 'fly'}" hidden>
     <form class="search-form" id="search-form">
       <label for="search-project" data-i18n="search">Search</label>
       <select id="search-project" name="project"></select>

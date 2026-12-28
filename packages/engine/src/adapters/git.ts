@@ -219,7 +219,7 @@ function run(
 }
 
 /** Run git in `repo` — see {@link run}. */
-function git(
+export function git(
   repo: string,
   args: readonly string[],
 ): Promise<{ stdout: string; stderr: string; exitCode: number }> {
@@ -689,6 +689,9 @@ export class GitVcs implements VcsPort {
       'diff',
       '--no-color',
       '--no-ext-diff',
+      '--no-relative',
+      '--src-prefix=a/',
+      '--dst-prefix=b/',
       fromRef,
       toRef,
     ]);

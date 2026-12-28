@@ -183,6 +183,15 @@ import {
 import { luckyPlan, type LuckyProbe } from '../flight/lucky-plan.js';
 import { tierOverride } from '../flight/model-scoreboard.js';
 import { flownEngines } from './own-rules-route.js';
+import { createPrepareContributionApi } from './contribution-route.js';
+import { contributionChoices } from '../github/contribution-choices.js';
+import { publicReader, readClaims, readOpenIssues } from '../github/contribution-issues.js';
+import {
+  prepareContribution,
+  readTargetRules,
+  targetRepo,
+} from '../github/contribution-prepare.js';
+import { PRIVATE_WORDS_FILE, readPrivateWords } from '../github/private-words.js';
 import type { PaceFacts } from './usage-limit-route.js';
 import { samePath } from '../paths.js';
 import { detectDiskClass, DISK_PROBE_TIMEOUT_MS, type DiskClass } from '../flight/disk-class.js';
@@ -1145,6 +1154,16 @@ const server = createServer({
       }),
     save: (include) => saveOwnRulesChoice(ownRulesPath, include),
   },
+  prepareContribution: createPrepareContributionApi({
+    rootOf: (project) => gatherProjectRoot(dbPath, project),
+    words: () => readPrivateWords(join(dirname(dbPath), PRIVATE_WORDS_FILE)),
+    choices: (root) => contributionChoices(root, realCliExec),
+    prepare: (request) => prepareContribution(request, realCliExec),
+    rules: (request) => readTargetRules(request, realCliExec),
+    repo: (request) => targetRepo(request, realCliExec),
+    issues: (repo) => readOpenIssues(repo, publicReader()),
+    claims: (repo, number) => readClaims(repo, number, publicReader()),
+  }),
   // THE BENCHMARK (operator, 2026-09-26): every model the fleet has flown.
   benchmark: (projectId) => readBenchmarkAt(dbPath, Date.now(), projectId),
   // THE VERSIONS SCREEN (board ap-mui2h3s1-1): the project's MYTH, LEGACY and

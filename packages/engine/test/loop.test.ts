@@ -257,6 +257,17 @@ describe('runLoop', () => {
     expect(h.log.filter((m) => m.includes('record NOT saved'))).toHaveLength(1);
   });
 
+  it('says that a firing got a repair turn and what came of it, and nothing for one that did not', async () => {
+    const repaired = (worked: boolean): FiringOutcome =>
+      outcome({ record: { ...RECORD, repair: { failed: 'pnpm run test', worked } } });
+    const h = harness([repaired(true), repaired(false), outcome()]);
+    await runLoop(h.deps, DEFAULT_ENGINE_CONFIG, { maxIterations: 3 });
+    expect(h.log.filter((m) => m.includes('repair turn'))).toEqual([
+      'pnpm run test failed; the session got one repair turn, and the checks passed',
+      'pnpm run test failed; the session got one repair turn, and it did not help',
+    ]);
+  });
+
   it('logs the commit-time review (C5) of a firing that carried one, and nothing for one that did not', async () => {
     const h = harness([
       outcome({
@@ -670,14 +681,30 @@ describe('runLoop', () => {
       expect(h.firingInputs[1]?.resumeSessionId).toBeUndefined();
     });
 
-    it("a CHECKPOINTED firing's session IS carried forward — the next firing continues the unit warm", async () => {
+    it('hands no model on when the firing before did not say which one it was', async () => {
       const h = harness([
         outcome({ sessionId: 'session-from-firing-1', gateResult: 'checkpointed' }),
-        outcome({ sessionId: 'session-from-firing-2' }),
+        outcome(),
+      ]);
+      await runLoop(h.deps, DEFAULT_ENGINE_CONFIG, { maxIterations: 2 });
+      expect(h.firingInputs[1]?.resumeSessionId).toBe('session-from-firing-1');
+      expect(h.firingInputs[1]).not.toHaveProperty('resumeModel');
+    });
+
+    it("a CHECKPOINTED firing's session IS carried forward — the next firing continues the unit warm", async () => {
+      const h = harness([
+        outcome({
+          sessionId: 'session-from-firing-1',
+          sessionModel: 'sonnet',
+          gateResult: 'checkpointed',
+        }),
+        outcome({ sessionId: 'session-from-firing-2', sessionModel: 'opus' }),
         outcome(),
       ]);
       await runLoop(h.deps, DEFAULT_ENGINE_CONFIG, { maxIterations: 3 });
       expect(h.firingInputs[1]?.resumeSessionId).toBe('session-from-firing-1');
+      expect(h.firingInputs[1]?.resumeModel).toBe('sonnet');
+      expect(h.firingInputs[2]).not.toHaveProperty('resumeModel');
       // firing 2 ended 'passed' — firing 3 cold-spawns again.
       expect(h.firingInputs[2]?.resumeSessionId).toBeUndefined();
     });

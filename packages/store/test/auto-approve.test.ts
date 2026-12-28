@@ -131,6 +131,7 @@ describe('isAutoApprovable', () => {
     ['VERDICT confirm blocked ap-1', false],
     ['VERDICT close ap-1 ap-2', false],
     ['verdict close ap-1', false],
+    ['VERDICT wrong-check ap-1: the test expects the old price', false],
   ])('%s → %s', (title, expected) => {
     expect(isAutoApprovable(title)).toBe(expected);
   });

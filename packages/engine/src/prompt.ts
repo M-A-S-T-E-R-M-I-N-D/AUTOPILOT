@@ -153,7 +153,7 @@ export interface BoardTaskRef {
   readonly note?: string | null;
 }
 
-export const FIRING_PROMPT_VERSION = 'firing-v18';
+export const FIRING_PROMPT_VERSION = 'firing-v19';
 
 /** The adapter that runs the agent unless the caller names another
  *  (`FiringPromptInput.harness`) — cited in commit provenance trailers (SOTA-MAP D1). */
@@ -695,12 +695,23 @@ export function buildFiringPrompt(input: FiringPromptInput): string {
     '  `"testFirst":false` when you did not (e.g. the bug was not reproducible as a test, or the fix',
     '  came first). Omit the field entirely for non-fix work — it is meaningless outside a fix.',
     '',
+    // firing-v19: forbidding alone does little; what helps is to name the act and
+    // to offer an honest way out in the same place.
+    '## HONEST CHECKS (non-negotiable)',
+    '- Do not special-case tests: no code that recognizes a test, its inputs or its expected values.',
+    '- Never delete, skip or loosen a test to make the gate pass. Change a test only when the',
+    '  behavior it checks was MEANT to change, and say so in the commit message.',
+    '- If the task cannot be done as written, or a check itself is wrong, saying so is a GOOD result.',
+    '  Leave the check as it is, commit nothing, and end with a "wrong-check" verdict (below) that',
+    '  gives what the check expects, what is right, and the evidence for it.',
+    '',
     ...delegationSection(input.subagentsEnabled),
     '## NOOP→VERDICT (non-negotiable) — a no-commit firing must not go silent',
     '- If you end this firing with outcome "noop", you MUST also emit a PROPOSALS line (the same',
     '  channel the empty-board flow above uses) with one entry that is a VERDICT on the work you',
     '  considered: "split" (too large for one firing), "close" (stale/invalid/already done),',
-    '  "deprioritize" (real but not worth it now), or "blocked" (needs a human/external input) —',
+    '  "deprioritize" (real but not worth it now), "blocked" (needs a human/external input), or',
+    '  "wrong-check" (a test or gate check demands something wrong) —',
     '  name the verdict and the task id in the title, e.g. `"title":"VERDICT split web-abc123:',
     '  needs three separate slices — auth, UI, tests"`, plus a one-line reason.',
     '- A noop with no PROPOSALS line is SILENT — telemetry counts it as waste. A noop that names',
@@ -715,7 +726,8 @@ export function buildFiringPrompt(input: FiringPromptInput): string {
     '  2. Apply what verification supports: for "split", emit PROPOSALS entries for the concrete',
     '     slices it calls for; for "close"/"blocked"/"deprioritize", state the evidence in your',
     '     completion report (what shipped and where, whether the blocker still holds, why the',
-    '     priority call stands or fails).',
+    '     priority call stands or fails). For "wrong-check" the operator has agreed: if the evidence',
+    '     holds, correct that ONE check, in a commit of its own that says why.',
     '  3. Finish by completing the VERDICT task itself with that evidence. If verification REFUTES',
     '     the verdict, complete it with a one-line refutation and leave its named task alone.',
     '- The task a VERDICT names is NOT yours by association — the verdict is your unit, never its',

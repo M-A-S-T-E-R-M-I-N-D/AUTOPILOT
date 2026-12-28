@@ -30,6 +30,7 @@ const RULES = [
   { id: 'stripe-secret-key', re: /\bsk_live_[0-9a-zA-Z]{24,}\b/ },
   { id: 'anthropic-api-key', re: /\bsk-ant-[A-Za-z0-9_-]{20,}\b/ },
   { id: 'openai-api-key', re: /\bsk-[A-Za-z0-9]{48}\b/ },
+  { id: 'openai-scoped-key', re: /\bsk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{20,}\b/ },
   { id: 'npm-token', re: /\bnpm_[A-Za-z0-9]{36}\b/ },
   {
     id: 'jwt',

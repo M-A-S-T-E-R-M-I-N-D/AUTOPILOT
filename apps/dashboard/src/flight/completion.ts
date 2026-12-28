@@ -58,14 +58,14 @@ export function verdictDeferTarget(
  *  resumes. Keep `packages/store/src/mutate.ts`'s copy identical. */
 const VERDICT_TASK_ID_RE =
   /\b(?:web|ap|inbox|github|mutred|docfresh|codescan)-[a-z0-9]+(?:-[a-z0-9]+)*/g;
-const VERDICT_DEFER_KIND_RE = /^VERDICT (close|(?:confirm )?blocked)\b/i;
+const VERDICT_DEFER_KIND_RE = /^VERDICT (close|wrong-check|(?:confirm )?blocked)\b/i;
 
 /**
  * Generalized defer (investigation, 2026-08-21 — the claimed-task-only
  * {@link verdictDeferTarget} missed its first live case THE SAME DAY: one
  * firing's verdicts named THREE tasks while its claim pointed elsewhere, so
  * zero defers fired and the re-pick class stayed open): every task id a
- * `VERDICT close`/`VERDICT blocked` proposal names is handed to the operator
+ * `VERDICT close`/`blocked`/`wrong-check` proposal names is handed to the operator
  * — deferred out of every pick queue until the proposal is ruled on.
  * `split`/`deprioritize` verdicts leave workable content and defer nothing.
  * Order-preserving, deduped; the CALLER guards that only currently-open

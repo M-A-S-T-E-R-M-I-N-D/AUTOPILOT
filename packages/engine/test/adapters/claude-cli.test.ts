@@ -1437,6 +1437,53 @@ describe('StreamingClaudeCliModel', () => {
     await promise;
   });
 
+  it('tells which skills a session was offered and which it used', async () => {
+    const child = fakeChild();
+    spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+    const seen: unknown[] = [];
+    const model = new StreamingClaudeCliModel({
+      repo: '/work/sbx',
+      config: DEFAULT_ENGINE_CONFIG,
+      onSkillsOffered: (names) => seen.push(['offered', names]),
+      onSkillUsed: (name) => seen.push(['used', name]),
+    });
+    const promise = model.invoke('sonnet', 'do it');
+
+    const lines = [
+      { type: 'system', subtype: 'init', skills: ['verify', 'notes'] },
+      {
+        type: 'assistant',
+        message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'notes' } }] },
+      },
+    ];
+    child.stdout.emit('data', lines.map((line) => `${JSON.stringify(line)}\n`).join(''));
+    child.emit('close', 0);
+    await promise;
+
+    expect(seen).toEqual([
+      ['offered', ['verify', 'notes']],
+      ['used', 'notes'],
+    ]);
+  });
+
+  it('does not crash on skills when nobody listens for them', async () => {
+    const child = fakeChild();
+    spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+    const model = new StreamingClaudeCliModel({ repo: '/work/sbx', config: DEFAULT_ENGINE_CONFIG });
+    const promise = model.invoke('sonnet', 'p');
+
+    const offered = { type: 'system', subtype: 'init', skills: ['notes'] };
+    const used = {
+      type: 'assistant',
+      message: { content: [{ type: 'tool_use', name: 'Skill', input: { skill: 'notes' } }] },
+    };
+    for (const event of [offered, used]) {
+      expect(() => child.stdout.emit('data', `${JSON.stringify(event)}\n`)).not.toThrow();
+    }
+    child.emit('close', 0);
+    await promise;
+  });
+
   it('sums guard denials seen on the stream into the resolved response', async () => {
     const child = fakeChild();
     spawnMock.mockReturnValue(child as unknown as ReturnType<typeof spawn>);

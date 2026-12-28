@@ -6,6 +6,35 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versioning: [S
 
 ## [Unreleased]
 
+## [0.62.0] — 2026-12-28
+
+A page that reads your finished branch the way another project will, before anything is sent. A flight that fails one small check may repair it once instead of losing the work, and it says so when a commit made the tests weaker.
+
+### New: work for somebody else's repository
+
+- "Prepare" on a project's page reads your finished branch the way the other project will: its rules, your commit messages, the sign-off, private words, and a text that is not finished. It sends nothing.
+- It looks at every commit and not only at the end result, also at what git shows no lines of, such as a file that Windows saved as UTF-16, and it reads what a push would really send. It finds what has a known form. It cannot know every secret, so read it yourself before you send it.
+- The same place shows that project's rules in short, before you write a line. Each one is a sentence from its own files, with the file and the line. What was not found is named too, because silence is not permission.
+- It can list the open issues of a public GitHub repository, and says where somebody seems to be on one already: assigned, named in an open pull request, or claimed in a comment. It reads without your sign-in and never says that an issue is free.
+- In such work a flight now asks for a test that fails first. The new tests of each commit run once more on the old code and must fail there. `AUTOPILOT_TEST_FIRST=off` turns it off, `on` turns it on anywhere.
+
+### New: a commit is judged more fairly
+
+- When a check fails, the session that made the commit gets one limited turn to repair it, with what the check printed. Then the whole gate runs again, and what is still red is reverted as before. It takes the place of the one extra turn a firing could already get, so the limit of a firing does not grow.
+- A commit that switched tests off, or took checks away, now says so beside its checks. It is a warning only, because an honest change can look the same.
+- An agent that thinks a check itself is wrong can now say so, with its evidence, instead of working around it. Such a proposal waits for you, also when the others are approved automatically.
+- A session is continued only by the model it ran on. Another model starts clean.
+
+### Fixed
+
+- Newer OpenAI keys (`sk-proj-…`, `sk-svcacct-…`) are now known as secrets where AUTOPILOT looks for them: before a backup commit, in the text of a report, and in "Prepare".
+- One very long line without an `@` could keep the check for private mail addresses busy for minutes, and the dashboard with it.
+
+### Under the hood
+
+- The record of a flight keeps which skills a session was offered and which it used, so that a skill can later be judged by what came of it.
+- The MCP server now uses version 1.32.3 of the official MCP SDK (it was 1.32.2).
+
 ## [0.61.1] — 2026-12-27
 
 What you forbid in your own Claude settings now counts in a flight, a guard that also stops relative paths out of the project, a dollar limit that stops every model, advice before you fly, and a guide you can read on GitHub. There is no published 0.61.0: its changes are in this version.

@@ -38,7 +38,6 @@ import type {
   ModelPort,
   VcsPort,
   GatePort,
-  GateResult,
   StorePort,
   ClockPort,
   ModelResponse,
@@ -48,7 +47,9 @@ import type {
 } from './ports.js';
 import type { EngineConfig } from './config.js';
 import type { RateLimitReading } from './rate-limit.js';
-import { evaluateDiffSize } from './diff-size-gate.js';
+import { judgeCommit, setLeftoversAside, type CommitJudgement } from './commit-judgement.js';
+import { failedCheck, repairPrompt, type RepairRecord } from './repair-turn.js';
+import type { RedProofPort } from './red-proof.js';
 import { runCommitReview } from './commit-review.js';
 import { capsWithinCeiling, chargedUsd, sessionBudget } from './spend-ceiling.js';
 
@@ -61,6 +62,8 @@ export interface FiringDeps {
   /** Commit-time independent review (`commit-review.ts`) — absent means the
    *  firing goes unreviewed. */
   readonly reviewer?: CommitReviewPort;
+  /** Whether a commit's tests fail without it (`red-proof.ts`): absent means not asked. */
+  readonly redProof?: RedProofPort;
 }
 
 export interface FiringInput {
@@ -78,6 +81,12 @@ export interface FiringInput {
    * branch this function has to make.
    */
   readonly resumeSessionId?: string | null;
+  /**
+   * The model that session ran on. Another model starts clean: it would pay for
+   * the whole history of a session and work worse with it. Absent, the session is
+   * taken for the first model this firing tries.
+   */
+  readonly resumeModel?: string;
   /**
    * Cost semantics v3 (docs/epics/0013-cost-semantics-v3.md) — this
    * FLIGHT's machine-wide trailing-30-day list-price pool total, computed
@@ -102,6 +111,8 @@ export interface FiringOutcome {
    * the fallback-to-cold-spawn signal for that next firing.
    */
   readonly sessionId: string | null;
+  /** The model that session ran on, for {@link FiringInput.resumeModel}. */
+  readonly sessionModel?: string;
   /**
    * PreToolUse guard denials the final model attempt hit this firing (see
    * `ModelResponse.guardDenials`, board web-msnqqjmd-9bx0wd) — `0` when a
@@ -207,6 +218,19 @@ function resultTextOf(resp: ModelResponse): string {
 const effortOf = (config: EngineConfig): { readonly effort?: string } =>
   config.engine === undefined || config.engine === 'claude' ? { effort: config.effort } : {};
 
+/** A commit that was red stays red until a run says otherwise. A crash alone holds
+ *  nothing against a commit, but here a check had already failed. A judgement without
+ *  a verdict always says why ({@link judgeCommit}). */
+function afterRepair(failed: string, judged: CommitJudgement): CommitJudgement {
+  const hasNoVerdict = judged.verdict === 'unverifiable' || judged.verdict === 'unchecked';
+  if (!hasNoVerdict || judged.holdsOldCode) return judged;
+  return {
+    ...judged,
+    verdict: 'red',
+    error: `${failed} had failed, and after the repair there was no verdict: ${String(judged.error)}`,
+  };
+}
+
 /** Run one atomic firing over the injected ports. */
 export async function runFiring(
   deps: FiringDeps,
@@ -222,7 +246,9 @@ export async function runFiring(
   let modelTry = selection.modelToTry;
   let attempts = 1;
   let quotaFallback = false;
-  const resumeSessionId = input.resumeSessionId ?? undefined;
+  const resumeModel = input.resumeModel ?? modelTry;
+  const resumeFor = (model: string): string | undefined =>
+    model === resumeModel ? (input.resumeSessionId ?? undefined) : undefined;
 
   // Held to a total, every session gets what is left of it and is counted
   // against it (spend-ceiling.ts). Without one the driver's own cap holds.
@@ -230,7 +256,7 @@ export async function runFiring(
   // The effort always goes along: the driver knows only the flight's own.
   const effort = effortOf(config);
   const firstCaps: InvokeCaps = { ...capsWithinCeiling(config, 0), ...effort };
-  let resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId, firstCaps);
+  let resp = await deps.model.invoke(modelTry, input.promptText, resumeFor(modelTry), firstCaps);
   let charged = chargedUsd(resp, firstCaps.maxBudgetUsd ?? sessionBudget(config));
 
   let state = input.state;
@@ -253,7 +279,7 @@ export async function runFiring(
     modelTry = config.fallbackModel;
     attempts = 2;
     quotaFallback = true;
-    resp = await deps.model.invoke(modelTry, input.promptText, resumeSessionId, firstCaps);
+    resp = await deps.model.invoke(modelTry, input.promptText, resumeFor(modelTry), firstCaps);
     charged = chargedUsd(resp, firstCaps.maxBudgetUsd ?? sessionBudget(config));
   }
 
@@ -298,10 +324,6 @@ export async function runFiring(
     headAdvanced = headAfter !== '' && headAfter !== headBefore;
   }
 
-  // ---- global exhaustion: the FINAL attempt is also quota-blocked ----
-  const globalExhaust = detectQuotaFail(attemptOutcome(resp));
-  state = applyGlobalExhaustion(state, globalExhaust);
-
   let commit = headAdvanced ? await deps.vcs.lastCommit() : null;
 
   // ---- the gate: verify a fresh commit, additively revert on red ----
@@ -309,145 +331,64 @@ export async function runFiring(
   let gateChecks: readonly GateCheckResult[] = [];
   let checkpointError: string | null = null;
   let gateError: string | null = null;
-  // LEFTOVERS ARE SET ASIDE, NOT A REASON TO SKIP THE GATE (2026-09-25). A
-  // firing that committed and left other changes beside the commit used to
-  // stay unverified — and an unverified head is never published, so the
-  // commit sat parked on its lane (two doc-freshness firings in two rounds).
-  // The leftovers go into a named stash, kept and recoverable, and the gate
-  // judges the commit on its own. A commit that needed them goes red and is
-  // reverted, which is the honest verdict on a commit that cannot stand alone.
-  // Whether the stash worked is read from the tree itself just below: a tree
-  // still dirty afterwards takes the old refusal.
-  if (headAdvanced && deps.vcs.stashLeftovers && (await deps.vcs.isDirty())) {
-    try {
-      await deps.vcs.stashLeftovers(
-        `autopilot firing ${input.firing}: changes left beside its commit`,
+  let repair: RepairRecord | null = null;
+  if (headAdvanced) {
+    let judged = await judgeCommit(deps, input.firing, headBefore, headAfter);
+    gateChecks = judged.checks;
+    // ---- ONE REPAIR BEFORE THE REVERT (repair-turn.ts) ----
+    // The one extra turn a firing may get: never on top of a finish-line one.
+    let isUndone = false;
+    if (judged.verdict === 'red' && !extended && ownSessionId !== null && canExtend) {
+      const failed = failedCheck(judged.checks);
+      const headAtRed = await deps.vcs.head();
+      resp = await deps.model.invoke(
+        modelTry,
+        repairPrompt(input.firing, failed, judged.error ?? undefined),
+        ownSessionId,
+        extensionCaps,
       );
-    } catch {
-      /* a failed stash leaves the tree dirty, and the refusal below applies */
-    }
-  }
-  if (headAdvanced && (await deps.vcs.isDirty())) {
-    // GATE HOLE (board web-mtb8i2i8-8l9zut): the gate runs the project's
-    // commands against the WORKING TREE, not the commit — if uncommitted
-    // changes are still sitting on top of the fresh commit, a green gate
-    // reflects that contaminated tree, not the commit telemetry is about to
-    // certify as verified. Same non-verdict as a crashed gate: leave the
-    // commit in place (dirty is not proof it's bad) and refuse to call it
-    // 'passed' on evidence that never actually judged it in isolation.
-    gateResult = 'unverifiable';
-    gateError =
-      'refused: uncommitted changes remain after the commit — the gate cannot verify the commit in isolation';
-  } else if (headAdvanced) {
-    let gate: GateResult;
-    try {
-      gate = await deps.gate.run();
-    } catch (error) {
-      // The gate PORT itself threw — e.g. RemediatingGate's autoformat commit
-      // or its revert hit a git failure (hook rejection, lock contention) —
-      // rather than returning a crashed GateResult. loop.ts has no try/catch
-      // around runFiring, so left unguarded this would kill the whole flight
-      // on one flaky remediation step. Same non-verdict as `crashed`: leave
-      // the commit in place, the reason rides along instead of vanishing.
-      gateError = error instanceof Error ? error.message : String(error);
-      gate = { ok: false, crashed: true };
-    }
-    gateChecks = gate.checks ?? [];
-    // Deterministic diff-size gate (docs/BACKLOG-999.md C4): a green
-    // typecheck/test/build gate proves the CODE works, not that the diff is
-    // a reviewable SIZE — "ONE small unit" is instruction-tier (SOUL), and an
-    // instruction the agent can silently drift from is not a gate. Only
-    // evaluated once the real gate is green: a failing gate reverts
-    // regardless of size, so judging size on work already dead adds nothing.
-    // `diffNumstat` is an optional VcsPort capability (diff-size-gate.ts) —
-    // absent means "skip", not "fail": an unsupported capability is not
-    // evidence the diff is too big.
-    let effectiveOk = gate.ok;
-    if (gate.ok && deps.vcs.diffNumstat) {
-      const diffStart = Date.now();
-      try {
-        const stats = await deps.vcs.diffNumstat(headBefore, headAfter);
-        const diffSize = evaluateDiffSize(stats);
-        // Two-tier (review verdict on this PR): a warn LANDS — the label
-        // carries the loud note so gate-step surfaces and telemetry see it —
-        // and only the runaway tier takes the revert path. Destroying green,
-        // tested work is reserved for correctness failures
-        // (docs/FAILURE-DOCTRINE.md row 2).
-        const label =
-          diffSize.tier === 'warn'
-            ? `diff-size (WARN ${diffSize.reviewLines} review lines — split advised)`
-            : 'diff-size';
-        gateChecks = [
-          ...gateChecks,
-          { label, pass: diffSize.ok, durationMs: Date.now() - diffStart },
-        ];
-        if (!diffSize.ok) {
-          effectiveOk = false;
-          gateError = diffSize.details;
+      charged += chargedUsd(resp, extensionCaps.maxBudgetUsd ?? 0);
+      const headNow = await deps.vcs.head();
+      if (headNow !== '' && headNow !== headAtRed) {
+        headAfter = headNow;
+        commit = await deps.vcs.lastCommit();
+        // A "repair" that took the work back is a revert, whatever the gate
+        // says about the tree it left: nothing of the unit is there to ship.
+        isUndone = (await deps.vcs.changedFiles(headBefore, headAfter)).length === 0;
+        if (isUndone) {
+          await setLeftoversAside(deps.vcs, input.firing);
+        } else {
+          judged = afterRepair(
+            failed,
+            await judgeCommit(deps, input.firing, headBefore, headAfter),
+          );
+          // Both runs ride along, as they do after a mechanical remediation.
+          gateChecks = [...gateChecks, ...judged.checks];
         }
-      } catch (error) {
-        // Same reasoning as the gate port's own catch above: loop.ts has no
-        // try/catch around runFiring, so a VcsPort whose diffNumstat rejects
-        // would kill the whole flight — and on a GREEN firing, the one case
-        // that should be safest of all. A capability that cannot answer is
-        // not evidence the diff is too big, so this degrades to the same
-        // "skip" an ABSENT capability already gets, and the reason rides
-        // along in the record instead of vanishing. The shipped GitVcs never
-        // rejects; a third-party VcsPort is free to.
-        gateError = `diff-size check skipped — the VCS port's diffNumstat failed: ${
-          error instanceof Error ? error.message : String(error)
-        }`;
+      } else {
+        // Nothing committed: what it left is kept in a stash, for the revert
+        // needs a clean tree.
+        await setLeftoversAside(deps.vcs, input.firing);
       }
+      repair = { failed, worked: !isUndone && judged.verdict === 'passed' };
     }
-    if (effectiveOk && gate.nothingChecked === true) {
-      // NO GATE IS NOT GREEN (2026-12-23): the commit stays, since nothing
-      // says it is bad, but it is recorded as unchecked and never as shipped.
-      gateResult = 'unchecked';
-      gateError ??= gate.details ?? 'nothing checked';
-    } else if (effectiveOk) {
-      gateResult = 'passed';
-    } else if (gate.crashed) {
-      // The gate crashed before it could judge the work (missing dep/OOM/tool
-      // error) — that is NOT the same as the work failing. Leave the commit in
-      // place; the operator/next firing can re-run the gate on a healthy env.
-      gateResult = 'unverifiable';
-      // verdict-quality (board web-mtq6zn6x-3khfkb): this was the one
-      // 'unverifiable' code path that recorded NO reason at all — the other
-      // two (dirty tree, revert-failed) both set gateError, leaving a crash
-      // silently unclassifiable in telemetry. `gate.details` carries the
-      // crashed command's own message (GateRunner); fall back to a generic
-      // label only for a port that omits it entirely (e.g. a bare test
-      // double). Never overwrite a reason the catch block above already set
-      // from a THROWN gate port's own error message — that is more specific
-      // than the generic fallback.
-      if (gateError === null)
-        gateError = gate.details ?? 'gate crashed before it could judge the work';
+    gateError = judged.error;
+    if (judged.verdict !== 'red' && judged.verdict !== 'too-big') {
+      gateResult = judged.verdict;
+    } else if (isUndone) {
+      gateResult = 'reverted';
     } else {
       // GATE HOLE 3 (board web-mtb8hghd-72z52z): pass headBefore so a firing
       // that made MORE THAN ONE commit gets all of them reverted, not just
       // the tip — `headAdvanced` alone can't distinguish one commit from many.
       //
-      // The revert itself can fail, and until now that throw escaped
-      // runFiring uncaught and killed the whole flight loop (runLoop and both
-      // fly.ts/flight.ts callers only have a `finally`). Reachable ways in:
-      // a merge commit anywhere in the range (git needs -m and isn't given
-      // it), and a tree re-dirtied by the gate's own build step between the
-      // dirty check above and here. A failed revert is honestly
-      // 'unverifiable' — the work is neither green nor undone — and saying so
-      // in telemetry beats crashing with the commit silently left in place.
-      //
-      // verdict-quality, round 2: a plain tool-gate failure (as opposed to a
-      // crash, or the diff-size check above which already sets gateError
-      // itself) left gateError null all the way to the FiringRecord — the
-      // ONE 'reverted' path that recorded no reason, mirroring the crash gap
-      // the comment above this one already closed. `gate.details` carries
-      // the failing command's own verdict + output tail (GateRunner) and was
-      // sitting right here unused; two epic-0036 relandings were reverted
-      // nine minutes after landing with the firing record saying only
-      // "reverted" because of exactly this. Captured before the revert call
-      // so it also rides into the revert commit's own message instead of
-      // `git revert --no-edit`'s bare default.
-      if (gateError === null) gateError = gate.details ?? null;
+      // The revert itself can fail, and that throw would escape runFiring and
+      // end the whole flight loop (runLoop and both fly.ts/flight.ts callers
+      // only have a `finally`). Reachable ways in: a merge commit anywhere in
+      // the range (git needs -m and isn't given it), and a tree re-dirtied by
+      // the gate's own build step. A failed revert is honestly 'unverifiable'
+      // — the work is neither green nor undone. The gate's own words ride into
+      // the revert commit's message, so the history says why.
       try {
         await deps.vcs.revertLast(headBefore, gateError ?? undefined);
         gateResult = 'reverted';
@@ -494,6 +435,10 @@ export async function runFiring(
     }
   }
 
+  // ---- global exhaustion: the FINAL attempt is also quota-blocked ----
+  const globalExhaust = detectQuotaFail(attemptOutcome(resp));
+  state = applyGlobalExhaustion(state, globalExhaust);
+
   // ---- D4 file lens (epic 0015, board web-mtdc6wq3-5wuc6i) ----
   // A gate-PASSED firing's net headBefore→headAfter diff becomes
   // `FiringRecord.filesTouched` (→ the exporter's `autopilot.files` span
@@ -521,26 +466,31 @@ export async function runFiring(
       : null;
 
   // ---- telemetry (prefer self-report; derive from commit; never blind) ----
-  const parsed = parseMetricsLine(resultTextOf(resp));
+  // A repair turn talks about the repair and may leave the unit's report and
+  // proposals to the session's first answer: the two are read as one text.
+  const spoken =
+    repair === null ? resultTextOf(resp) : `${resultTextOf(firstResp)}\n${resultTextOf(resp)}`;
+  const parsed = parseMetricsLine(spoken);
   const envelopeOk = resp.envelope !== null;
   const iter = resolveIteration(parsed, { envelopeOk, headAdvanced, commit });
   const shaVerified =
     iter.sha !== null ? await deps.vcs.commitInFiringRange(iter.sha, headBefore, headAfter) : false;
 
-  // FINISH-LINE EXTENSION accounting: resource fields SUM across both
+  // EXTRA-TURN accounting (finish line or repair): resource fields SUM across both
   // invocations (honest total spend), status fields come from the FINAL
   // attempt. `resumed` stays the ORIGINAL invocation's value — an extension
   // is by definition a resumed call, and letting it ride would poison the
   // warm-sessions economics measurement this policy is built on. The turns
   // bound widens by the extension's own cap so a rescued firing that ended
   // cleanly is not branded a cap death by its summed turn count.
-  const env = extended
+  const hadExtraTurn = extended || repair !== null;
+  const env = hadExtraTurn
     ? mergeEnvelopeFacts(envelopeFacts(firstResp, modelTry), envelopeFacts(resp, modelTry))
     : envelopeFacts(resp, modelTry);
-  const guardDenials = extended
+  const guardDenials = hadExtraTurn
     ? (firstResp.guardDenials ?? 0) + (resp.guardDenials ?? 0)
     : (resp.guardDenials ?? 0);
-  const guardDenialDetails = extended
+  const guardDenialDetails = hadExtraTurn
     ? [...(firstResp.guardDenialDetails ?? []), ...(resp.guardDenialDetails ?? [])]
     : (resp.guardDenialDetails ?? []);
   // THIRD CAP surfacing (record timeout deaths, board web-mt1w1ime-pohh9d):
@@ -550,7 +500,9 @@ export async function runFiring(
   // died instead of collapsing it into the generic 'error' bucket (see
   // read/source.ts's parseFiringDeath in the dashboard app).
   const timedOut = (firstResp.timedOut ?? false) || (resp.timedOut ?? false);
-  const turnsBound = extended ? config.maxTurns + finishLineCaps(config).maxTurns : config.maxTurns;
+  const turnsBound = hadExtraTurn
+    ? config.maxTurns + finishLineCaps(config).maxTurns
+    : config.maxTurns;
   const ctx: FiringContext = {
     ts,
     firing: input.firing,
@@ -576,7 +528,7 @@ export async function runFiring(
   };
   // Task proposals ride the same persisted record (events payload) so the
   // flight harness can surface them on the operator's board for APPROVAL.
-  const proposals = parseProposalsLine(resultTextOf(resp));
+  const proposals = parseProposalsLine(spoken);
   const record: FiringRecord = {
     ...buildFiringRecord(ctx, env, iter, turnsBound, commit?.subject ?? null),
     ...(filesTouched.length > 0 ? { filesTouched } : {}),
@@ -584,6 +536,7 @@ export async function runFiring(
     ...(checkpointError !== null ? { checkpointError } : {}),
     ...(gateError !== null ? { gateError } : {}),
     ...(extended ? { extended: true } : {}),
+    ...(repair !== null ? { repair } : {}),
     ...(timedOut ? { timedOut: true } : {}),
     ...(review !== null ? { review } : {}),
     ...(config.engine !== undefined ? { engine: config.engine } : {}),
@@ -610,6 +563,7 @@ export async function runFiring(
     bad,
     gateResult,
     sessionId: resp.envelope?.sessionId ?? resp.sessionId ?? null,
+    sessionModel: modelTry,
     guardDenials,
     ...(recordError !== null ? { recordError } : {}),
     ...(isHeld ? { chargedUsd: charged } : {}),

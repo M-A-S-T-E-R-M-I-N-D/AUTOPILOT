@@ -260,6 +260,12 @@ export interface VcsPort {
    */
   diffNumstat?(fromRef: string, toRef: string): Promise<readonly DiffFileStat[]>;
   /**
+   * The unified diff between two refs, for the look at what a commit did to the
+   * tests (`test-changes.ts`). Optional like {@link diffNumstat}; `''` when there
+   * is none.
+   */
+  diffText?(fromRef: string, toRef: string): Promise<string>;
+  /**
    * Set aside every uncommitted change — tracked edits and untracked files —
    * in a named stash (`git stash push --include-untracked -m <message>`),
    * leaving the tree at the last commit. Resolves true when the tree is
