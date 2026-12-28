@@ -117,7 +117,7 @@ function blocksOf(text: string): readonly Block[] {
   };
   text.split(/\r?\n/).forEach((raw, i) => {
     // A template speaks to the writer inside its remarks, so those are read too.
-    const line = raw.replace(/<!--|-->/g, ' ');
+    const line = raw.replace(/<!--|--!?>/g, ' ');
     if (FENCE.test(line)) {
       close();
       isCode = !isCode;

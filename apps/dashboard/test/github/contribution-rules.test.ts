@@ -69,6 +69,12 @@ describe('summariseRules', () => {
     ]);
   });
 
+  it('reads a remark to its end, also one that is closed with --!>', () => {
+    const text = '<!-- Every commit needs a sign-off. --!>\n';
+    const { quotes } = summariseRules([{ path: 'CONTRIBUTING.md', text }]);
+    expect(quotes.map(({ quote }) => quote)).toEqual(['Every commit needs a sign-off.']);
+  });
+
   it('reads the remarks of a template, and no code', () => {
     const text =
       '<!--\nPlease target the `main` branch.\n-->\n\n```sh\nnever use AI for your commits\n```\n';
